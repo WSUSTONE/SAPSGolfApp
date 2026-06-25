@@ -30,6 +30,8 @@ import {
   PersonRemove as PersonRemoveIcon,
   Warning as WarningIcon,
   AutoAwesome as AutoIcon,
+  SwapHoriz as SwapIcon,
+  OpenWith as MoveIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
@@ -81,6 +83,22 @@ const TeeSheetBuilder: React.FC = () => {
   const [autoGenOpen, setAutoGenOpen] = useState(false);
   const [autoGenOverwrite, setAutoGenOverwrite] = useState(false);
   const [autoGenerating, setAutoGenerating] = useState(false);
+  const [autoGenStartTime, setAutoGenStartTime] = useState('');
+  const [autoGenInterval, setAutoGenInterval] = useState(10);
+  const [autoGenTeamsPerGroup, setAutoGenTeamsPerGroup] = useState(1);
+
+  // Inline tee-time editing
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const [editTeeTime, setEditTeeTime] = useState('');
+  const [editStartingHole, setEditStartingHole] = useState('1');
+  const [savingGroupId, setSavingGroupId] = useState<string | null>(null);
+
+  // Swap tee times mode
+  const [swapSourceGroupId, setSwapSourceGroupId] = useState<string | null>(null);
+
+  // Move team mode: { teamId, teamName, fromGroupId }
+  const [movingTeam, setMovingTeam] = useState<{ teamId: string; teamName: string; fromGroupId: string } | null>(null);
+  const [moveLoading, setMoveLoading] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!tournamentId || !roundId) return;
@@ -151,7 +169,7 @@ const TeeSheetBuilder: React.FC = () => {
           if (!error && data?.success && data.groups_created > 0) {
             await loadData();
           }
-        } catch { /* silent — user can always click Auto-Generate manually */ }
+        } catch { /* silent — user can always click Build from Teams manually */ }
       })();
     }
   }, [scoringType, loading, groups.length, tournamentId, roundId, supabase, loadData]);
@@ -173,15 +191,31 @@ const TeeSheetBuilder: React.FC = () => {
     return group.players.some(p => p.team_id === player.team_id);
   };
 
+  const isIndividualFormat = scoringType === 'net' || scoringType === 'gross' || scoringType === 'horse_race';
+
   const handleAutoGenerate = async () => {
     if (!tournamentId || !roundId) return;
     setAutoGenerating(true);
     try {
-      const { data, error } = await (supabase as any).rpc('admin_generate_playing_groups_from_teams', {
-        p_tournament_id: tournamentId,
-        p_round_id: roundId,
-        p_overwrite: autoGenOverwrite,
-      });
+      const rpcName = isIndividualFormat
+        ? 'admin_generate_playing_groups_individual'
+        : 'admin_generate_playing_groups_from_teams';
+      const rpcArgs = isIndividualFormat
+        ? {
+            p_tournament_id: tournamentId,
+            p_round_id: roundId,
+            p_group_size: 4,
+            p_overwrite: autoGenOverwrite,
+            ...(autoGenStartTime ? { p_start_time: autoGenStartTime, p_interval_minutes: autoGenInterval } : {}),
+          }
+        : {
+            p_tournament_id: tournamentId,
+            p_round_id: roundId,
+            p_overwrite: autoGenOverwrite,
+            p_teams_per_group: autoGenTeamsPerGroup,
+            ...(autoGenStartTime ? { p_start_time: autoGenStartTime, p_interval_minutes: autoGenInterval } : {}),
+          };
+      const { data, error } = await (supabase as any).rpc(rpcName, rpcArgs);
       if (error || !data?.success) throw new Error(data?.message ?? error?.message ?? 'Failed to generate groups');
       setSnack({ msg: `Created ${data.groups_created} groups, assigned ${data.players_assigned} players`, sev: 'success' });
       setAutoGenOpen(false);
@@ -249,6 +283,88 @@ const TeeSheetBuilder: React.FC = () => {
       setActionLoading(null);
     }
   };
+
+  const handleSwapTeeTimes = async (targetGroupId: string) => {
+    if (!swapSourceGroupId || swapSourceGroupId === targetGroupId) {
+      setSwapSourceGroupId(null);
+      return;
+    }
+    const source = groups.find(g => g.group_id === swapSourceGroupId);
+    const target = groups.find(g => g.group_id === targetGroupId);
+    if (!source || !target) { setSwapSourceGroupId(null); return; }
+    setActionLoading(`swap-${swapSourceGroupId}`);
+    try {
+      // Swap: write source's time to target, target's time to source
+      const [r1, r2] = await Promise.all([
+        (supabase as any).rpc('admin_update_group_tee_time', {
+          p_group_id: swapSourceGroupId,
+          p_tee_time: target.tee_time?.slice(0, 5) ?? null,
+          p_starting_hole: target.starting_hole,
+        }),
+        (supabase as any).rpc('admin_update_group_tee_time', {
+          p_group_id: targetGroupId,
+          p_tee_time: source.tee_time?.slice(0, 5) ?? null,
+          p_starting_hole: source.starting_hole,
+        }),
+      ]);
+      if (r1.error || r2.error) throw new Error('Swap failed');
+      await loadData();
+    } catch (err: any) {
+      setSnack({ msg: err.message ?? 'Error swapping tee times', sev: 'error' });
+    } finally {
+      setSwapSourceGroupId(null);
+      setActionLoading(null);
+    }
+  };
+
+  const handleMoveTeam = async (toGroupId: string) => {
+    if (!movingTeam) return;
+    setMoveLoading(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('admin_move_team_between_groups', {
+        p_team_id: movingTeam.teamId,
+        p_from_group_id: movingTeam.fromGroupId,
+        p_to_group_id: toGroupId,
+        p_round_id: roundId,
+      });
+      if (error || !data?.success) throw new Error(data?.message ?? error?.message ?? 'Move failed');
+      setSnack({ msg: `Moved ${movingTeam.teamName} to new group`, sev: 'success' });
+      setMovingTeam(null);
+      await loadData();
+    } catch (err: any) {
+      setSnack({ msg: err.message ?? 'Error moving team', sev: 'error' });
+    } finally {
+      setMoveLoading(false);
+    }
+  };
+
+  const handleSaveGroupTeeTime = async (groupId: string) => {
+    setSavingGroupId(groupId);
+    try {
+      const { data, error } = await (supabase as any).rpc('admin_update_group_tee_time', {
+        p_group_id: groupId,
+        p_tee_time: editTeeTime || null,
+        p_starting_hole: parseInt(editStartingHole, 10) || 1,
+      });
+      if (error || !data?.success) throw new Error(data?.message ?? error?.message ?? 'Failed to save');
+      setEditingGroupId(null);
+      await loadData();
+    } catch (err: any) {
+      setSnack({ msg: err.message ?? 'Error saving tee time', sev: 'error' });
+    } finally {
+      setSavingGroupId(null);
+    }
+  };
+
+  const sortedGroups = useMemo(() =>
+    [...groups].sort((a, b) => {
+      const ta = a.tee_time ?? '99:99';
+      const tb = b.tee_time ?? '99:99';
+      if (ta !== tb) return ta.localeCompare(tb);
+      return a.starting_hole - b.starting_hole;
+    }),
+    [groups]
+  );
 
   const selectedPlayer = selectedPlayerId
     ? unassignedPlayers.find(p => p.player_id === selectedPlayerId) ?? null
@@ -328,20 +444,20 @@ const TeeSheetBuilder: React.FC = () => {
           </Paper>
         </Grid>}
 
-        {/* Right panel — playing groups */}
+        {/* Right panel — visual tee sheet grid */}
         <Grid item xs={12} md={scoringType === 'best_ball_2' ? 12 : 8}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
             <Typography variant="subtitle1" fontWeight="bold">
-              Playing Groups ({groups.length})
+              Tee Sheet ({groups.length} group{groups.length !== 1 ? 's' : ''} · {allPlayers.length - unassignedPlayers.length}/{allPlayers.length} assigned)
             </Typography>
             <Box sx={{ display: 'flex', gap: 1 }}>
               <Button
                 variant={scoringType === 'best_ball_2' ? 'contained' : 'outlined'}
                 size="small"
                 startIcon={<AutoIcon />}
-                onClick={() => { setAutoGenOverwrite(false); setAutoGenOpen(true); }}
+                onClick={() => { setAutoGenOverwrite(false); setAutoGenTeamsPerGroup(scoringType === 'best_ball_2' ? 2 : 1); setAutoGenOpen(true); }}
               >
-                Auto-Generate
+                Build from Teams
               </Button>
               <Button
                 variant={scoringType === 'best_ball_2' ? 'outlined' : 'contained'}
@@ -358,126 +474,349 @@ const TeeSheetBuilder: React.FC = () => {
             <Paper elevation={1} sx={{ p: 4, textAlign: 'center' }}>
               <Typography color="text.secondary">
                 {scoringType === 'best_ball_2'
-                  ? 'No groups yet. Set tee times per team in Edit Round, then click Auto-Generate.'
+                  ? 'No groups yet. Set tee times per team in Edit Round, then click "Build from Teams".'
                   : 'No groups yet. Click "New Group" to create tee times.'}
               </Typography>
             </Paper>
           ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {groups.map(group => {
+            /* ── Visual tee sheet grid ── */
+            <Paper elevation={1} sx={{ overflow: 'hidden' }}>
+              {/* Grid header */}
+              <Box sx={{
+                display: 'grid',
+                gridTemplateColumns: '100px 1fr auto',
+                alignItems: 'center',
+                px: 2, py: 1,
+                bgcolor: 'grey.800',
+                color: 'common.white',
+              }}>
+                <Typography variant="caption" fontWeight="bold" sx={{ textTransform: 'uppercase', letterSpacing: 1 }}>Tee Time</Typography>
+                <Typography variant="caption" fontWeight="bold" sx={{ textTransform: 'uppercase', letterSpacing: 1 }}>Players</Typography>
+                <Typography variant="caption" fontWeight="bold" sx={{ textTransform: 'uppercase', letterSpacing: 1 }}>Scorecard</Typography>
+              </Box>
+
+              {/* Swap / Move mode banners */}
+              {swapSourceGroupId && (
+                <Alert severity="info" onClose={() => setSwapSourceGroupId(null)} sx={{ borderRadius: 0 }}>
+                  <strong>Swap mode:</strong> click another group's tee time to swap with {groups.find(g => g.group_id === swapSourceGroupId)?.tee_time?.slice(0,5) ?? '—'}
+                </Alert>
+              )}
+              {movingTeam && (
+                <Alert
+                  severity="info"
+                  onClose={moveLoading ? undefined : () => setMovingTeam(null)}
+                  sx={{ borderRadius: 0 }}
+                  icon={moveLoading ? <CircularProgress size={18} /> : undefined}
+                >
+                  {moveLoading
+                    ? `Moving ${movingTeam.teamName}…`
+                    : <><strong>Move mode:</strong> click a group row to move <strong>{movingTeam.teamName}</strong> there</>}
+                </Alert>
+              )}
+
+              {sortedGroups.map((group, idx) => {
+                const isEditing = editingGroupId === group.group_id;
+                const isSaving = savingGroupId === group.group_id;
                 const teammateWarning = selectedPlayer && hasTeammate(group, selectedPlayer);
                 const canAdd = selectedPlayerId && !group.is_submitted && group.players.length < 4;
+                const isEven = idx % 2 === 0;
+                const isSwapSource = swapSourceGroupId === group.group_id;
+                const isSwapTarget = !!swapSourceGroupId && !isSwapSource && !group.is_submitted;
+                const isMoveTarget = !!movingTeam && movingTeam.fromGroupId !== group.group_id && !group.is_submitted;
+
                 return (
-                  <Paper key={group.group_id} elevation={1} sx={{ p: 2 }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                      <Box>
-                        <Typography variant="subtitle2">
-                          {group.tee_time
-                            ? `Tee: ${group.tee_time.slice(0, 5)}`
-                            : 'No tee time'}
-                          {' · '}
-                          Hole {group.starting_hole}
-                        </Typography>
-                        {group.is_submitted && (
-                          <Chip label="Submitted" size="small" color="success" sx={{ mt: 0.5 }} />
-                        )}
-                      </Box>
-                      {!group.is_submitted && (
-                        <Tooltip
-                          title={
-                            !selectedPlayerId
-                              ? 'Select a player on the left first'
-                              : group.players.length >= 4
-                              ? 'Group is full (max 4)'
-                              : teammateWarning
-                              ? `Warning: ${selectedPlayer?.team_name} already in this group`
-                              : `Add ${selectedPlayer?.player_name}`
-                          }
-                        >
-                          <span>
-                            <IconButton
-                              color={teammateWarning ? 'warning' : 'primary'}
+                  <Box
+                    key={group.group_id}
+                    onClick={() => {
+                      if (isMoveTarget) handleMoveTeam(group.group_id);
+                    }}
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: '100px 1fr auto',
+                      alignItems: 'center',
+                      gap: 1,
+                      px: 2,
+                      py: 1.5,
+                      bgcolor: isSwapSource
+                        ? 'primary.50'
+                        : isMoveTarget
+                        ? 'success.50'
+                        : isEven ? 'background.paper' : 'action.hover',
+                      borderBottom: '1px solid',
+                      borderColor: isSwapTarget ? 'primary.main' : isMoveTarget ? 'success.main' : 'divider',
+                      outline: isMoveTarget ? '2px dashed' : 'none',
+                      outlineColor: 'success.main',
+                      minHeight: 64,
+                      cursor: isMoveTarget ? 'pointer' : 'default',
+                      transition: 'background-color 0.15s',
+                      '&:hover': isMoveTarget ? { bgcolor: 'success.100' } : {},
+                    }}
+                  >
+                    {/* Tee time cell */}
+                    <Box onClick={e => e.stopPropagation()}>
+                      {isEditing ? (
+                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                          <TextField
+                            type="time"
+                            size="small"
+                            value={editTeeTime}
+                            onChange={e => setEditTeeTime(e.target.value)}
+                            InputLabelProps={{ shrink: true }}
+                            sx={{ width: 110 }}
+                            autoFocus
+                          />
+                          <FormControl size="small" sx={{ width: 110 }}>
+                            <Select
+                              value={editStartingHole}
+                              onChange={e => setEditStartingHole(e.target.value)}
+                              displayEmpty
+                            >
+                              {Array.from({ length: 18 }, (_, i) => i + 1).map(h => (
+                                <MenuItem key={h} value={String(h)}>Hole {h}</MenuItem>
+                              ))}
+                            </Select>
+                          </FormControl>
+                          <Box sx={{ display: 'flex', gap: 0.5 }}>
+                            <Button
                               size="small"
+                              variant="contained"
+                              onClick={() => handleSaveGroupTeeTime(group.group_id)}
+                              disabled={isSaving}
+                              sx={{ minWidth: 0, px: 1, fontSize: '0.7rem' }}
+                            >
+                              {isSaving ? <CircularProgress size={12} /> : 'Save'}
+                            </Button>
+                            <Button
+                              size="small"
+                              onClick={() => setEditingGroupId(null)}
+                              disabled={isSaving}
+                              sx={{ minWidth: 0, px: 1, fontSize: '0.7rem' }}
+                            >
+                              ✕
+                            </Button>
+                          </Box>
+                        </Box>
+                      ) : (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          <Box
+                            onClick={() => {
+                              if (group.is_submitted || swapSourceGroupId || movingTeam) return;
+                              setEditingGroupId(group.group_id);
+                              setEditTeeTime(group.tee_time ? group.tee_time.slice(0, 5) : '');
+                              setEditStartingHole(String(group.starting_hole));
+                            }}
+                            sx={{ cursor: group.is_submitted ? 'default' : 'pointer', display: 'inline-block' }}
+                          >
+                            <Typography
+                              variant="body2"
+                              fontWeight="bold"
+                              color={isSwapTarget ? 'primary.main' : group.tee_time ? 'text.primary' : 'text.disabled'}
+                            >
+                              {group.tee_time ? group.tee_time.slice(0, 5) : '—:——'}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              Hole {group.starting_hole}
+                            </Typography>
+                            {group.is_submitted && (
+                              <Chip label="Done" size="small" color="success" sx={{ mt: 0.25, height: 16, fontSize: '0.6rem' }} />
+                            )}
+                          </Box>
+                          {/* Swap button — only on non-submitted groups when not in move mode */}
+                          {!group.is_submitted && !movingTeam && (
+                            <Tooltip title={isSwapSource ? 'Cancel swap' : 'Swap tee time with another group'}>
+                              <IconButton
+                                size="small"
+                                color={isSwapSource ? 'primary' : 'default'}
+                                onClick={() => {
+                                  if (isSwapSource) { setSwapSourceGroupId(null); return; }
+                                  if (isSwapTarget) { handleSwapTeeTimes(group.group_id); return; }
+                                  setSwapSourceGroupId(group.group_id);
+                                }}
+                                disabled={actionLoading?.startsWith('swap-')}
+                                sx={{ opacity: isSwapSource || isSwapTarget ? 1 : 0.3, '&:hover': { opacity: 1 } }}
+                              >
+                                {actionLoading === `swap-${swapSourceGroupId}` && isSwapSource
+                                  ? <CircularProgress size={14} />
+                                  : <SwapIcon fontSize="small" />}
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                        </Box>
+                      )}
+                    </Box>
+
+                    {/* Players cell — no stopPropagation so row click works in move mode */}
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}>
+                      {group.players.length === 0 ? (
+                        <Typography variant="caption" color="text.disabled">
+                          {isMoveTarget ? 'Drop team here' : 'Empty group'}
+                        </Typography>
+                      ) : (
+                        group.players.map(p => {
+                          const isMovingThisTeam = movingTeam?.teamId === p.team_id && movingTeam?.fromGroupId === group.group_id;
+                          return (
+                            <Chip
+                              key={p.player_id}
+                              label={p.team_name ? `${p.player_name} · ${p.team_name}` : p.player_name}
+                              size="small"
+                              variant={isMovingThisTeam ? 'filled' : 'outlined'}
+                              color={isMovingThisTeam ? 'primary' : 'default'}
+                              onClick={!movingTeam ? undefined : e => e.stopPropagation()}
+                              onDelete={
+                                group.is_submitted || movingTeam
+                                  ? undefined
+                                  : () => handleRemove(group.group_id, p.player_id)
+                              }
+                              deleteIcon={
+                                actionLoading === `remove-${group.group_id}-${p.player_id}`
+                                  ? <CircularProgress size={14} />
+                                  : <PersonRemoveIcon />
+                              }
+                              sx={{ fontWeight: 500 }}
+                            />
+                          );
+                        })
+                      )}
+                      {/* Per-team move button — only shown when a team_id exists and not already in move mode */}
+                      {!group.is_submitted && !movingTeam && !swapSourceGroupId && (() => {
+                        const teams = [...new Set(group.players.filter(p => p.team_id).map(p => p.team_id!))];
+                        return teams.map(teamId => {
+                          const teamName = group.players.find(p => p.team_id === teamId)?.team_name ?? teamId;
+                          return (
+                            <Tooltip key={teamId} title={`Move ${teamName} to another group`}>
+                              <Chip
+                                icon={<MoveIcon fontSize="small" />}
+                                label={teamName}
+                                size="small"
+                                variant="outlined"
+                                color="secondary"
+                                onClick={() => setMovingTeam({ teamId, teamName, fromGroupId: group.group_id })}
+                                sx={{ opacity: 0.5, '&:hover': { opacity: 1 }, cursor: 'pointer' }}
+                              />
+                            </Tooltip>
+                          );
+                        });
+                      })()}
+                      {/* Add-player button — stop propagation so it never triggers move */}
+                      {!group.is_submitted && (
+                        <Tooltip title={
+                          !selectedPlayerId
+                            ? 'Select a player from the left panel first'
+                            : group.players.length >= 4
+                            ? 'Group is full (max 4)'
+                            : teammateWarning
+                            ? `Warning: ${selectedPlayer?.team_name} already in this group`
+                            : `Add ${selectedPlayer?.player_name}`
+                        }>
+                          <span onClick={e => e.stopPropagation()}>
+                            <IconButton
+                              size="small"
+                              color={teammateWarning ? 'warning' : 'primary'}
                               disabled={!canAdd || actionLoading === `assign-${group.group_id}`}
                               onClick={() => handleAssign(group.group_id)}
+                              sx={{ border: '1px dashed', borderColor: canAdd ? 'primary.main' : 'divider' }}
                             >
                               {actionLoading === `assign-${group.group_id}`
-                                ? <CircularProgress size={18} />
+                                ? <CircularProgress size={16} />
                                 : teammateWarning
-                                ? <WarningIcon />
-                                : <PersonAddIcon />
+                                ? <WarningIcon fontSize="small" />
+                                : <PersonAddIcon fontSize="small" />
                               }
                             </IconButton>
                           </span>
                         </Tooltip>
                       )}
+                      {group.players.length === 1 && !group.is_submitted && !movingTeam && (
+                        <Typography variant="caption" color="warning.main">needs 1 more</Typography>
+                      )}
                     </Box>
 
-                    <Divider sx={{ mb: 1 }} />
-
-                    {group.players.length === 0 ? (
-                      <Typography variant="body2" color="text.secondary">No players assigned</Typography>
-                    ) : (
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                        {group.players.map(p => (
-                          <Chip
-                            key={p.player_id}
-                            label={`${p.player_name} (${p.team_name ?? '—'})`}
-                            size="small"
-                            onDelete={
-                              group.is_submitted
-                                ? undefined
-                                : () => handleRemove(group.group_id, p.player_id)
-                            }
-                            deleteIcon={
-                              actionLoading === `remove-${group.group_id}-${p.player_id}`
-                                ? <CircularProgress size={14} />
-                                : <PersonRemoveIcon />
-                            }
-                          />
-                        ))}
-                      </Box>
-                    )}
-
-                    {group.players.length === 1 && !group.is_submitted && (
-                      <Typography variant="caption" color="warning.main" sx={{ mt: 0.5, display: 'block' }}>
-                        Groups need at least 2 players
-                      </Typography>
-                    )}
-
-                    {group.players.length >= 2 && (
-                      <Box sx={{ mt: 1, display: 'flex', justifyContent: 'flex-end' }}>
+                    {/* Scorecard button */}
+                    <Box onClick={e => e.stopPropagation()}>
+                      {group.players.length >= 2 ? (
                         <Button
                           size="small"
-                          variant="contained"
+                          variant={group.is_submitted ? 'outlined' : 'contained'}
                           component={Link}
                           to={`/tournaments/${tournamentId}/rounds/${roundId}/group/${group.group_id}`}
+                          sx={{ whiteSpace: 'nowrap' }}
                         >
-                          {group.is_submitted ? 'View Scorecard' : 'Enter Scores'}
+                          {group.is_submitted ? 'View' : 'Scores'}
                         </Button>
-                      </Box>
-                    )}
-                  </Paper>
+                      ) : (
+                        <Typography variant="caption" color="text.disabled">—</Typography>
+                      )}
+                    </Box>
+                  </Box>
                 );
               })}
-            </Box>
+            </Paper>
           )}
         </Grid>
       </Grid>
 
-      {/* Auto-Generate dialog */}
+      {/* Build from Teams dialog */}
       <Dialog open={autoGenOpen} onClose={() => setAutoGenOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Auto-Generate Playing Groups</DialogTitle>
-        <DialogContent sx={{ pt: 2 }}>
-          <Typography variant="body2" sx={{ mb: 2 }}>
-            Creates one playing group per tournament team using their round tee times.
-            Teams must be set up and players assigned to teams first.
+        <DialogTitle>Build Groups from Teams</DialogTitle>
+        <DialogContent sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Typography variant="body2">
+            {isIndividualFormat
+              ? 'Creates one group per 4 players, ordered by handicap index.'
+              : 'Creates one playing group per team. Players are pulled from team rosters.'}
           </Typography>
+
+          {/* Teams per group */}
+          {!isIndividualFormat && (
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1 }}>Group Size</Typography>
+              <TextField
+                label="Teams per group"
+                type="number"
+                size="small"
+                value={autoGenTeamsPerGroup}
+                onChange={e => setAutoGenTeamsPerGroup(Math.max(1, Math.min(4, Number(e.target.value))))}
+                inputProps={{ min: 1, max: 4 }}
+                helperText={`${autoGenTeamsPerGroup} team${autoGenTeamsPerGroup !== 1 ? 's' : ''} per tee time → ${autoGenTeamsPerGroup} × team size players per group`}
+                sx={{ width: 180 }}
+              />
+            </Box>
+          )}
+
+          {/* Tee time settings */}
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1 }}>Tee Times</Typography>
+            <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-end' }}>
+              <TextField
+                label="Start Time (optional)"
+                type="time"
+                size="small"
+                value={autoGenStartTime}
+                onChange={e => setAutoGenStartTime(e.target.value)}
+                InputLabelProps={{ shrink: true }}
+                inputProps={{ step: 60 }}
+                sx={{ width: 160 }}
+              />
+              <TextField
+                label="Mins between groups"
+                type="number"
+                size="small"
+                value={autoGenInterval}
+                onChange={e => setAutoGenInterval(Math.max(1, Number(e.target.value)))}
+                inputProps={{ min: 1, max: 60 }}
+                sx={{ width: 160 }}
+              />
+            </Box>
+            <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+              Leave Start Time blank to keep existing tee times from round setup.
+            </Typography>
+          </Box>
+
           {groups.length > 0 && (
-            <Alert severity="warning" sx={{ mb: 2 }}>
+            <Alert severity="warning">
               {groups.length} existing group{groups.length !== 1 ? 's' : ''} found.
             </Alert>
           )}
+
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Button
               variant={!autoGenOverwrite ? 'contained' : 'outlined'}

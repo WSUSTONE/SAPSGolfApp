@@ -103,6 +103,8 @@ const TournamentRounds = () => {
   const [roundTeeTime, setRoundTeeTime] = useState<string>('');
   const [teeTimeMode, setTeeTimeMode] = useState<'shotgun' | 'sequential'>('shotgun');
   const [teeTimeGapMinutes, setTeeTimeGapMinutes] = useState<number>(10);
+  const [indivStartTime, setIndivStartTime] = useState<string>('');
+  const [indivIntervalMinutes, setIndivIntervalMinutes] = useState<number>(10);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [deleteRoundDialogOpen, setDeleteRoundDialogOpen] = useState(false);
   const [roundToDelete, setRoundToDelete] = useState<TournamentRound | null>(null);
@@ -238,6 +240,8 @@ const TournamentRounds = () => {
     // Default: all teams are playing
     setSelectedTeamIds(teams.map((t) => t.id));
     setTeamTeeTimes({});
+    setIndivStartTime('');
+    setIndivIntervalMinutes(tournament?.individual_config?.tee_time_interval_minutes ?? 10);
     setSaveError(null);
     setErrors({});
     setOpenRoundDialog(true);
@@ -312,6 +316,8 @@ const TournamentRounds = () => {
     setRoundTeeTime(firstTeeTime);
     setTeeTimeMode('shotgun');
     setTeeTimeGapMinutes(10);
+    setIndivStartTime('');
+    setIndivIntervalMinutes(tournament?.individual_config?.tee_time_interval_minutes ?? 10);
 
     // Load existing round tees if editing
     if (round?.id) {
@@ -443,6 +449,20 @@ const TournamentRounds = () => {
 
       const result = (data || {}) as { success?: boolean; message?: string; id?: string };
       if (!result.success) throw new Error(result.message || 'Failed to save round');
+
+      // For individual formats: auto-generate sequential playing groups if a start time was set
+      const isIndividual = !tournament?.scoring_type || !TEAM_SCORING_TYPES.includes(tournament.scoring_type as any);
+      const genRoundId = (result as any)?.id ?? currentRound?.id;
+      if (isIndividual && genRoundId && indivStartTime) {
+        await (supabase as any).rpc('admin_generate_playing_groups_individual', {
+          p_tournament_id: id,
+          p_round_id: genRoundId,
+          p_start_time: indivStartTime,
+          p_interval_minutes: indivIntervalMinutes,
+          p_group_size: 4,
+          p_overwrite: true,
+        });
+      }
 
       setSaveError(null);
       await fetchData();
@@ -853,6 +873,39 @@ const TournamentRounds = () => {
                     />
                   ))}
                 </FormGroup>
+              </Grid>
+            )}
+
+            {teams.length === 0 && (
+              <Grid item xs={12}>
+                <Divider sx={{ my: 1 }} />
+                <Typography variant="subtitle2" sx={{ mb: 1 }}>Tee Times</Typography>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    Optional: set a start time to auto-generate sequential tee times when the round is saved.
+                  </Typography>
+                  <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-end' }}>
+                    <TextField
+                      label="Start Time"
+                      type="time"
+                      value={indivStartTime}
+                      onChange={e => setIndivStartTime(e.target.value)}
+                      size="small"
+                      InputLabelProps={{ shrink: true }}
+                      inputProps={{ step: 60 }}
+                      sx={{ width: 150 }}
+                    />
+                    <TextField
+                      label="Minutes between groups"
+                      type="number"
+                      value={indivIntervalMinutes}
+                      onChange={e => setIndivIntervalMinutes(Math.max(1, Number(e.target.value)))}
+                      size="small"
+                      inputProps={{ min: 1, max: 60 }}
+                      sx={{ width: 180 }}
+                    />
+                  </Box>
+                </Box>
               </Grid>
             )}
 
