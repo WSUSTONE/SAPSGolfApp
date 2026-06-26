@@ -32,6 +32,7 @@ import {
   AutoAwesome as AutoIcon,
   SwapHoriz as SwapIcon,
   OpenWith as MoveIcon,
+  DeleteOutline as DeleteIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
@@ -100,6 +101,13 @@ const TeeSheetBuilder: React.FC = () => {
   const [movingTeam, setMovingTeam] = useState<{ teamId: string; teamName: string; fromGroupId: string } | null>(null);
   const [moveLoading, setMoveLoading] = useState(false);
 
+  // Quick-add team dialog (for best_ball_2 where there's no left panel)
+  const [quickAddGroupId, setQuickAddGroupId] = useState<string | null>(null);
+  const [quickAddTeamId, setQuickAddTeamId] = useState<string>('');
+
+  // Delete group
+  const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null);
+
   const loadData = useCallback(async () => {
     if (!tournamentId || !roundId) return;
     setLoading(true);
@@ -125,9 +133,10 @@ const TeeSheetBuilder: React.FC = () => {
         .from('tournament_players')
         .select(`
           player_id,
+          team_id,
           index_override,
           players!inner(name, handicap_index),
-          tournament_teams(name)
+          tournament_teams!team_id(name)
         `)
         .eq('tournament_id', tournamentId)
         .eq('is_active', true);
@@ -518,7 +527,8 @@ const TeeSheetBuilder: React.FC = () => {
                 const isEditing = editingGroupId === group.group_id;
                 const isSaving = savingGroupId === group.group_id;
                 const teammateWarning = selectedPlayer && hasTeammate(group, selectedPlayer);
-                const canAdd = selectedPlayerId && !group.is_submitted && group.players.length < 4;
+                const isBestBall2 = scoringType === 'best_ball_2';
+                const canAdd = !isBestBall2 && selectedPlayerId && !group.is_submitted && group.players.length < 4;
                 const isEven = idx % 2 === 0;
                 const isSwapSource = swapSourceGroupId === group.group_id;
                 const isSwapTarget = !!swapSourceGroupId && !isSwapSource && !group.is_submitted;
@@ -698,41 +708,57 @@ const TeeSheetBuilder: React.FC = () => {
                         });
                       })()}
                       {/* Add-player button — stop propagation so it never triggers move */}
-                      {!group.is_submitted && (
-                        <Tooltip title={
-                          !selectedPlayerId
-                            ? 'Select a player from the left panel first'
-                            : group.players.length >= 4
-                            ? 'Group is full (max 4)'
-                            : teammateWarning
-                            ? `Warning: ${selectedPlayer?.team_name} already in this group`
-                            : `Add ${selectedPlayer?.player_name}`
-                        }>
+                      {!group.is_submitted && group.players.length < 4 && (
+                        isBestBall2 ? (
                           <span onClick={e => e.stopPropagation()}>
-                            <IconButton
-                              size="small"
-                              color={teammateWarning ? 'warning' : 'primary'}
-                              disabled={!canAdd || actionLoading === `assign-${group.group_id}`}
-                              onClick={() => handleAssign(group.group_id)}
-                              sx={{ border: '1px dashed', borderColor: canAdd ? 'primary.main' : 'divider' }}
-                            >
-                              {actionLoading === `assign-${group.group_id}`
-                                ? <CircularProgress size={16} />
-                                : teammateWarning
-                                ? <WarningIcon fontSize="small" />
-                                : <PersonAddIcon fontSize="small" />
-                              }
-                            </IconButton>
+                            <Tooltip title={unassignedPlayers.length === 0 ? 'No unassigned teams' : 'Add a team to this group'}>
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  color="primary"
+                                  disabled={unassignedPlayers.length === 0 || !!movingTeam || !!swapSourceGroupId}
+                                  onClick={() => { setQuickAddGroupId(group.group_id); setQuickAddTeamId(''); }}
+                                  sx={{ border: '1px dashed', borderColor: unassignedPlayers.length > 0 ? 'primary.main' : 'divider' }}
+                                >
+                                  {actionLoading === `assign-${group.group_id}` ? <CircularProgress size={16} /> : <PersonAddIcon fontSize="small" />}
+                                </IconButton>
+                              </span>
+                            </Tooltip>
                           </span>
-                        </Tooltip>
+                        ) : (
+                          <Tooltip title={
+                            !selectedPlayerId
+                              ? 'Select a player from the left panel first'
+                              : teammateWarning
+                              ? `Warning: ${selectedPlayer?.team_name} already in this group`
+                              : `Add ${selectedPlayer?.player_name}`
+                          }>
+                            <span onClick={e => e.stopPropagation()}>
+                              <IconButton
+                                size="small"
+                                color={teammateWarning ? 'warning' : 'primary'}
+                                disabled={!canAdd || actionLoading === `assign-${group.group_id}`}
+                                onClick={() => handleAssign(group.group_id)}
+                                sx={{ border: '1px dashed', borderColor: canAdd ? 'primary.main' : 'divider' }}
+                              >
+                                {actionLoading === `assign-${group.group_id}`
+                                  ? <CircularProgress size={16} />
+                                  : teammateWarning
+                                  ? <WarningIcon fontSize="small" />
+                                  : <PersonAddIcon fontSize="small" />
+                                }
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        )
                       )}
                       {group.players.length === 1 && !group.is_submitted && !movingTeam && (
                         <Typography variant="caption" color="warning.main">needs 1 more</Typography>
                       )}
                     </Box>
 
-                    {/* Scorecard button */}
-                    <Box onClick={e => e.stopPropagation()}>
+                    {/* Scorecard + delete buttons */}
+                    <Box onClick={e => e.stopPropagation()} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                       {group.players.length >= 2 ? (
                         <Button
                           size="small"
@@ -746,6 +772,30 @@ const TeeSheetBuilder: React.FC = () => {
                       ) : (
                         <Typography variant="caption" color="text.disabled">—</Typography>
                       )}
+                      {!group.is_submitted && !movingTeam && !swapSourceGroupId && (
+                        <Tooltip title="Delete group">
+                          <IconButton
+                            size="small"
+                            color="error"
+                            disabled={deletingGroupId === group.group_id}
+                            onClick={async () => {
+                              if (!window.confirm(`Delete this group${group.players.length > 0 ? ' and remove its players' : ''}?`)) return;
+                              setDeletingGroupId(group.group_id);
+                              try {
+                                const { data, error } = await (supabase as any).rpc('delete_playing_group', { p_group_id: group.group_id });
+                                if (error || !data?.success) throw new Error(data?.message ?? error?.message ?? 'Failed to delete group');
+                                await loadData();
+                              } catch (err: any) {
+                                setSnack({ msg: err.message ?? 'Error deleting group', sev: 'error' });
+                              } finally {
+                                setDeletingGroupId(null);
+                              }
+                            }}
+                          >
+                            {deletingGroupId === group.group_id ? <CircularProgress size={16} /> : <DeleteIcon fontSize="small" />}
+                          </IconButton>
+                        </Tooltip>
+                      )}
                     </Box>
                   </Box>
                 );
@@ -754,6 +804,81 @@ const TeeSheetBuilder: React.FC = () => {
           )}
         </Grid>
       </Grid>
+
+      {/* Quick-add team dialog (best_ball_2 only) */}
+      {(() => {
+        // Build list of teams that have at least one unassigned player
+        const unassignedTeams = (() => {
+          const teamMap = new Map<string, { teamId: string; teamName: string; players: TournamentPlayer[] }>();
+          for (const p of unassignedPlayers) {
+            if (!p.team_id) continue;
+            if (!teamMap.has(p.team_id)) teamMap.set(p.team_id, { teamId: p.team_id, teamName: p.team_name ?? p.team_id, players: [] });
+            teamMap.get(p.team_id)!.players.push(p);
+          }
+          return Array.from(teamMap.values()).sort((a, b) => a.teamName.localeCompare(b.teamName));
+        })();
+        return (
+          <Dialog open={!!quickAddGroupId} onClose={() => setQuickAddGroupId(null)} maxWidth="xs" fullWidth>
+            <DialogTitle>Add Team to Group</DialogTitle>
+            <DialogContent sx={{ pt: 1 }}>
+              {unassignedTeams.length === 0 ? (
+                <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>No unassigned teams.</Typography>
+              ) : (
+                <FormControl fullWidth margin="dense">
+                  <InputLabel>Team</InputLabel>
+                  <Select
+                    value={quickAddTeamId}
+                    label="Team"
+                    onChange={e => setQuickAddTeamId(e.target.value)}
+                  >
+                    {unassignedTeams.map(t => (
+                      <MenuItem key={t.teamId} value={t.teamId}>
+                        <Box>
+                          <Typography variant="body2">{t.teamName}</Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {t.players.map(p => p.player_name).join(', ')}
+                          </Typography>
+                        </Box>
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setQuickAddGroupId(null)}>Cancel</Button>
+              <Button
+                variant="contained"
+                disabled={!quickAddTeamId || actionLoading === `assign-${quickAddGroupId}`}
+                onClick={async () => {
+                  if (!quickAddGroupId || !quickAddTeamId) return;
+                  setActionLoading(`assign-${quickAddGroupId}`);
+                  try {
+                    const team = unassignedTeams.find(t => t.teamId === quickAddTeamId);
+                    if (!team) throw new Error('Team not found');
+                    for (const p of team.players) {
+                      const { error } = await (supabase as any).rpc('assign_player_to_group', {
+                        p_group_id: quickAddGroupId,
+                        p_player_id: p.player_id,
+                      });
+                      if (error) throw error;
+                    }
+                    setQuickAddGroupId(null);
+                    setQuickAddTeamId('');
+                    await loadData();
+                  } catch (err: any) {
+                    setSnack({ msg: err.message ?? 'Failed to add team', sev: 'error' });
+                  } finally {
+                    setActionLoading(null);
+                  }
+                }}
+              >
+                {actionLoading === `assign-${quickAddGroupId}` ? <CircularProgress size={18} /> : 'Add Team'}
+              </Button>
+            </DialogActions>
+          </Dialog>
+        );
+      })()}
 
       {/* Build from Teams dialog */}
       <Dialog open={autoGenOpen} onClose={() => setAutoGenOpen(false)} maxWidth="xs" fullWidth>

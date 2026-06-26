@@ -263,7 +263,7 @@ export class TournamentService {
             .from('tournament_teams')
             .select(`
               *,
-              members:tournament_players (
+              members:tournament_players!team_id (
                 *,
                 player:players (*)
               )
@@ -312,7 +312,7 @@ export class TournamentService {
             .from('tournament_teams')
             .select(`
               *,
-              members:tournament_players (
+              members:tournament_players!team_id (
                 *,
                 player:players (*)
               )
