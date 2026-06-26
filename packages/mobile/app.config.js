@@ -140,7 +140,7 @@ export default {
       entitlements: {
         "com.apple.developer.devicecheck.appattest-environment": "production"
       },
-      deploymentTarget: "13.4"
+      deploymentTarget: "15.0"
     },
     android: {
       adaptiveIcon: {
