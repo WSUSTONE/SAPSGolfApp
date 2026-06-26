@@ -4,6 +4,7 @@ import {
   Box, Typography, Paper, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Button, CircularProgress, Chip,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { ArrowBack as ArrowBackIcon, Print as PrintIcon, Refresh as RefreshIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import MainHero from '../components/common/MainHero';
@@ -406,7 +407,7 @@ const TournamentScorecardViewer = () => {
                     <TableRow
                       key={group.team.id}
                       sx={{
-                        bgcolor: isLeader ? 'success.light' : undefined,
+                        bgcolor: isLeader ? theme => alpha(theme.palette.success.main, 0.18) : undefined,
                         '&:hover': { filter: 'brightness(0.97)' },
                       }}
                     >
@@ -519,7 +520,7 @@ const TournamentScorecardViewer = () => {
                     <TableRow
                       key={group.team.id}
                       sx={{
-                        bgcolor: isLeader ? 'success.light' : undefined,
+                        bgcolor: isLeader ? theme => alpha(theme.palette.success.main, 0.18) : undefined,
                         '&:hover': { filter: 'brightness(0.95)' },
                       }}
                     >

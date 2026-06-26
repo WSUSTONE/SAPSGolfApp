@@ -142,6 +142,11 @@ const makeStyles = (colors) =>
       marginLeft: 2,
     },
     strokeChipText: { fontSize: 10, fontWeight: '700', color: '#fff' },
+    awayChip: {
+      backgroundColor: '#0288d1', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1,
+      marginLeft: 4,
+    },
+    awayChipText: { fontSize: 10, fontWeight: '700', color: '#fff' },
     scoreRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.lg },
     scoreFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, marginTop: 4, flexWrap: 'wrap' },
     scoreFooterCompact: { marginTop: 2 },
@@ -196,7 +201,9 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
   const [courseHoles, setCourseHoles] = useState([]);
   // scores: { [playerId]: { [hole]: gross } }
   const [scores, setScores] = useState({});
-  const [companionGroupIds, setCompanionGroupIds] = useState([]);
+  const [companionGroupIds, setCompanionGroupIds] = useState([]); // away players' groups — realtime
+  const [liveTeamIds, setLiveTeamIds] = useState([]); // teams resolved across groups (split-team live scoring)
+  const [roundId, setRoundId] = useState(null);
   const [playerGroupMap, setPlayerGroupMap] = useState({}); // playerId -> groupId for saving
   const [saving, setSaving] = useState(null); // `${playerId}-${hole}`
   const [submitting, setSubmitting] = useState(false);
@@ -231,10 +238,14 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
       // Check if caller is in ANY group at this tee time
       setCallerInGroup(initialPlayers.some(p => p.player_id === player?.id));
 
-      // ── Find companion groups for best_ball_2 ───────────────────────────────
-      let allGroupIds = [groupId];
-      setCompanionGroupIds([]);
-      let pgMap = {};
+      // ── Resolve split teams across groups (best_ball_2) ─────────────────────
+      // Entry table = THIS group's players (editable). For the caller's own team
+      // — or every team in the group, for admins — pull teammates playing in a
+      // different group via get_team_live_scorecard so a split 2-man team shows
+      // one live combined best ball. Away players are read-only here.
+      const pgMap = {};
+      const localPlayers = initialPlayers;
+      localPlayers.forEach(p => { pgMap[p.player_id] = groupId; });
 
       // Get group metadata
       const { data: groupRow } = await supabase
@@ -242,9 +253,11 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
         .select('round_id, tournament_id, tee_time')
         .eq('id', groupId)
         .single();
+      if (groupRow?.round_id) setRoundId(groupRow.round_id);
 
+      const awayPlayers = [];
+      let liveTeams = [];
       if (groupRow) {
-        // Fetch tournament scoring type
         const { data: tRow } = await supabase
           .from('tournaments')
           .select('scoring_type')
@@ -252,41 +265,46 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
           .single();
 
         const isBB2 = tRow?.scoring_type === 'best_ball_2';
-        if (isBB2 && groupRow.tee_time) {
-          const { data: sameTimeGroups } = await supabase
-            .from('tournament_playing_groups')
-            .select('id')
-            .eq('round_id', groupRow.round_id)
-            .eq('tee_time', groupRow.tee_time)
-            .neq('id', groupId);
+        if (isBB2) {
+          const localTeamIds = [...new Set(localPlayers.map(p => p.team_id).filter(Boolean))];
+          const myTeamId = localPlayers.find(p => p.player_id === player?.id)?.team_id ?? null;
+          liveTeams = (isAdmin && adminModeEnabled) ? localTeamIds : (myTeamId ? [myTeamId] : []);
 
-          const companions = (sameTimeGroups ?? []).map(g => g.id);
-          setCompanionGroupIds(companions);
-          allGroupIds = [groupId, ...companions];
+          if (liveTeams.length > 0) {
+            const teamResults = await Promise.all(
+              liveTeams.map(tid =>
+                supabase.rpc('get_team_live_scorecard', { p_team_id: tid, p_round_id: groupRow.round_id })
+              )
+            );
+            teamResults.forEach(res => {
+              (res.data?.players ?? []).forEach(p => {
+                if (pgMap[p.player_id]) return; // already a local (editable) player
+                awayPlayers.push(p);
+                pgMap[p.player_id] = p.playing_group_id ?? 'away';
+              });
+            });
+          }
         }
       }
 
-      // ── Load all scorecards in parallel ─────────────────────────────────────
-      const scResults = await Promise.all(
-        allGroupIds.map(gid => supabase.rpc('get_playing_group_scorecard', { p_group_id: gid }))
-      );
+      // Away players' groups feed the realtime subscription (best-effort); the
+      // periodic poll covers cases where RLS blocks cross-group delivery.
+      const awayGroupIds = [...new Set(
+        awayPlayers.map(p => pgMap[p.player_id]).filter(gid => gid && gid !== groupId && gid !== 'away')
+      )];
+      setCompanionGroupIds(awayGroupIds);
+      setLiveTeamIds(liveTeams);
 
-      // Build player → groupId map and merge all players + scores
-      const mergedPlayers = [];
+      // Merge local + away players + scores
+      const mergedPlayers = [...localPlayers, ...awayPlayers];
       const mergedScores = {};
-      scResults.forEach((res, idx) => {
-        const gid = allGroupIds[idx];
-        const groupPlayers = res.data?.players ?? [];
-        groupPlayers.forEach(p => {
-          pgMap[p.player_id] = gid;
-          mergedPlayers.push(p);
-          mergedScores[p.player_id] = {};
-          if (p.hole_scores) {
-            Object.entries(p.hole_scores).forEach(([h, g]) => {
-              if (g != null) mergedScores[p.player_id][Number(h)] = g;
-            });
-          }
-        });
+      mergedPlayers.forEach(p => {
+        mergedScores[p.player_id] = {};
+        if (p.hole_scores) {
+          Object.entries(p.hole_scores).forEach(([h, g]) => {
+            if (g != null) mergedScores[p.player_id][Number(h)] = g;
+          });
+        }
       });
 
       // Sort: caller's team first, then by team_id, then by player_name
@@ -349,7 +367,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
     } finally {
       setLoading(false);
     }
-  }, [groupId, player?.id]);
+  }, [groupId, player?.id, isAdmin, adminModeEnabled]);
 
   useEffect(() => {
     loadScorecard();
@@ -371,6 +389,46 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
     channel.subscribe();
     return () => supabase.removeChannel(channel);
   }, [groupId, companionGroupIds, loadScorecard]);
+
+  // Periodic refresh of away (different-group) teammates' scores — fallback for
+  // when cross-group realtime isn't delivered. Only away players are updated;
+  // local in-progress edits are never clobbered.
+  const refreshAwayScores = useCallback(async () => {
+    if (!roundId || liveTeamIds.length === 0) return;
+    try {
+      const teamResults = await Promise.all(
+        liveTeamIds.map(tid =>
+          supabase.rpc('get_team_live_scorecard', { p_team_id: tid, p_round_id: roundId })
+        )
+      );
+      const awayUpdates = {};
+      teamResults.forEach(res => {
+        (res.data?.players ?? []).forEach(p => {
+          if ((p.playing_group_id ?? 'away') === groupId) return; // skip local (editable) players
+          const holeMap = {};
+          if (p.hole_scores) {
+            Object.entries(p.hole_scores).forEach(([h, g]) => {
+              if (g != null) holeMap[Number(h)] = g;
+            });
+          }
+          awayUpdates[p.player_id] = holeMap;
+        });
+      });
+      if (Object.keys(awayUpdates).length > 0) {
+        setScores(prev => ({ ...prev, ...awayUpdates }));
+      }
+    } catch {
+      /* best-effort */
+    }
+  }, [roundId, groupId, liveTeamIds]);
+
+  useEffect(() => {
+    if (isSubmitted || liveTeamIds.length === 0) return;
+    const hasAway = players.some(p => (playerGroupMap[p.player_id] ?? groupId) !== groupId);
+    if (!hasAway) return;
+    const id = setInterval(() => { refreshAwayScores(); }, 25000);
+    return () => clearInterval(id);
+  }, [isSubmitted, liveTeamIds, players, playerGroupMap, groupId, refreshAwayScores]);
 
   // ── Save a single hole score ─────────────────────────────────────────────────
 
@@ -478,6 +536,13 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
   }, [courseHoles]);
 
   const canEdit = !isSubmitted && (callerInGroup || (isAdmin && adminModeEnabled));
+
+  // Away = teammate playing in a different group; read-only here (they enter
+  // their own scores on their own group's card).
+  const isPlayerAway = useCallback(
+    (pid) => (playerGroupMap[pid] ?? groupId) !== groupId,
+    [playerGroupMap, groupId]
+  );
 
   // Best-net per team per hole (keyed by team_id)
   const bestNetByTeam = useMemo(() => {
@@ -668,6 +733,8 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
                   const isCounting = net != null && teamBest != null && net === teamBest;
                   const saveKey = `${p.player_id}-${holeNum}`;
                   const isSaving = saving === saveKey;
+                  const playerAway = isPlayerAway(p.player_id);
+                  const canEditPlayer = canEdit && !playerAway;
 
                   return (
                     <View
@@ -677,6 +744,11 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
                       <View style={styles.playerNameRow}>
                         <TeeBadge teeName={p.tee_name} size="small" />
                         <Text style={styles.playerCardName}>{p.player_name}</Text>
+                        {playerAway && (
+                          <View style={styles.awayChip}>
+                            <Text style={styles.awayChipText}>Away</Text>
+                          </View>
+                        )}
                         {strokes > 0 && (
                           <View style={styles.strokeChip}>
                             <Text style={styles.strokeChipText}>+{strokes}</Text>
@@ -685,11 +757,11 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
                       </View>
                       <Text style={[styles.playerCardSub, isCompact && styles.playerCardSubCompact]}>HCP: {ch ?? '?'}</Text>
                       <View style={styles.scoreRow}>
-                        {canEdit && (
+                        {canEditPlayer && (
                           <TouchableOpacity
                             style={[styles.stepperButton, isCompact && styles.stepperButtonCompact, (gross == null || gross <= 0) && styles.stepperButtonDisabled]}
                             onPress={() => adjustScore(p.player_id, holeNum, currentHole.par, -1)}
-                            disabled={!canEdit || gross == null || gross <= 0 || isSaving}
+                            disabled={!canEditPlayer || gross == null || gross <= 0 || isSaving}
                             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                             accessibilityLabel={`Decrease score for ${p.player_name}`}
                           >
@@ -698,8 +770,8 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
                         )}
                         <TouchableOpacity
                           style={styles.scoreCenter}
-                          onPress={canEdit ? () => openScorePad(p.player_id, holeNum) : undefined}
-                          disabled={!canEdit || isSaving}
+                          onPress={canEditPlayer ? () => openScorePad(p.player_id, holeNum) : undefined}
+                          disabled={!canEditPlayer || isSaving}
                           accessibilityLabel={gross ? `Score ${gross}, tap to edit` : `No score, tap to enter for ${p.player_name}`}
                         >
                           {gross != null && gross > 0 ? (
@@ -714,11 +786,11 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
                           )}
                           {isSaving && <ActivityIndicator size="small" color={Colors.primary} />}
                         </TouchableOpacity>
-                        {canEdit && (
+                        {canEditPlayer && (
                           <TouchableOpacity
                             style={[styles.stepperButton, isCompact && styles.stepperButtonCompact, gross != null && gross >= 15 && styles.stepperButtonDisabled]}
                             onPress={() => adjustScore(p.player_id, holeNum, currentHole.par, +1)}
-                            disabled={!canEdit || (gross != null && gross >= 15) || isSaving}
+                            disabled={!canEditPlayer || (gross != null && gross >= 15) || isSaving}
                             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                             accessibilityLabel={`Increase score for ${p.player_name}`}
                           >
@@ -839,6 +911,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
             {/* Player rows */}
             {players.map((p, pIdx) => {
               const ch = courseHandicap(p);
+              const canEditPlayer = canEdit && !isPlayerAway(p.player_id);
               let grossTotal = 0, hasAll = true;
               holes.forEach(h => {
                 const g = scores[p.player_id]?.[h.hole_number];
@@ -848,7 +921,9 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
               return (
                 <View key={p.player_id} style={[styles.holeRow, { backgroundColor: pIdx % 2 === 0 ? 'transparent' : colors.backgroundSecondary }]}>
                   <View style={[styles.nameCell, { width: nameW, height: 34 }]}>
-                    <Text style={styles.playerName} numberOfLines={1}>{p.player_name?.split(' ')[0]}</Text>
+                    <Text style={styles.playerName} numberOfLines={1}>
+                      {p.player_name?.split(' ')[0]}{isPlayerAway(p.player_id) ? ' ✈' : ''}
+                    </Text>
                     <Text style={styles.playerHcp}>({ch ?? '?'})</Text>
                   </View>
 
@@ -862,7 +937,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
 
                     return (
                       <View key={h.hole_number} style={[styles.scoreCell, { width: cellW, height: 34, backgroundColor: isCounting ? 'rgba(46,125,50,0.10)' : undefined }]}>
-                        {canEdit ? (
+                        {canEditPlayer ? (
                           <TextInput
                             style={[
                               styles.scoreInput,

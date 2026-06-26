@@ -5,6 +5,7 @@ import {
   TableHead, TableRow, TextField, Button, CircularProgress, Alert, Chip,
   Dialog, DialogTitle, DialogContent, DialogActions, Snackbar, Tooltip,
 } from '@mui/material';
+import { alpha, useTheme } from '@mui/material/styles';
 import { Lock as LockIcon, Groups as GroupsIcon, Visibility as VisibilityIcon, VisibilityOff as VisibilityOffIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -125,6 +126,7 @@ const PlayingGroupScorecard: React.FC = () => {
     tournamentId: string; roundId: string; groupId: string;
   }>();
   const supabase = useSupabase();
+  const muiTheme = useTheme();
   const { player: authPlayer } = useAuth();
   const [isAdmin, setIsAdmin] = useState(false);
 
@@ -136,7 +138,8 @@ const PlayingGroupScorecard: React.FC = () => {
   const [startingHole, setStartingHole] = useState(1);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [players, setPlayers] = useState<ScorecardPlayer[]>([]);
-  const [companionGroupIds, setCompanionGroupIds] = useState<string[]>([]); // used for realtime subscriptions
+  const [companionGroupIds, setCompanionGroupIds] = useState<string[]>([]); // away players' groups — realtime subscriptions
+  const [liveTeamIds, setLiveTeamIds] = useState<string[]>([]); // teams resolved across groups (split-team live scoring)
   const [playerGroupMap, setPlayerGroupMap] = useState<Record<string, string>>({}); // playerId -> groupId
   const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
   const [defaultTee, setDefaultTee] = useState<{ slope: number; rating: number; par_total: number } | null>(null);
@@ -202,40 +205,55 @@ const PlayingGroupScorecard: React.FC = () => {
         }
       }
 
-      // For best_ball_2: find companion groups at the same tee time
+      // ── Resolve split teams across groups (best_ball_2) ─────────────────────
+      // The entry table is THIS group's players (editable). For the caller's own
+      // team — or every team in the group, for admins — pull any teammates who
+      // are playing in a *different* group via get_team_live_scorecard, so a
+      // 2-man team split across tee times shows one live combined best ball.
       const isBB2 = t?.scoring_type === 'best_ball_2';
-      let allGroupIds = [groupId];
-      if (isBB2 && g?.tee_time) {
-        const { data: sameTimeGroups } = await (supabase as any)
-          .from('tournament_playing_groups')
-          .select('id')
-          .eq('round_id', roundId)
-          .eq('tee_time', g.tee_time)
-          .neq('id', groupId);
-        const companions = (sameTimeGroups ?? []).map((x: any) => x.id as string);
-        setCompanionGroupIds(companions);
-        allGroupIds = [groupId, ...companions];
-      } else {
-        setCompanionGroupIds([]);
+
+      const localRes = await (supabase as any)
+        .rpc('get_playing_group_scorecard', { p_group_id: groupId });
+      const localPlayers: ScorecardPlayer[] = localRes.data?.players ?? [];
+
+      const pgMap: Record<string, string> = {};
+      localPlayers.forEach(p => { pgMap[p.player_id] = groupId; });
+
+      const awayPlayers: ScorecardPlayer[] = [];
+      let teamIdsToResolve: string[] = [];
+      if (isBB2) {
+        const localTeamIds = [...new Set(localPlayers.map(p => p.team_id).filter(Boolean) as string[])];
+        const myTeamId = localPlayers.find(p => p.player_id === authPlayer?.id)?.team_id ?? null;
+        teamIdsToResolve = isAdmin ? localTeamIds : (myTeamId ? [myTeamId] : []);
+
+        if (teamIdsToResolve.length > 0) {
+          const teamResults = await Promise.all(
+            teamIdsToResolve.map(tid =>
+              (supabase as any).rpc('get_team_live_scorecard', { p_team_id: tid, p_round_id: roundId })
+            )
+          );
+          teamResults.forEach((res: any) => {
+            (res.data?.players ?? []).forEach((p: any) => {
+              if (pgMap[p.player_id]) return; // already a local (editable) player
+              awayPlayers.push(p as ScorecardPlayer);
+              pgMap[p.player_id] = p.playing_group_id ?? 'away';
+            });
+          });
+        }
       }
 
-      // Fetch all scorecards in parallel
-      const scResults = await Promise.all(
-        allGroupIds.map(gid =>
-          (supabase as any).rpc('get_playing_group_scorecard', { p_group_id: gid })
-        )
-      );
-
-      // Build player → groupId map
-      const pgMap: Record<string, string> = {};
-      scResults.forEach((res: any, idx: number) => {
-        const gid = allGroupIds[idx];
-        (res.data?.players ?? []).forEach((p: any) => { pgMap[p.player_id] = gid; });
-      });
+      // Away players' groups feed the realtime subscription (best-effort instant
+      // updates); the periodic poll covers cases where RLS blocks delivery.
+      const awayGroupIds = [...new Set(
+        awayPlayers
+          .map(p => pgMap[p.player_id])
+          .filter(gid => gid && gid !== groupId && gid !== 'away')
+      )] as string[];
+      setCompanionGroupIds(awayGroupIds);
+      setLiveTeamIds(teamIdsToResolve);
       setPlayerGroupMap(pgMap);
 
-      const allRawPlayers: ScorecardPlayer[] = scResults
-        .flatMap((res: any) => res.data?.players ?? []);
+      const allRawPlayers: ScorecardPlayer[] = [...localPlayers, ...awayPlayers];
 
       if (allRawPlayers.length > 0) {
         const sorted = [...allRawPlayers].sort((a, b) => {
@@ -253,13 +271,15 @@ const PlayingGroupScorecard: React.FC = () => {
           }
         });
         setInputs(newInputs);
+      } else {
+        setPlayers([]);
       }
     } catch (err) {
       console.error('Error loading scorecard:', err);
     } finally {
       setLoading(false);
     }
-  }, [tournamentId, roundId, groupId, supabase]);
+  }, [tournamentId, roundId, groupId, supabase, authPlayer?.id, isAdmin]);
 
   useEffect(() => { loadScorecard(); }, [loadScorecard]);
 
@@ -289,6 +309,44 @@ const PlayingGroupScorecard: React.FC = () => {
     realtimeRef.current = ch;
     return () => { (supabase as any).removeChannel(ch); };
   }, [groupId, companionGroupIds, supabase, loadScorecard]);
+
+  // Periodic refresh of away (different-group) teammates' scores — the fallback
+  // for when cross-group realtime isn't delivered. Only away players' cells are
+  // updated; local in-progress edits are never clobbered.
+  const refreshAwayScores = useCallback(async () => {
+    if (!roundId || liveTeamIds.length === 0) return;
+    try {
+      const teamResults = await Promise.all(
+        liveTeamIds.map(tid =>
+          (supabase as any).rpc('get_team_live_scorecard', { p_team_id: tid, p_round_id: roundId })
+        )
+      );
+      const updates: Record<string, string> = {};
+      teamResults.forEach((res: any) => {
+        (res.data?.players ?? []).forEach((p: any) => {
+          if ((p.playing_group_id ?? 'away') === groupId) return; // skip local (editable) players
+          if (p.hole_scores) {
+            Object.entries(p.hole_scores).forEach(([hole, gross]) => {
+              updates[`${p.player_id}-${hole}`] = String(gross);
+            });
+          }
+        });
+      });
+      if (Object.keys(updates).length > 0) {
+        setInputs(prev => ({ ...prev, ...updates }));
+      }
+    } catch {
+      /* best-effort */
+    }
+  }, [roundId, groupId, liveTeamIds, supabase]);
+
+  useEffect(() => {
+    if (isSubmitted || liveTeamIds.length === 0) return;
+    const hasAway = players.some(p => (playerGroupMap[p.player_id] ?? groupId) !== groupId);
+    if (!hasAway) return;
+    const id = window.setInterval(() => { refreshAwayScores(); }, 25000);
+    return () => window.clearInterval(id);
+  }, [isSubmitted, liveTeamIds, players, playerGroupMap, groupId, refreshAwayScores]);
 
   // ── derived state ─────────────────────────────────────────────────────────--
 
@@ -404,14 +462,17 @@ const PlayingGroupScorecard: React.FC = () => {
   }, [players]);
 
   const allHolesFilled = useMemo(() => {
-    if (players.length === 0) return false;
-    return players.every(p =>
+    // Only check players actually in this group — companion players (disjointed partners)
+    // submit their own group separately.
+    const localPlayers = players.filter(p => (playerGroupMap[p.player_id] ?? groupId) === groupId);
+    if (localPlayers.length === 0) return false;
+    return localPlayers.every(p =>
       holes.every(h => {
         const v = inputs[`${p.player_id}-${h}`];
         return v !== undefined && v !== '' && !isNaN(Number(v));
       })
     );
-  }, [players, holes, inputs]);
+  }, [players, holes, inputs, playerGroupMap, groupId]);
 
   const callerInGroup = useMemo(() =>
     isAdmin || players.some(p => p.player_id === authPlayer?.id),
@@ -532,8 +593,8 @@ const PlayingGroupScorecard: React.FC = () => {
         <TableContainer sx={{ overflowX: 'auto' }}>
           <Table size="small" sx={{ minWidth: holeCount * 52 + 200 }}>
             <TableHead>
-              <TableRow sx={{ bgcolor: 'grey.100' }}>
-                <TableCell sx={{ minWidth: 140, position: 'sticky', left: 0, bgcolor: 'grey.100', zIndex: 1, fontWeight: 'bold' }}>
+              <TableRow sx={{ bgcolor: 'action.hover' }}>
+                <TableCell sx={{ minWidth: 140, position: 'sticky', left: 0, bgcolor: 'action.hover', zIndex: 1, fontWeight: 'bold' }}>
                   Player
                 </TableCell>
                 {holes.map(h => (
@@ -552,8 +613,8 @@ const PlayingGroupScorecard: React.FC = () => {
               </TableRow>
               {/* Par row */}
               {courseHoles.length > 0 && (
-                <TableRow sx={{ bgcolor: 'grey.50' }}>
-                  <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'grey.50', zIndex: 1, fontSize: '0.7rem', color: 'text.secondary' }}>
+                <TableRow sx={{ bgcolor: 'action.selected' }}>
+                  <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'action.selected', zIndex: 1, fontSize: '0.7rem', color: 'text.secondary' }}>
                     Par / SI
                   </TableCell>
                   {holes.map(h => {
@@ -589,34 +650,136 @@ const PlayingGroupScorecard: React.FC = () => {
               )}
             </TableHead>
             <TableBody>
+              {/* Team Best-Net summary rows on top (matches mobile full scorecard) */}
+              {isBestBall2 && bestBallTeamIds.map(teamId => {
+                const teamHoles = bestBallNetByTeam[teamId] ?? {};
+                const teamPlayers = players.filter(p => p.team_id === teamId);
+                const teamNetTotal = holes.every(h => teamHoles[h] != null)
+                  ? holes.reduce((sum, h) => sum + (teamHoles[h] ?? 0), 0)
+                  : null;
+                const totalPar = courseHoles.slice(0, holeCount).reduce((s, h) => s + h.par, 0);
+                const scoreToPar = teamNetTotal != null ? teamNetTotal - totalPar : null;
+                // Partial = a teammate is playing in another group, so the combined
+                // best ball keeps filling in as their group enters/submits scores.
+                const teamHasAway = teamPlayers.some(p => (playerGroupMap[p.player_id] ?? groupId) !== groupId);
+                return (
+                  <TableRow key={`bb-team-${teamId}`} sx={theme => ({ bgcolor: alpha(theme.palette.primary.main, 0.1), borderTop: '2px solid', borderColor: 'primary.main' })}>
+                    <TableCell sx={theme => ({ position: 'sticky', left: 0, bgcolor: alpha(theme.palette.primary.main, 0.15), zIndex: 1 })}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <GroupsIcon fontSize="small" color="primary" />
+                        <Typography variant="body2" fontWeight={700} color="primary">{teamNameById[teamId] ?? 'Team'}</Typography>
+                        {teamHasAway && (
+                          <Chip label="partial" size="small" color="info" variant="outlined" sx={{ fontSize: '0.6rem', height: 16 }} />
+                        )}
+                      </Box>
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.25 }}>
+                        {teamPlayers.map((p, i) => (
+                          <React.Fragment key={p.player_id}>
+                            {i > 0 && (
+                              <Typography variant="caption" color="text.secondary">{' & '}</Typography>
+                            )}
+                            <PlayerLink playerId={p.player_id} playerName={p.player_name} variant="caption" color="text.secondary" />
+                          </React.Fragment>
+                        ))}
+                        {(ghostsBySecondaryTeam[teamId] ?? []).map(g => (
+                          <React.Fragment key={g.player_id}>
+                            <Typography variant="caption" color="text.secondary">{' & '}</Typography>
+                            <PlayerLink playerId={g.player_id} playerName={g.player_name} variant="caption" color="warning.main" />
+                            <Typography variant="caption" color="warning.main"> 👻</Typography>
+                          </React.Fragment>
+                        ))}
+                        <Typography variant="caption" color="text.secondary">{' · Best Net'}</Typography>
+                      </Box>
+                    </TableCell>
+                    {holes.map(h => {
+                      const bestNet = teamHoles[h];
+                      const hole = holeMap[h];
+                      const diff = bestNet != null && hole ? bestNet - hole.par : null;
+                      const bbOutTotal = holeCount === 18 && h === 10 ? (() => {
+                        let s = 0;
+                        for (let i = 1; i <= 9; i++) {
+                          if (teamHoles[i] == null) return null;
+                          s += teamHoles[i]!;
+                        }
+                        return s;
+                      })() : undefined;
+                      return (
+                        <React.Fragment key={h}>
+                          {holeCount === 18 && h === 10 && (
+                            <TableCell align="center" sx={theme => ({ px: 0.25, py: 0.5, bgcolor: alpha(theme.palette.primary.main, 0.12), fontWeight: 'bold' })}>
+                              <Typography variant="body2" fontWeight="bold" color="primary">{bbOutTotal ?? '—'}</Typography>
+                            </TableCell>
+                          )}
+                        <TableCell align="center" sx={theme => ({ px: 0.25, py: 0.5, bgcolor: alpha(theme.palette.primary.main, 0.12) })}>
+                          {bestNet != null ? (
+                            <Box textAlign="center">
+                              <Typography variant="body2" fontWeight={700}
+                                sx={{ color: diff != null ? (diff < 0 ? 'success.main' : diff > 0 ? 'error.main' : 'text.primary') : 'text.primary' }}
+                              >
+                                {bestNet}
+                              </Typography>
+                              {diff != null && (
+                                <Typography variant="caption" color="text.secondary">
+                                  {diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`}
+                                </Typography>
+                              )}
+                            </Box>
+                          ) : <Typography variant="body2" color="text.secondary">—</Typography>}
+                        </TableCell>
+                        </React.Fragment>
+                      );
+                    })}
+                    {/* BB IN subtotal for 18-hole */}
+                    {holeCount === 18 && (
+                      <TableCell align="center" sx={theme => ({ px: 0.25, py: 0.5, bgcolor: alpha(theme.palette.primary.main, 0.12), fontWeight: 'bold' })}>
+                        <Typography variant="body2" fontWeight="bold" color="primary">
+                          {(() => {
+                            let s = 0;
+                            for (let i = 10; i <= 18; i++) {
+                              if (teamHoles[i] == null) return '—';
+                              s += teamHoles[i]!;
+                            }
+                            return s;
+                          })()}
+                        </Typography>
+                      </TableCell>
+                    )}
+                    <TableCell align="center" sx={theme => ({ bgcolor: alpha(theme.palette.primary.main, 0.12) })}>
+                      <Typography variant="body2" fontWeight={700} color="primary">
+                        {teamNetTotal ?? '—'}
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="center" sx={theme => ({ bgcolor: alpha(theme.palette.primary.main, 0.12) })}>
+                      <Typography variant="body2" fontWeight={700}
+                        sx={{ color: scoreToPar != null ? (scoreToPar < 0 ? 'success.main' : scoreToPar > 0 ? 'error.main' : 'text.primary') : 'text.primary' }}
+                      >
+                        {scoreToPar != null ? (scoreToPar === 0 ? 'E' : scoreToPar > 0 ? `+${scoreToPar}` : `${scoreToPar}`) : '—'}
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
               {players.map((p, pIdx) => {
                 const ch = courseHandicap(p);
                 const grossTotal = playerGrossTotal(p);
                 const netTotal = playerNetTotal(p);
-                const prevTeam = pIdx > 0 ? players[pIdx - 1].team_name : null;
-                const showTeamHeader = isBestBall2 && p.team_name !== prevTeam;
-                const colCount = holeCount + (holeCount === 18 ? 4 : 2); // holes + OUT/IN + Gross + Net
+                // Away = teammate playing in a different group; their scores are
+                // read-only here (they enter them on their own group's card).
+                const isAway = (playerGroupMap[p.player_id] ?? groupId) !== groupId;
+                const rowReadOnly = readOnly || isAway;
                 return (
                   <React.Fragment key={p.player_id}>
-                  {showTeamHeader && (
-                    <TableRow sx={{ bgcolor: 'primary.50' }}>
-                      <TableCell
-                        colSpan={colCount}
-                        sx={{ py: 0.5, px: 1.5, fontWeight: 'bold', fontSize: '0.75rem',
-                              color: 'primary.main', borderBottom: '2px solid', borderColor: 'primary.light' }}
-                      >
-                        {p.team_name ?? 'Unknown Team'}
-                      </TableCell>
-                    </TableRow>
-                  )}
                   {/* Ghost mirror row: if this player is a ghost for another team and showGhostScores is on,
                       render a read-only row tagged with the secondary team name BEFORE the regular player row
                       but only when we are rendering that secondary team's section */}
-                  <TableRow key={p.player_id} sx={{ bgcolor: pIdx % 2 === 0 ? 'transparent' : 'grey.50' }}>
-                    <TableCell sx={{ position: 'sticky', left: 0, bgcolor: pIdx % 2 === 0 ? 'background.paper' : 'grey.50', zIndex: 1 }}>
+                  <TableRow key={p.player_id} sx={pIdx % 2 === 0 ? undefined : { bgcolor: 'action.hover' }}>
+                    <TableCell sx={{ position: 'sticky', left: 0, bgcolor: pIdx % 2 === 0 ? 'background.paper' : 'action.hover', zIndex: 1 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <PlayerLink playerId={p.player_id} playerName={p.player_name} variant="body2" color="text.primary" />
                         <TeeBadge teeName={p.tee_name} teeColor={p.tee_color} />
+                        {isBestBall2 && isAway && (
+                          <Chip label="Away" size="small" color="info" sx={{ fontSize: '0.6rem', height: 16 }} />
+                        )}
                       </Box>
                       <Typography variant="caption" color="text.secondary" noWrap display="block">
                         {p.team_name ?? 'No team'}
@@ -674,13 +837,18 @@ const PlayingGroupScorecard: React.FC = () => {
                               </Box>
                             );
                           })()}
-                          {readOnly ? (
-                            <Box sx={{ textAlign: 'center' }}>
+                          {rowReadOnly ? (
+                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1 }}>
                               <GrossScore score={grossNum} par={hole?.par} emptyPlaceholder="—" />
                               {net !== null && (
                                 <Typography
+                                  component="span"
                                   variant="caption"
                                   sx={{
+                                    display: 'block',
+                                    lineHeight: 1,
+                                    mt: '2px',
+                                    fontSize: '0.62rem',
                                     fontWeight: isCounting ? 700 : 400,
                                     color: isBestBall2
                                       ? (isCounting ? 'success.main' : 'text.disabled')
@@ -714,9 +882,9 @@ const PlayingGroupScorecard: React.FC = () => {
                                       color: (() => {
                                         if (grossNum == null || !hole) return undefined;
                                         const diff = grossNum - hole.par;
-                                        if (diff < 0) return '#d32f2f';
-                                        if (diff === 0) return '#1976d2';
-                                        return '#000000';
+                                        if (diff < 0) return muiTheme.palette.error.main;
+                                        if (diff === 0) return muiTheme.palette.primary.main;
+                                        return muiTheme.palette.text.primary;
                                       })(),
                                     },
                                     min: 1, max: 20,
@@ -735,10 +903,13 @@ const PlayingGroupScorecard: React.FC = () => {
                               {/* Live net under the entry — green/bold when it's the team's counting score */}
                               {isBestBall2 && net !== null && (
                                 <Typography
+                                  component="span"
                                   variant="caption"
                                   sx={{
+                                    display: 'block',
                                     lineHeight: 1,
-                                    mt: '1px',
+                                    mt: '2px',
+                                    fontSize: '0.62rem',
                                     fontWeight: isCounting ? 700 : 400,
                                     color: isCounting ? 'success.main' : 'text.disabled',
                                   }}
@@ -792,7 +963,7 @@ const PlayingGroupScorecard: React.FC = () => {
                   const colCount = holeCount + (holeCount === 18 ? 4 : 2);
                   return (
                     <React.Fragment key={`ghost-row-${ghost.player_id}`}>
-                      <TableRow sx={{ bgcolor: 'warning.50' }}>
+                      <TableRow sx={theme => ({ bgcolor: alpha(theme.palette.warning.main, 0.1) })}>
                         <TableCell
                           colSpan={colCount}
                           sx={{ py: 0.5, px: 1.5, fontWeight: 'bold', fontSize: '0.75rem',
@@ -896,108 +1067,6 @@ const PlayingGroupScorecard: React.FC = () => {
                   );
                 })
               }
-              {isBestBall2 && bestBallTeamIds.map(teamId => {
-                const teamHoles = bestBallNetByTeam[teamId] ?? {};
-                const teamPlayers = players.filter(p => p.team_id === teamId);
-                const teamNetTotal = holes.every(h => teamHoles[h] != null)
-                  ? holes.reduce((sum, h) => sum + (teamHoles[h] ?? 0), 0)
-                  : null;
-                const totalPar = courseHoles.slice(0, holeCount).reduce((s, h) => s + h.par, 0);
-                const scoreToPar = teamNetTotal != null ? teamNetTotal - totalPar : null;
-                return (
-                  <TableRow key={`bb-team-${teamId}`} sx={{ bgcolor: 'primary.50', borderTop: '2px solid', borderColor: 'primary.main' }}>
-                    <TableCell sx={{ position: 'sticky', left: 0, bgcolor: '#e3f2fd', zIndex: 1 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <GroupsIcon fontSize="small" color="primary" />
-                        <Typography variant="body2" fontWeight={700} color="primary">{teamNameById[teamId] ?? 'Team'}</Typography>
-                      </Box>
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.25 }}>
-                        {teamPlayers.map((p, i) => (
-                          <React.Fragment key={p.player_id}>
-                            {i > 0 && (
-                              <Typography variant="caption" color="text.secondary">{' & '}</Typography>
-                            )}
-                            <PlayerLink playerId={p.player_id} playerName={p.player_name} variant="caption" color="text.secondary" />
-                          </React.Fragment>
-                        ))}
-                        {(ghostsBySecondaryTeam[teamId] ?? []).map(g => (
-                          <React.Fragment key={g.player_id}>
-                            <Typography variant="caption" color="text.secondary">{' & '}</Typography>
-                            <PlayerLink playerId={g.player_id} playerName={g.player_name} variant="caption" color="warning.main" />
-                            <Typography variant="caption" color="warning.main"> 👻</Typography>
-                          </React.Fragment>
-                        ))}
-                        <Typography variant="caption" color="text.secondary">{' · Best Net'}</Typography>
-                      </Box>
-                    </TableCell>
-                    {holes.map(h => {
-                      const bestNet = teamHoles[h];
-                      const hole = holeMap[h];
-                      const diff = bestNet != null && hole ? bestNet - hole.par : null;
-                      const bbOutTotal = holeCount === 18 && h === 10 ? (() => {
-                        let s = 0;
-                        for (let i = 1; i <= 9; i++) {
-                          if (teamHoles[i] == null) return null;
-                          s += teamHoles[i]!;
-                        }
-                        return s;
-                      })() : undefined;
-                      return (
-                        <React.Fragment key={h}>
-                          {holeCount === 18 && h === 10 && (
-                            <TableCell align="center" sx={{ px: 0.25, py: 0.5, bgcolor: '#e3f2fd', fontWeight: 'bold' }}>
-                              <Typography variant="body2" fontWeight="bold" color="primary">{bbOutTotal ?? '—'}</Typography>
-                            </TableCell>
-                          )}
-                        <TableCell align="center" sx={{ px: 0.25, py: 0.5, bgcolor: '#e3f2fd' }}>
-                          {bestNet != null ? (
-                            <Box textAlign="center">
-                              <Typography variant="body2" fontWeight={700}
-                                sx={{ color: diff != null ? (diff < 0 ? 'success.main' : diff > 0 ? 'error.main' : 'text.primary') : 'text.primary' }}
-                              >
-                                {bestNet}
-                              </Typography>
-                              {diff != null && (
-                                <Typography variant="caption" color="text.secondary">
-                                  {diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`}
-                                </Typography>
-                              )}
-                            </Box>
-                          ) : <Typography variant="body2" color="text.secondary">—</Typography>}
-                        </TableCell>
-                        </React.Fragment>
-                      );
-                    })}
-                    {/* BB IN subtotal for 18-hole */}
-                    {holeCount === 18 && (
-                      <TableCell align="center" sx={{ px: 0.25, py: 0.5, bgcolor: '#e3f2fd', fontWeight: 'bold' }}>
-                        <Typography variant="body2" fontWeight="bold" color="primary">
-                          {(() => {
-                            let s = 0;
-                            for (let i = 10; i <= 18; i++) {
-                              if (teamHoles[i] == null) return '—';
-                              s += teamHoles[i]!;
-                            }
-                            return s;
-                          })()}
-                        </Typography>
-                      </TableCell>
-                    )}
-                    <TableCell align="center" sx={{ bgcolor: '#e3f2fd' }}>
-                      <Typography variant="body2" fontWeight={700} color="primary">
-                        {teamNetTotal ?? '—'}
-                      </Typography>
-                    </TableCell>
-                    <TableCell align="center" sx={{ bgcolor: '#e3f2fd' }}>
-                      <Typography variant="body2" fontWeight={700}
-                        sx={{ color: scoreToPar != null ? (scoreToPar < 0 ? 'success.main' : scoreToPar > 0 ? 'error.main' : 'text.primary') : 'text.primary' }}
-                      >
-                        {scoreToPar != null ? (scoreToPar === 0 ? 'E' : scoreToPar > 0 ? `+${scoreToPar}` : `${scoreToPar}`) : '—'}
-                      </Typography>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
             </TableBody>
           </Table>
         </TableContainer>
