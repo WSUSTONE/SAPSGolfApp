@@ -3,6 +3,8 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Typography, Box, Paper, Tabs, Tab, Chip, CircularProgress,
   Button, Divider, useMediaQuery, useTheme,
+  Dialog, DialogTitle, DialogContent, DialogActions, IconButton,
+  TextField, List, ListItem, ListItemText, Alert, Tooltip,
 } from '@mui/material';
 import {
   Event as EventIcon,
@@ -10,6 +12,10 @@ import {
   Place as PlaceIcon,
   EmojiEvents as TrophyIcon,
   Leaderboard as LeaderboardIcon,
+  Email as EmailIcon,
+  ContentCopy as ContentCopyIcon,
+  Check as CheckIcon,
+  Close as CloseIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
@@ -99,6 +105,8 @@ const TournamentDetails = () => {
   const [allCourseTees, setAllCourseTees] = useState<Record<string, Array<{ slope: number; rating: number; par_total: number; name: string; courseName: string }>>>({});
   const [teesById, setTeesById] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string }>>({});
   const [tabValue, setTabValue] = useState(0);
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   // Auto-jump to the Bracket tab as soon as we know it's a horse race.
   // Bracket is always index 0 when present (renders first).
   useEffect(() => {
@@ -469,6 +477,28 @@ const TournamentDetails = () => {
     return map;
   }, [schedule]);
 
+  // Unique, de-duplicated list of player emails for this tournament
+  const emailRecipients = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { name: string; email: string }[] = [];
+    for (const tp of players) {
+      const email = tp.player?.email?.trim();
+      const name = tp.player?.name ?? 'Unknown player';
+      if (email && !seen.has(email.toLowerCase())) {
+        seen.add(email.toLowerCase());
+        list.push({ name, email });
+      }
+    }
+    return list.sort((a, b) => a.name.localeCompare(b.name));
+  }, [players]);
+
+  const playersMissingEmail = useMemo(
+    () => players
+      .filter(tp => !tp.player?.email?.trim())
+      .map(tp => tp.player?.name ?? 'Unknown player'),
+    [players]
+  );
+
   // ── handlers ───────────────────────────────────────────────────────────────
 
   const handleColorSave = async (teamId: string, color: string) => {
@@ -501,10 +531,33 @@ const TournamentDetails = () => {
 
   const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
 
+  // ── email helpers ──────────────────────────────────────────────────────────
+  const emailListText = emailRecipients.map(r => r.email).join(', ');
+  const mailtoHref = `mailto:?bcc=${encodeURIComponent(emailRecipients.map(r => r.email).join(','))}&subject=${encodeURIComponent(tournament.name)}`;
+
+  const handleCopyEmails = async () => {
+    try {
+      await navigator.clipboard.writeText(emailListText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error('Failed to copy emails to clipboard', err);
+    }
+  };
+
   // ── render ─────────────────────────────────────────────────────────────────
 
   const headerActions = (
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+      <Button
+        variant="outlined"
+        size={isMobile ? 'small' : 'medium'}
+        startIcon={<EmailIcon />}
+        onClick={() => setEmailDialogOpen(true)}
+        disabled={emailRecipients.length === 0}
+      >
+        Email Players
+      </Button>
       {tournament.scoring_type === 'best_ball_2' && (
         <Button
           variant="outlined"
@@ -536,6 +589,74 @@ const TournamentDetails = () => {
         subtitle={tournament.season?.name}
         customActions={headerActions}
       />
+
+      {/* Email players dialog */}
+      <Dialog open={emailDialogOpen} onClose={() => setEmailDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pr: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <EmailIcon color="primary" />
+            <span>Email Players</span>
+            <Chip label={`${emailRecipients.length}`} size="small" color="primary" variant="outlined" />
+          </Box>
+          <IconButton onClick={() => setEmailDialogOpen(false)} size="small" aria-label="Close">
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Open your email app with everyone pre-filled as <strong>BCC</strong> (keeps addresses private), or copy
+            the full list to paste anywhere.
+          </Typography>
+
+          <TextField
+            label="All emails"
+            value={emailListText}
+            fullWidth
+            multiline
+            minRows={2}
+            maxRows={6}
+            InputProps={{ readOnly: true }}
+            onFocus={(e) => e.target.select()}
+            sx={{ mb: 2 }}
+          />
+
+          {playersMissingEmail.length > 0 && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              {playersMissingEmail.length} player{playersMissingEmail.length === 1 ? '' : 's'} have no email on file and
+              were excluded: {playersMissingEmail.join(', ')}
+            </Alert>
+          )}
+
+          <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Recipients</Typography>
+          <List dense sx={{ maxHeight: 240, overflow: 'auto', bgcolor: 'action.hover', borderRadius: 1 }}>
+            {emailRecipients.map((r) => (
+              <ListItem key={r.email}>
+                <ListItemText primary={r.name} secondary={r.email} />
+              </ListItem>
+            ))}
+          </List>
+        </DialogContent>
+        <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
+          <Tooltip title={copied ? 'Copied!' : 'Copy all emails to clipboard'}>
+            <Button
+              onClick={handleCopyEmails}
+              startIcon={copied ? <CheckIcon /> : <ContentCopyIcon />}
+              color={copied ? 'success' : 'primary'}
+            >
+              {copied ? 'Copied' : 'Copy emails'}
+            </Button>
+          </Tooltip>
+          <Button
+            variant="contained"
+            startIcon={<EmailIcon />}
+            component="a"
+            href={mailtoHref}
+            disabled={emailRecipients.length === 0}
+          >
+            Open in email app
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Info card */}
       <Paper elevation={2} sx={{ mb: { xs: 2, sm: 3 } }}>
