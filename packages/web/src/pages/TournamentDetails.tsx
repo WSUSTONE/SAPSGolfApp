@@ -549,15 +549,17 @@ const TournamentDetails = () => {
 
   const headerActions = (
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-      <Button
-        variant="outlined"
-        size={isMobile ? 'small' : 'medium'}
-        startIcon={<EmailIcon />}
-        onClick={() => setEmailDialogOpen(true)}
-        disabled={emailRecipients.length === 0}
-      >
-        Email Players
-      </Button>
+      {isAdmin && (
+        <Button
+          variant="outlined"
+          size={isMobile ? 'small' : 'medium'}
+          startIcon={<EmailIcon />}
+          onClick={() => setEmailDialogOpen(true)}
+          disabled={emailRecipients.length === 0}
+        >
+          Email Players
+        </Button>
+      )}
       {tournament.scoring_type === 'best_ball_2' && (
         <Button
           variant="outlined"
