@@ -1,3 +1,25 @@
+## v1.4.12 — June 26, 2026
+
+_Changes since v1.4.12_
+
+### Other Changes
+- ``` feat(mobile,web): add leaderboard pill to group scorecard and unify tournament score entry buttons across platforms
+- ``` chore(mobile): upgrade Expo to 55, React Native to 0.83.6, and Firebase packages to v25
+- ``` feat(web): add quick-add team dialog and delete group functionality to TeeSheetBuilder for best_ball_2 tournaments
+- ``` feat(web): add tee sheet display to tournament overview tab for all playing group formats
+- ``` feat(web): add inline tee time editing, swap mode, and team move functionality to TeeSheetBuilder
+- ``` feat(web,core): add ghost player support for best ball tournaments and improve tournament signup management
+- ``` feat(mobile): add mark-opponent-absent button when one side fully scored and other empty
+- ``` feat(mobile,web): add in-app update banner and app_releases sync script
+- ``` feat(web): add per-hole elimination and finishing position tracking to horse race scoring
+- ``` fix(mobile,web): unconditionally double 9-hole SAPS indexes for all 18-hole Team Cup session formats
+- ``` chore(web): add @mui/system as direct dependency and resolve peer dependency conflicts
+- ``` chore(core): downgrade jest to 29.7.0 and upgrade ts-jest to 29.2.6
+- ``` feat(core,mobile): use current half team rank in dashboard and leaderboard when season is split
+- ``` chore(core): upgrade jest to 30.4.2 and downgrade ts-jest to 27.0.3
+
+---
+
 ## v1.4.11 — June 16, 2026
 
 _Changes since v1.4.11_
