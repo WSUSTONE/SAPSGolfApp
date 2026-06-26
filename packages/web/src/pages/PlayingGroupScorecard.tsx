@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import {
   Box, Typography, Paper, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, TextField, Button, CircularProgress, Alert, Chip,
   Dialog, DialogTitle, DialogContent, DialogActions, Snackbar, Tooltip,
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { Lock as LockIcon, Groups as GroupsIcon, Visibility as VisibilityIcon, VisibilityOff as VisibilityOffIcon } from '@mui/icons-material';
+import { Lock as LockIcon, Groups as GroupsIcon, Visibility as VisibilityIcon, VisibilityOff as VisibilityOffIcon, Leaderboard as LeaderboardIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 import MainHero from '../components/common/MainHero';
@@ -545,6 +545,10 @@ const PlayingGroupScorecard: React.FC = () => {
 
   const subtitle = `${roundName}${teeTime ? ` · Tee ${fmtTeeTime(teeTime)}` : ''}${` · Hole ${startingHole}`}`;
 
+  const leaderboardUrl = tournamentScoringType === 'best_ball_2'
+    ? `/tournaments/${tournamentId}/best-ball-leaderboard`
+    : `/tournaments/${tournamentId}/rounds/${roundId}/scores`;
+
   return (
     <Box sx={{ p: { xs: 1, sm: 3 } }}>
       <MainHero
@@ -552,7 +556,20 @@ const PlayingGroupScorecard: React.FC = () => {
         subtitle={subtitle}
         showBackButton
         backHref={`/tournaments/${tournamentId}`}
-        customActions={isSubmitted ? <Chip icon={<LockIcon />} label="Submitted" color="success" size="small" /> : undefined}
+        customActions={(
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<LeaderboardIcon />}
+              component={Link}
+              to={leaderboardUrl}
+            >
+              Leaderboard
+            </Button>
+            {isSubmitted && <Chip icon={<LockIcon />} label="Submitted" color="success" size="small" />}
+          </Box>
+        )}
       />
 
       {!isAdmin && !callerInGroup && !isSubmitted && (

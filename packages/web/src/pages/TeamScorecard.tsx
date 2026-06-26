@@ -5,7 +5,7 @@ import {
   TableContainer, TableHead, TableRow, Button, CircularProgress,
   TextField, Chip, Alert, Snackbar,
 } from '@mui/material';
-import { ArrowBack as ArrowBackIcon, Save as SaveIcon } from '@mui/icons-material';
+import { ArrowBack as ArrowBackIcon, Save as SaveIcon, Leaderboard as LeaderboardIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 import MainHero from '../components/common/MainHero';
@@ -293,15 +293,27 @@ const TeamScorecard = () => {
   const totalPar = displayedHoles.reduce((s, h) => s + h.par, 0);
   const cellSx = { px: { xs: 0.5, sm: 1 }, py: 0.75, textAlign: 'center' as const };
 
+  const leaderboardUrl = `/tournaments/${tournamentId}/rounds/${roundId}/scores`;
   const saveButton = (
-    <Button
-      variant="contained"
-      startIcon={<SaveIcon />}
-      onClick={handleSave}
-      disabled={saving || !representative}
-    >
-      {saving ? 'Saving…' : 'Save Score'}
-    </Button>
+    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+      <Button
+        variant="outlined"
+        size="small"
+        startIcon={<LeaderboardIcon />}
+        component={Link}
+        to={leaderboardUrl}
+      >
+        Leaderboard
+      </Button>
+      <Button
+        variant="contained"
+        startIcon={<SaveIcon />}
+        onClick={handleSave}
+        disabled={saving || !representative}
+      >
+        {saving ? 'Saving…' : 'Save Score'}
+      </Button>
+    </Box>
   );
 
   return (

@@ -631,7 +631,7 @@ const makeStyles = (colors) => StyleSheet.create({
 export default function TournamentDetailsScreen({ route, navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { tournamentId, tournamentName, initialTab } = route.params;
+  const { tournamentId, tournamentName, initialTab, fromScorecard } = route.params;
   const insets = useSafeAreaInsets();
   const { player } = useAuth();
   
@@ -1018,12 +1018,14 @@ export default function TournamentDetailsScreen({ route, navigation }) {
           />
         )}
         {activeTab === 'leaderboard' && (
-          <LeaderboardTab 
-            tournament={tournament} 
-            players={players} 
-            teams={teams} 
+          <LeaderboardTab
+            tournament={tournament}
+            players={players}
+            teams={teams}
             rounds={rounds}
             currentPlayerId={player?.id}
+            navigation={navigation}
+            fromScorecard={fromScorecard}
           />
         )}
         {activeTab === 'players' && (
@@ -1060,11 +1062,23 @@ export default function TournamentDetailsScreen({ route, navigation }) {
 }
 
 // Leaderboard Tab Component
-function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId }) {
+function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId, navigation, fromScorecard }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
+      {/* Shown only when the user arrived here from their group scorecard —
+          returns to that exact scorecard (preserving in-progress scores). */}
+      {fromScorecard && navigation?.canGoBack?.() && (
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm }}
+          accessibilityRole="button"
+          accessibilityLabel="Back to scorecard"
+        >
+          <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 14 }}>← Back to Scorecard</Text>
+        </TouchableOpacity>
+      )}
       <TournamentLeaderboard
         tournament={tournament}
         players={players}

@@ -4,7 +4,7 @@ import {
   Box, Typography, Paper, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, CircularProgress, Button, Chip, Tooltip,
 } from '@mui/material';
-import { ArrowBack as ArrowBackIcon } from '@mui/icons-material';
+import { ArrowBack as ArrowBackIcon, Leaderboard as LeaderboardIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import MainHero from '../components/common/MainHero';
 
@@ -123,6 +123,8 @@ const TeamScorecardB3O4: React.FC = () => {
     );
   }
 
+  const leaderboardUrl = `/tournaments/${tournamentId}/rounds/${roundId}/scores`;
+
   return (
     <Box sx={{ p: { xs: 1, sm: 3 } }}>
       <MainHero
@@ -130,6 +132,17 @@ const TeamScorecardB3O4: React.FC = () => {
         subtitle={`${tournamentName} · ${roundName}`}
         showBackButton
         backHref={`/tournaments/${tournamentId}`}
+        customActions={(
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<LeaderboardIcon />}
+            component={Link}
+            to={leaderboardUrl}
+          >
+            Leaderboard
+          </Button>
+        )}
       />
 
       <Paper elevation={2}>

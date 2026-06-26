@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Paper, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Button, CircularProgress, Chip,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { ArrowBack as ArrowBackIcon, Print as PrintIcon, Refresh as RefreshIcon } from '@mui/icons-material';
+import { ArrowBack as ArrowBackIcon, Print as PrintIcon, Refresh as RefreshIcon, ScoreboardOutlined as ScorecardIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import MainHero from '../components/common/MainHero';
 import {
@@ -30,6 +30,7 @@ import PlayerLink from '../components/PlayerLink';
 
 const TournamentScorecardViewer = () => {
   const { tournamentId, roundId } = useParams<{ tournamentId: string; roundId: string }>();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [tournament, setTournament] = useState<Tournament | null>(null);
@@ -295,12 +296,15 @@ const TournamentScorecardViewer = () => {
   const cellSx = { px: { xs: 0.5, sm: 1 }, py: 0.75, textAlign: 'center' as const, borderRight: '1px solid', borderColor: 'divider' };
 
   const headerActions = (
-    <Box sx={{ display: 'flex', gap: 1 }}>
+    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
       <Button startIcon={<RefreshIcon />} onClick={() => setRefreshKey(k => k + 1)} variant="outlined" size="small" disabled={loading}>
         Refresh
       </Button>
       <Button startIcon={<PrintIcon />} onClick={() => window.print()} variant="outlined" size="small">
         Print
+      </Button>
+      <Button startIcon={<ScorecardIcon />} onClick={() => navigate(-1)} variant="outlined" size="small">
+        Back to Scorecard
       </Button>
     </Box>
   );

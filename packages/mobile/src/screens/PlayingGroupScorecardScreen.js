@@ -102,6 +102,13 @@ const makeStyles = (colors) =>
     holeHeaderDetails: { alignItems: 'flex-end' },
     holeHeaderDistance: { fontSize: 15, fontWeight: '600', color: '#FFFFFF', textAlign: 'right' },
     holeHeaderStroke: { fontSize: 13, fontWeight: '400', color: 'rgba(255,255,255,0.85)', marginTop: 2, textAlign: 'right' },
+    leaderboardPill: {
+      flexDirection: 'row', alignItems: 'center',
+      paddingVertical: 5, paddingHorizontal: 12, borderRadius: 16,
+      backgroundColor: 'rgba(255,255,255,0.18)',
+      borderWidth: 1, borderColor: 'rgba(255,255,255,0.55)',
+    },
+    leaderboardPillText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
 
     // Course / context line
     contextBar: {
@@ -204,6 +211,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
   const [companionGroupIds, setCompanionGroupIds] = useState([]); // away players' groups — realtime
   const [liveTeamIds, setLiveTeamIds] = useState([]); // teams resolved across groups (split-team live scoring)
   const [roundId, setRoundId] = useState(null);
+  const [tournamentId, setTournamentId] = useState(null);
   const [playerGroupMap, setPlayerGroupMap] = useState({}); // playerId -> groupId for saving
   const [saving, setSaving] = useState(null); // `${playerId}-${hole}`
   const [submitting, setSubmitting] = useState(false);
@@ -254,6 +262,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
         .eq('id', groupId)
         .single();
       if (groupRow?.round_id) setRoundId(groupRow.round_id);
+      if (groupRow?.tournament_id) setTournamentId(groupRow.tournament_id);
 
       const awayPlayers = [];
       let liveTeams = [];
@@ -636,6 +645,16 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
             <Text style={styles.holeHeaderNumber}>Hole {holeNum}</Text>
             <Text style={styles.holeHeaderPar}>Par {currentHole.par}</Text>
           </View>
+          {tournamentId && (
+            <TouchableOpacity
+              onPress={() => navigation.navigate('TournamentDetails', { tournamentId, tournamentName, initialTab: 'leaderboard', fromScorecard: true })}
+              style={styles.leaderboardPill}
+              accessibilityRole="button"
+              accessibilityLabel="View tournament leaderboard"
+            >
+              <Text style={styles.leaderboardPillText}>🏆 Leaderboard</Text>
+            </TouchableOpacity>
+          )}
           <View style={styles.holeHeaderDetails}>
             <Text style={styles.holeHeaderDistance}>
               {(currentHole.yardage ?? currentHole.distance) ? `${currentHole.yardage ?? currentHole.distance} yds` : ''}
@@ -885,13 +904,15 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
               const total = holes.every(h => teamHoles[h.hole_number] != null)
                 ? holes.reduce((s, h) => s + (teamHoles[h.hole_number] ?? 0), 0)
                 : null;
+              // Partial = a teammate is in another group; best ball keeps filling in.
+              const teamHasAway = players.some(p => p.team_id === teamId && isPlayerAway(p.player_id));
               return (
                 <View key={`team-${teamId}`} style={styles.teamBestRow}>
                   <View style={[styles.nameCell, { width: nameW, height: 26, backgroundColor: '#e3f2fd' }]}>
                     <Text style={[styles.playerName, { color: Colors.primary, fontSize: 9 }]} numberOfLines={1}>
                       {teamNameById[teamId]}
                     </Text>
-                    <Text style={[styles.playerHcp, { fontSize: 8 }]}>Best Net</Text>
+                    <Text style={[styles.playerHcp, { fontSize: 8 }]}>{teamHasAway ? 'Best Net ✈' : 'Best Net'}</Text>
                   </View>
                   {holes.map(h => {
                     const val = teamHoles[h.hole_number];

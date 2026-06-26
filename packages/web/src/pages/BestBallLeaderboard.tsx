@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Paper, Table, TableHead, TableBody, TableRow, TableCell,
   TableContainer, Chip, CircularProgress, Alert, Tabs, Tab, Divider,
-  IconButton, Tooltip, useTheme, useMediaQuery,
+  IconButton, Tooltip, useTheme, useMediaQuery, Button,
 } from '@mui/material';
 import {
   Refresh as RefreshIcon,
   EmojiEvents as TrophyIcon,
   Person as PersonIcon,
   ArrowBack as ArrowBackIcon,
+  ScoreboardOutlined as ScorecardIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import MainHero from '../components/common/MainHero';
@@ -75,6 +76,7 @@ const REFRESH_INTERVAL_MS = 30_000; // 30 second auto-refresh
 
 const BestBallLeaderboard: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const supabase = useSupabase();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -136,11 +138,21 @@ const BestBallLeaderboard: React.FC = () => {
 
   const subtitle = lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : '';
   const refreshButton = (
-    <Tooltip title="Refresh scores">
-      <IconButton onClick={() => fetchLeaderboard(true)} disabled={refreshing} size="small">
-        {refreshing ? <CircularProgress size={18} /> : <RefreshIcon />}
-      </IconButton>
-    </Tooltip>
+    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+      <Button
+        variant="outlined"
+        size="small"
+        startIcon={<ScorecardIcon />}
+        onClick={() => navigate(-1)}
+      >
+        Back to Scorecard
+      </Button>
+      <Tooltip title="Refresh scores">
+        <IconButton onClick={() => fetchLeaderboard(true)} disabled={refreshing} size="small">
+          {refreshing ? <CircularProgress size={18} /> : <RefreshIcon />}
+        </IconButton>
+      </Tooltip>
+    </Box>
   );
 
   return (

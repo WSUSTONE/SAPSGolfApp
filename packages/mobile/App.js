@@ -21,7 +21,6 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Calendar from 'expo-calendar';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import { ThemeProvider, useTheme } from './src/contexts/ThemeContext';
-import { AdminModeToggle } from './src/components/common/AdminModeToggle';
 import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
 import LoginScreen from './src/components/LoginScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
@@ -150,7 +149,6 @@ function ScoringScreenWrapper({ route, navigation }) {
 function CustomHeader({ navigation, title, showBack = true }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const { isAdmin } = useAuth();
   return (
     <View style={[
       customHeaderStyles.container,
@@ -169,7 +167,8 @@ function CustomHeader({ navigation, title, showBack = true }) {
         </Text>
       </View>
       <View style={customHeaderStyles.right}>
-        {isAdmin && <AdminModeToggle size="sm" />}
+        {/* AdminModeToggle is rendered by the global HamburgerButton overlay on
+            every screen — don't duplicate it here. */}
         <ChatHeaderButton />
         <NotificationsHeaderButton />
       </View>

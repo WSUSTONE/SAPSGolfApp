@@ -44,13 +44,21 @@ interface TournamentMatch {
   tee_time?: string;
 }
 
+interface ScorecardRound {
+  roundId: string;
+  roundName: string;
+  teeTime?: string;
+  enterUrl: string;
+  label: string;
+}
+
 interface UpcomingTournament {
   id: string;
   name: string;
   start_date: string;
   scoring_type: string;
   team_id?: string;
-  scorecardRounds?: { roundId: string; roundName: string; teeTime?: string }[];
+  scorecardRounds?: ScorecardRound[];
 }
 
 export const PlayerTournamentMatches: React.FC = () => {
@@ -192,53 +200,146 @@ export const PlayerTournamentMatches: React.FC = () => {
           });
         }
 
-        // For scramble_6 tournaments, fetch which rounds the player's team is assigned to
-        const scramble6 = Array.from(tournamentMap.values()).filter(
-          t => t.scoring_type === 'scramble_6' && t.team_id
-        );
-        if (scramble6.length > 0) {
-          const teamIds = scramble6.map(t => t.team_id!);
+        // Fetch all rounds for upcoming tournaments and find the next one(s) with a scorecard available
+        const visibleTournaments = Array.from(tournamentMap.values());
+        if (visibleTournaments.length > 0) {
+          const tournamentIds = visibleTournaments.map(t => t.id);
 
-          let { data: rtRows, error: rtRowsError } = await supabase
-            .from('tournament_round_teams' as any)
-            .select('round_id, team_id, tee_time')
-            .in('team_id', teamIds);
+          const { data: roundRows, error: roundsError } = await supabase
+            .from('tournament_rounds' as any)
+            .select('id, round_number, tournament_id, date, status')
+            .in('tournament_id', tournamentIds)
+            .order('date', { ascending: true });
 
-          if (rtRowsError) {
-            const message = (rtRowsError as any)?.message || '';
-            if (message.includes('tee_time')) {
-              const fallback = await supabase
-                .from('tournament_round_teams' as any)
-                .select('round_id, team_id')
-                .in('team_id', teamIds);
-              rtRows = fallback.data;
-              rtRowsError = fallback.error;
+          if (roundsError) throw roundsError;
+
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+
+          const roundsByTournament = new Map<string, any[]>();
+          for (const round of (roundRows ?? []) as any[]) {
+            if (!roundsByTournament.has(round.tournament_id)) {
+              roundsByTournament.set(round.tournament_id, []);
+            }
+            roundsByTournament.get(round.tournament_id)!.push(round);
+          }
+
+          const playingGroupTypes = new Set([
+            'best_3_of_4_net',
+            'best_ball_2',
+            'net',
+            'gross',
+            'horse_race',
+          ]);
+
+          const playingGroupTournaments = visibleTournaments.filter(
+            t => playingGroupTypes.has(t.scoring_type)
+          );
+
+          const playerGroupByRound: Record<string, string> = {};
+          if (playingGroupTournaments.length > 0) {
+            const allRoundIds = Array.from(roundsByTournament.values()).flat().map(r => r.id);
+            if (allRoundIds.length > 0) {
+              const { data: pgpRows } = await (supabase as any)
+                .from('tournament_playing_group_players')
+                .select('round_id, group_id')
+                .eq('player_id', player.id)
+                .in('round_id', allRoundIds);
+
+              for (const row of (pgpRows ?? []) as any[]) {
+                playerGroupByRound[row.round_id] = row.group_id;
+              }
             }
           }
 
-          if (rtRowsError) throw rtRowsError;
+          const scramble6Tournaments = visibleTournaments.filter(t => t.scoring_type === 'scramble_6' && t.team_id);
+          const teamIdToTournamentId = new Map<string, string>();
+          for (const t of scramble6Tournaments) teamIdToTournamentId.set(t.team_id!, t.id);
 
-          const assignedRoundIds = (rtRows ?? []).map((r: any) => r.round_id as string);
-          const teeTimeByRoundId = new Map<string, string>();
-          for (const row of (rtRows ?? []) as any[]) {
-            if (row?.tee_time) teeTimeByRoundId.set(row.round_id, row.tee_time as string);
+          let teamRoundAssignments: Map<string, string[]> = new Map();
+          let teeTimeByRoundId = new Map<string, string>();
+          if (scramble6Tournaments.length > 0) {
+            const teamIds = scramble6Tournaments.map(t => t.team_id!);
+            let { data: rtRows, error: rtRowsError } = await supabase
+              .from('tournament_round_teams' as any)
+              .select('round_id, team_id, tee_time')
+              .in('team_id', teamIds);
+
+            if (rtRowsError) {
+              const message = (rtRowsError as any)?.message || '';
+              if (message.includes('tee_time')) {
+                const fallback = await supabase
+                  .from('tournament_round_teams' as any)
+                  .select('round_id, team_id')
+                  .in('team_id', teamIds);
+                rtRows = fallback.data;
+                rtRowsError = fallback.error;
+              }
+            }
+
+            if (rtRowsError) throw rtRowsError;
+
+            for (const row of (rtRows ?? []) as any[]) {
+              const list = teamRoundAssignments.get(row.team_id) || [];
+              list.push(row.round_id);
+              teamRoundAssignments.set(row.team_id, list);
+              if (row.tee_time) teeTimeByRoundId.set(row.round_id, row.tee_time);
+            }
           }
 
-          const { data: roundRows } = await supabase
-            .from('tournament_rounds' as any)
-            .select('id, round_number, tournament_id')
-            .in('tournament_id', scramble6.map(t => t.id));
+          for (const tournament of visibleTournaments) {
+            const rounds = roundsByTournament.get(tournament.id) || [];
+            if (rounds.length === 0) continue;
 
-          for (const round of (roundRows ?? []) as any[]) {
-            if (assignedRoundIds.length > 0 && !assignedRoundIds.includes(round.id)) continue;
-            const t = tournamentMap.get(round.tournament_id);
-            if (!t) continue;
-            if (!t.scorecardRounds) t.scorecardRounds = [];
-            t.scorecardRounds.push({
-              roundId: round.id,
-              roundName: `Round ${round.round_number}`,
-              teeTime: teeTimeByRoundId.get(round.id),
+            const upcomingRounds = rounds.filter((r: any) => {
+              const roundDate = r.date ? parseDateLocal(r.date) : null;
+              return r.status !== 'complete' && (!roundDate || roundDate >= today);
             });
+
+            const roundsToShow = upcomingRounds.length > 0 ? upcomingRounds : [rounds[rounds.length - 1]];
+
+            const scorecardRounds: ScorecardRound[] = [];
+            for (const round of roundsToShow) {
+              let enterUrl: string | null = null;
+              let label: string | null = null;
+
+              if (tournament.scoring_type === 'scramble_6' && tournament.team_id) {
+                const assigned = teamRoundAssignments.get(tournament.team_id) || [];
+                if (assigned.length === 0 || assigned.includes(round.id)) {
+                  enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/enter`;
+                  label = roundsToShow.length === 1
+                    ? `Enter Score${teeTimeByRoundId.get(round.id) ? ` @ ${formatTeeTime(teeTimeByRoundId.get(round.id))}` : ''}`
+                    : `Enter – Round ${round.round_number}${teeTimeByRoundId.get(round.id) ? ` @ ${formatTeeTime(teeTimeByRoundId.get(round.id))}` : ''}`;
+                }
+              } else if (playingGroupTypes.has(tournament.scoring_type)) {
+                const groupId = playerGroupByRound[round.id];
+                if (groupId) {
+                  enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/group/${groupId}`;
+                  label = roundsToShow.length === 1
+                    ? 'Enter Score'
+                    : `Enter – Round ${round.round_number}`;
+                } else if (tournament.scoring_type === 'best_3_of_4_net' && tournament.team_id) {
+                  enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/team/${tournament.team_id}/scorecard-b3o4`;
+                  label = roundsToShow.length === 1
+                    ? 'Enter Team Score'
+                    : `Enter Team – Round ${round.round_number}`;
+                }
+              }
+
+              if (enterUrl && label) {
+                scorecardRounds.push({
+                  roundId: round.id,
+                  roundName: `Round ${round.round_number}`,
+                  teeTime: teeTimeByRoundId.get(round.id),
+                  enterUrl,
+                  label,
+                });
+              }
+            }
+
+            if (scorecardRounds.length > 0) {
+              tournament.scorecardRounds = scorecardRounds;
+            }
           }
         }
 
@@ -433,11 +534,9 @@ export const PlayerTournamentMatches: React.FC = () => {
                                   size="small"
                                   variant="contained"
                                   sx={{ py: 0, height: 24, fontSize: '0.7rem' }}
-                                  onClick={() => navigate(`/tournaments/${tournament.id}/rounds/${r.roundId}/enter`)}
+                                  onClick={() => navigate(r.enterUrl)}
                                 >
-                                  {tournament.scorecardRounds!.length === 1
-                                    ? `Enter Score${formatTeeTime(r.teeTime) ? ` @ ${formatTeeTime(r.teeTime)}` : ''}`
-                                    : `Enter – ${r.roundName}${formatTeeTime(r.teeTime) ? ` @ ${formatTeeTime(r.teeTime)}` : ''}`}
+                                  {r.label}
                                 </Button>
                               ))}
                             </span>

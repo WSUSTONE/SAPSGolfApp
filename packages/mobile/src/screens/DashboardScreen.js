@@ -558,33 +558,25 @@ export default function DashboardScreen({ navigation }) {
                       )}
                     </View>
 
-                    {/* Tee Time Row for next round */}
+                    {/* Tee Time Row for next round + compact Add to Calendar icon */}
                     {hasTeeTime && (
                       <>
-                        <View style={[styles.matchInfoRow, { marginBottom: Spacing.xs }]}>
+                        {/* Line 1: tee time + course */}
+                        <View style={[styles.matchInfoRow, { marginBottom: 2 }]}>
                           <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
                             {formatTeeTime(nextRound.tee_time)}
                             {nextRound.course?.name ? ` at ${nextRound.course.name}` : ''}
-                            {nextRound.name ? ` (${nextRound.name})` : nextRound.round_number ? ` (Round ${nextRound.round_number})` : ''}
                           </Text>
                         </View>
-                        
-                        {/* Add to Calendar Button - Compact */}
+                        {/* Line 2: round label + compact calendar icon */}
+                        <View style={[styles.matchInfoRow, { marginBottom: Spacing.xs, alignItems: 'center' }]}>
+                          <Text style={[styles.matchInfoItem, { color: colors.textSecondary, flex: 1 }]}>
+                            {nextRound.name ? nextRound.name : nextRound.round_number ? `Round ${nextRound.round_number}` : ''}
+                          </Text>
+                          {/* Compact calendar icon — matches the Next Match card */}
                         <TouchableOpacity
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            paddingVertical: 6,
-                            paddingHorizontal: 12,
-                            marginTop: Spacing.xs,
-                            marginBottom: Spacing.sm,
-                            borderRadius: 6,
-                            backgroundColor: colors.primary + '15',
-                            borderWidth: 1,
-                            borderColor: colors.primary + '40',
-                            alignSelf: 'flex-start',
-                          }}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityLabel="Add to Calendar"
                           onPress={async () => {
                             try {
                               const { calendarService } = await import('../services/calendarService');
@@ -593,8 +585,6 @@ export default function DashboardScreen({ navigation }) {
                                 Alert.alert('Permission Required', 'Calendar access is needed to add tee times.');
                                 return;
                               }
-                              
-                              // Convert tournament round to calendar format
                               const calendarMatch = {
                                 match_id: null, // No match_id for tournaments
                                 tournament_id: tournament.id,
@@ -606,8 +596,7 @@ export default function DashboardScreen({ navigation }) {
                                 course_name: nextRound.course?.name || 'SAPS Course',
                                 match_number: 1,
                               };
-                              
-                              const eventId = await calendarService.addMatchToCalendar(player.id, calendarMatch);
+                              await calendarService.addMatchToCalendar(player.id, calendarMatch);
                               Alert.alert('✓ Added to Calendar', 'Your tournament tee time has been added to your device calendar.');
                             } catch (error) {
                               console.error('Calendar add error:', error);
@@ -615,17 +604,15 @@ export default function DashboardScreen({ navigation }) {
                             }
                           }}
                         >
-                          <Text style={{ fontSize: 13, marginRight: 4 }}>📅</Text>
-                          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>
-                            Add to Calendar
-                          </Text>
+                          <Text style={{ fontSize: 18 }}>📅</Text>
                         </TouchableOpacity>
+                        </View>
                       </>
                     )}
                   </TouchableOpacity>
 
-                  {/* Action Button */}
-                  {tournament.scoring_type === 'scramble_6' && (
+                  {/* Action Button — score entry for group/team scoring formats */}
+                  {['scramble_6', 'best_ball_2'].includes(tournament.scoring_type) && (
                     <View style={{ marginTop: Spacing.sm }}>
                       <EnhancedButton
                         title="⛳ Enter Score"
