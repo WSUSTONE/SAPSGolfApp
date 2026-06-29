@@ -710,7 +710,7 @@ const TournamentDetails = () => {
       {/* Horse race shows the live bracket as the single view — no tabs */}
       {isHorseRace ? (
         <Paper elevation={2} sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}>
-          <TournamentHorseRaceBracket tournamentId={tournament.id} teams={teams} />
+          <TournamentHorseRaceBracket tournamentId={tournament.id} teams={teams} players={players} currentPlayerId={authPlayer?.id} />
         </Paper>
       ) : (
       <Paper elevation={2}>

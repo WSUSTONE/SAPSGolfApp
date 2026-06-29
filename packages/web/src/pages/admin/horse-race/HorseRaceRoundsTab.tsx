@@ -25,8 +25,10 @@ import {
   Add as AddIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
+  PictureAsPdf as PdfIcon,
 } from '@mui/icons-material';
-import { Tournament, TournamentTeam, TournamentRound } from '@saps-golf/core';
+import jsPDF from 'jspdf';
+import { Tournament, TournamentTeam, TournamentPlayer, TournamentRound } from '@saps-golf/core';
 import { useSupabase } from '../../../contexts/SupabaseContext';
 import { groupRoundsBySession, nextSessionNumber } from './horseRaceUtils';
 
@@ -52,6 +54,7 @@ type HRTournamentRound = TournamentRound & {
 interface Props {
   tournament: Tournament & { start_date?: string | null; course_id?: string | null };
   teams: TournamentTeam[];
+  players: TournamentPlayer[];
   rounds: HRTournamentRound[];
   roundTeams: RoundTeam[];
   onChange: () => void;
@@ -69,13 +72,243 @@ interface RoundFormState {
 
 const ALL_HOLES = Array.from({ length: 18 }, (_, i) => i + 1);
 
-const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, rounds, roundTeams, onChange }) => {
+const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, players, rounds, roundTeams, onChange }) => {
   const supabase = useSupabase();
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<RoundFormState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<HRTournamentRound | null>(null);
+
+  // PDF export dialog state
+  const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
+  const [pdfRunBy, setPdfRunBy] = useState('');
+  const [pdfRules, setPdfRules] = useState('');
+  const [pdfReduceBy, setPdfReduceBy] = useState('Reduce by 50%');
+  const [pdfReduceTo, setPdfReduceTo] = useState('');
+
+  // ── PDF export ─────────────────────────────────────────────────────────────
+  const playersByTeam = useMemo(() => {
+    const map = new Map<string, TournamentPlayer[]>();
+    for (const t of teams) map.set(t.id, []);
+    for (const p of players) {
+      if (p.team_id && map.has(p.team_id)) map.get(p.team_id)!.push(p);
+    }
+    return map;
+  }, [players, teams]);
+
+  const handleExportPdf = () => {
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 36;
+    const contentW = pageW - margin * 2;
+
+    // Get all unique sessions+rounds that have holes assigned, sorted
+    const roundsWithHoles = rounds
+      .filter(r => (r.hole_numbers?.length ?? 0) > 0)
+      .sort((a, b) => {
+        const sa = a.session_number ?? 999;
+        const sb = b.session_number ?? 999;
+        return sa !== sb ? sa - sb : a.round_number - b.round_number;
+      });
+
+    const titleY = margin;
+    // ── Page header ────────────────────────────────────────────────────────
+    doc.setFillColor(34, 85, 34);
+    doc.rect(margin, titleY, contentW, 24, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(255, 255, 255);
+    doc.text(tournament.name, margin + 8, titleY + 16);
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'normal');
+    doc.text('Horse Race — Team Tee Sheet', pageW - margin - 8, titleY + 16, { align: 'right' });
+
+    // ── Info row ───────────────────────────────────────────────────────────
+    let y = titleY + 32;
+    const infoBoxH = pdfRules ? 34 : 20;
+    doc.setDrawColor(180, 180, 180);
+    doc.setLineWidth(0.5);
+    doc.rect(margin, y, contentW, infoBoxH);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(0, 0, 0);
+    if (pdfRunBy) {
+      doc.text(`Run By ${pdfRunBy}`, margin + 6, y + 12);
+    }
+    if (pdfRules) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(60, 60, 60);
+      const rulesLine = doc.splitTextToSize(pdfRules, contentW * 0.65)[0];
+      doc.text(rulesLine, margin + 6, y + 24);
+    }
+
+    // Right-side column labels in info row
+    const labelCols = [
+      pdfReduceBy || 'Reduce by 50%',
+      pdfReduceTo || 'Reduce to Final',
+      'Both Paid?',
+    ];
+    const labelColW = 72;
+    const labelStartX = pageW - margin - labelCols.length * labelColW;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.setTextColor(0, 0, 0);
+    labelCols.forEach((lbl, i) => {
+      const cx = labelStartX + i * labelColW + labelColW / 2;
+      doc.text(lbl, cx, y + 12, { align: 'center' });
+    });
+
+    y += infoBoxH + 6;
+
+    // ── Per-round sections ─────────────────────────────────────────────────
+    for (const round of roundsWithHoles) {
+      const holes = round.hole_numbers ?? [];
+      const teamsInRound = roundTeams
+        .filter(rt => rt.round_id === round.id)
+        .map(rt => teams.find(t => t.id === rt.team_id))
+        .filter(Boolean) as TournamentTeam[];
+
+      if (teamsInRound.length === 0) continue;
+
+      // Hole columns: each hole gets a fixed-width score column
+      const holeColW = Math.min(60, (contentW - 220 - labelCols.length * labelColW) / Math.max(holes.length, 1));
+      const teamColW = 220;
+      const holeStartX = margin + teamColW;
+      const labelStart = pageW - margin - labelCols.length * labelColW;
+      const rowH = 28;
+      const subHeaderH = 18;
+
+      // Section bar
+      if (y + subHeaderH + rowH * (teamsInRound.length + 1) > pageH - margin) {
+        doc.addPage();
+        y = margin;
+      }
+
+      doc.setFillColor(44, 100, 44);
+      doc.rect(margin, y, contentW, 18, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(255, 255, 255);
+      const roundLabel = round.session_number != null
+        ? `Session ${round.session_number} — ${round.name || `Round ${round.round_number}`}`
+        : (round.name || `Round ${round.round_number}`);
+      doc.text(roundLabel, margin + 6, y + 12);
+      doc.text(`Holes: ${holes.join(' / ')}`, pageW - margin - 6, y + 12, { align: 'right' });
+      y += 18;
+
+      // Column subheader
+      doc.setFillColor(230, 240, 230);
+      doc.rect(margin, y, contentW, subHeaderH, 'F');
+      doc.setDrawColor(180, 180, 180);
+      doc.setLineWidth(0.3);
+      doc.rect(margin, y, contentW, subHeaderH);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(60, 60, 60);
+      doc.text(`Holes ${holes.join(' / ')}`, margin + 6, y + 12);
+      holes.forEach((h, i) => {
+        const cx = holeStartX + i * holeColW + holeColW / 2;
+        doc.text(`${h} Score`, cx, y + 12, { align: 'center' });
+      });
+      labelCols.forEach((lbl, i) => {
+        const cx = labelStart + i * labelColW + labelColW / 2;
+        doc.text(lbl, cx, y + 12, { align: 'center' });
+      });
+      y += subHeaderH;
+
+      // Team rows
+      for (const team of teamsInRound.sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true })
+      )) {
+        if (y + rowH * 2 > pageH - margin) {
+          doc.addPage();
+          y = margin;
+        }
+
+        // Team name row
+        doc.setFillColor(245, 250, 245);
+        doc.rect(margin, y, contentW, rowH * 0.55, 'F');
+        doc.setDrawColor(180, 180, 180);
+        doc.setLineWidth(0.3);
+        doc.rect(margin, y, contentW, rowH * 0.55);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor(34, 85, 34);
+        doc.text(team.name, margin + 6, y + 10);
+        y += rowH * 0.55;
+
+        // Player names + handicaps
+        const teamPlayers = playersByTeam.get(team.id) ?? [];
+        const playerLine = teamPlayers
+          .map(p => {
+            const name = (p as any).player?.name ?? `Player ${p.player_id.slice(0, 6)}`;
+            const idx = p.index_override != null
+              ? p.index_override
+              : ((p as any).player?.index ?? null);
+            return idx != null ? `${name} (Hcp ${Number(idx).toFixed(1)})` : name;
+          })
+          .join(' · ');
+
+        // Score cells + label cells
+        const scoreRowH = rowH;
+        doc.setFillColor(255, 255, 255);
+        doc.rect(margin, y, contentW, scoreRowH, 'F');
+        doc.setDrawColor(180, 180, 180);
+        doc.setLineWidth(0.3);
+        doc.rect(margin, y, contentW, scoreRowH);
+
+        // Player name text
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(40, 40, 40);
+        const nameTrunc = doc.splitTextToSize(playerLine, teamColW - 10)[0] ?? playerLine;
+        doc.text(nameTrunc, margin + 6, y + scoreRowH / 2 + 3);
+
+        // Hole score boxes (light tinted, alternating)
+        holes.forEach((_, i) => {
+          const bx = holeStartX + i * holeColW;
+          const fill = i % 2 === 0 ? [240, 248, 240] : [248, 255, 248];
+          doc.setFillColor(fill[0], fill[1], fill[2]);
+          doc.rect(bx, y, holeColW, scoreRowH, 'F');
+          doc.setDrawColor(180, 180, 180);
+          doc.rect(bx, y, holeColW, scoreRowH);
+        });
+
+        // Label boxes
+        labelCols.forEach((_, i) => {
+          const bx = labelStart + i * labelColW;
+          const fill = i === labelCols.length - 1 ? [255, 250, 220] : [240, 240, 255];
+          doc.setFillColor(fill[0], fill[1], fill[2]);
+          doc.rect(bx, y, labelColW, scoreRowH, 'F');
+          doc.setDrawColor(180, 180, 180);
+          doc.rect(bx, y, labelColW, scoreRowH);
+        });
+
+        y += scoreRowH;
+      }
+
+      y += 10;
+    }
+
+    // ── Page numbers ──────────────────────────────────────────────────────
+    const pageCount = (doc as any).internal.getNumberOfPages();
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7);
+      doc.setTextColor(160, 160, 160);
+      doc.text(`Page ${i} of ${pageCount}`, pageW / 2, pageH - 14, { align: 'center' });
+    }
+
+    const safeName = (tournament.name ?? 'horse_race').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+    doc.save(`${safeName}_tee_sheet.pdf`);
+    setPdfDialogOpen(false);
+  };
 
   // ── Derived ───────────────────────────────────────────────────────────────
   const teamsById = useMemo(() => {
@@ -229,14 +462,24 @@ const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, rounds, roundT
             Group simultaneous rounds into sessions. Survivors flow to the next session.
           </Typography>
         </Box>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={openCreate}
-          disabled={saving || teams.length === 0}
-        >
-          Add Round
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button
+            variant="outlined"
+            startIcon={<PdfIcon />}
+            onClick={() => setPdfDialogOpen(true)}
+            disabled={rounds.length === 0 || teams.length === 0}
+          >
+            Export PDF
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={openCreate}
+            disabled={saving || teams.length === 0}
+          >
+            Add Round
+          </Button>
+        </Box>
       </Box>
 
       {teams.length === 0 && (
@@ -457,6 +700,57 @@ const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, rounds, roundT
             disabled={saving || !editing || editing.hole_numbers.length === 0}
           >
             {editing?.id == null ? 'Create' : 'Save'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* PDF Export dialog */}
+      <Dialog open={pdfDialogOpen} onClose={() => setPdfDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Export Horse Race Tee Sheet</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              label="Run By (name)"
+              size="small"
+              fullWidth
+              placeholder="e.g. Juston Morgan"
+              value={pdfRunBy}
+              onChange={e => setPdfRunBy(e.target.value)}
+            />
+            <TextField
+              label="Format / Rules"
+              size="small"
+              fullWidth
+              multiline
+              rows={2}
+              placeholder="e.g. Alternate Shot / Alternate Tee... chip off for ties..."
+              value={pdfRules}
+              onChange={e => setPdfRules(e.target.value)}
+            />
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <TextField
+                label="Reduce By column label"
+                size="small"
+                fullWidth
+                placeholder="Reduce by 50%"
+                value={pdfReduceBy}
+                onChange={e => setPdfReduceBy(e.target.value)}
+              />
+              <TextField
+                label="Reduce To column label"
+                size="small"
+                fullWidth
+                placeholder="Final 4"
+                value={pdfReduceTo}
+                onChange={e => setPdfReduceTo(e.target.value)}
+              />
+            </Box>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPdfDialogOpen(false)}>Cancel</Button>
+          <Button variant="contained" startIcon={<PdfIcon />} onClick={handleExportPdf}>
+            Download PDF
           </Button>
         </DialogActions>
       </Dialog>

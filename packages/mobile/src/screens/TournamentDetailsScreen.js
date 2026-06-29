@@ -651,6 +651,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
   const [roundTeamIds, setRoundTeamIds] = useState({}); // roundId -> teamId[] for scramble_6
   const [hrRoundTeams, setHrRoundTeams] = useState([]); // horse race
   const [hrScores, setHrScores] = useState([]); // horse race
+  const [myHrTeamId, setMyHrTeamId] = useState(null); // horse race — current player's team
 
   // Signup states
   const [mySignup, setMySignup] = useState(null); // null if not signed up
@@ -771,7 +772,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
           const [{ data: rtData }, { data: scData }] = await Promise.all([
             supabase
               .from('tournament_round_teams')
-              .select('id, round_id, team_id, advanced, advancement_notes')
+              .select('id, round_id, team_id, advanced, advancement_notes, eliminated_at_hole, finishing_position')
               .in('round_id', roundIds),
             supabase
               .from('horse_race_scores')
@@ -780,6 +781,11 @@ export default function TournamentDetailsScreen({ route, navigation }) {
           ]);
           setHrRoundTeams(rtData || []);
           setHrScores(scData || []);
+
+          if (player?.id && playersData) {
+            const myEntry = playersData.find(p => p.player_id === player.id);
+            setMyHrTeamId(myEntry?.team_id ?? null);
+          }
         }
 
         // Check player's signup + decline status
@@ -913,6 +919,9 @@ export default function TournamentDetailsScreen({ route, navigation }) {
     const tabs = [{ key: 'overview', label: 'Overview' }];
     if (isHorseRace) {
       tabs.push({ key: 'bracket', label: 'Bracket' });
+      if (teams.length > 0) {
+        tabs.push({ key: 'teams', label: `Teams (${teams.length})` });
+      }
       tabs.push({ key: 'players', label: `Players (${players.length})` });
     } else if (isTeamCupTournament) {
       tabs.push({ key: 'leaderboard', label: 'Leaderboard' });
@@ -1015,6 +1024,10 @@ export default function TournamentDetailsScreen({ route, navigation }) {
             onWithdraw={handleWithdraw}
             onDecline={handleDecline}
             onUndecline={handleUndecline}
+            myHrTeamId={myHrTeamId}
+            hrRoundTeams={hrRoundTeams}
+            hrScores={hrScores}
+            onSwitchToBracket={() => setActiveTab('bracket')}
           />
         )}
         {activeTab === 'leaderboard' && (
@@ -1032,7 +1045,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
           <PlayersTab players={players} teams={teams} tournament={tournament} schedule={schedule} />
         )}
         {activeTab === 'teams' && (
-          <TeamsTab teams={teams} players={players} tournament={tournament} teamPoints={teamPoints} />
+          <TeamsTab teams={teams} players={players} tournament={tournament} teamPoints={teamPoints} hrRoundTeams={hrRoundTeams} rounds={rounds} />
         )}
         {activeTab === 'schedule' && (
           <ScheduleTab schedule={schedule} teams={teams} players={players} navigation={navigation} tournament={tournament} />
@@ -1043,6 +1056,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
             teams={teams}
             roundTeams={hrRoundTeams}
             scores={hrScores}
+            myTeamId={myHrTeamId}
           />
         )}
         {activeTab === 'rounds' && (
@@ -1188,20 +1202,84 @@ function OverviewTab({
   onWithdraw,
   onDecline,
   onUndecline,
+  myHrTeamId = null,
+  hrRoundTeams = [],
+  hrScores = [],
+  onSwitchToBracket,
 }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
   const statusConfig = getStatusConfig(computedStatus);
   const isTeamCup = tournament.format_subtype === 'team_cup_play';
-  
+  const isHorseRace = tournament.format_subtype === 'horse_race';
+
+  // Derive "My Team" summary for horse race
+  const myHrSummary = useMemo(() => {
+    if (!isHorseRace || !myHrTeamId) return null;
+    const team = teams.find(t => t.id === myHrTeamId);
+    if (!team) return null;
+
+    // Build round lookup so we can sort by session
+    const roundsById = {};
+    for (const r of rounds) roundsById[r.id] = r;
+
+    const myEntries = hrRoundTeams
+      .filter(rt => rt.team_id === myHrTeamId)
+      .sort((a, b) => {
+        const sA = roundsById[a.round_id]?.session_number ?? 0;
+        const sB = roundsById[b.round_id]?.session_number ?? 0;
+        return sB - sA; // most recent session first
+      });
+
+    if (!myEntries.length) return { team, status: 'Pending', statusColor: colors.textSecondary, session: null };
+
+    const latest = myEntries[0];
+    const round = roundsById[latest.round_id];
+    const score = hrScores.find(s => s.round_id === latest.round_id && s.team_id === myHrTeamId);
+    const { label: status, color: statusColor } = hrStatusBadge(latest, colors);
+
+    return { team, status, statusColor, session: round?.session_number, gross: score?.gross_total ?? null };
+  }, [isHorseRace, myHrTeamId, teams, rounds, hrRoundTeams, hrScores, colors]);
+
   // Sort teams by points (descending)
-  const sortedTeams = [...teams].sort((a, b) => 
+  const sortedTeams = [...teams].sort((a, b) =>
     (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0)
   );
-  
+
   return (
     <View>
+      {/* My Team card for Horse Race */}
+      {myHrSummary && (
+        <View style={[styles.card, { backgroundColor: colors.cardBackground, borderLeftWidth: 4, borderLeftColor: Colors.primary }]}>
+          <Text style={[styles.cardTitle, { marginBottom: Spacing.xs }]}>My Team</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: Typography.lg, fontWeight: '700', color: colors.textPrimary, flex: 1 }}>
+              {myHrSummary.team.name}
+            </Text>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={{ fontSize: Typography.md, fontWeight: '700', color: myHrSummary.statusColor }}>
+                {myHrSummary.status}
+              </Text>
+              {myHrSummary.session != null && (
+                <Text style={{ fontSize: Typography.xs, color: colors.textSecondary }}>Session {myHrSummary.session}</Text>
+              )}
+            </View>
+          </View>
+          {myHrSummary.gross != null && (
+            <Text style={{ fontSize: Typography.sm, color: colors.textSecondary, marginTop: 4 }}>
+              Score: {myHrSummary.gross}
+            </Text>
+          )}
+          <TouchableOpacity
+            onPress={onSwitchToBracket}
+            style={{ marginTop: Spacing.sm, alignSelf: 'flex-start' }}
+          >
+            <Text style={{ fontSize: Typography.sm, color: Colors.primary, fontWeight: '600' }}>View full bracket →</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* Team Standings for Team Cup tournaments */}
       {isTeamCup && teams.length === 2 && (
         <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
@@ -1792,9 +1870,26 @@ function PlayersTab({ players, teams, tournament, schedule }) {
 }
 
 // Teams Tab Component
-function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
+function TeamsTab({ teams, players, tournament, teamPoints = {}, hrRoundTeams = [], rounds = [] }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const isHorseRace = tournament?.format_subtype === 'horse_race';
+
+  // For horse race: derive each team's most recent status
+  const hrTeamStatus = useMemo(() => {
+    if (!isHorseRace) return {};
+    const roundsById = {};
+    for (const r of rounds) roundsById[r.id] = r;
+    const map = {};
+    for (const rt of hrRoundTeams) {
+      const session = roundsById[rt.round_id]?.session_number ?? 0;
+      if (!map[rt.team_id] || session > (roundsById[map[rt.team_id].round_id]?.session_number ?? 0)) {
+        map[rt.team_id] = rt;
+      }
+    }
+    return map;
+  }, [isHorseRace, hrRoundTeams, rounds]);
+
   if (teams.length === 0) {
     return (
       <View style={styles.emptyTab}>
@@ -1804,27 +1899,46 @@ function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
     );
   }
 
-  // Sort teams by points (descending)
-  const sortedTeams = [...teams].sort((a, b) => 
-    (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0)
-  );
+  // Sort: for horse race, alive teams first then by session desc; otherwise by points
+  const sortedTeams = isHorseRace
+    ? [...teams].sort((a, b) => {
+        const rtA = hrTeamStatus[a.id];
+        const rtB = hrTeamStatus[b.id];
+        const elimA = rtA?.advanced === false || rtA?.eliminated_at_hole != null;
+        const elimB = rtB?.advanced === false || rtB?.eliminated_at_hole != null;
+        if (elimA !== elimB) return elimA ? 1 : -1;
+        return 0;
+      })
+    : [...teams].sort((a, b) => (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0));
 
   return (
     <View>
       {sortedTeams.map((team) => {
         const teamPlayers = players.filter(p => p.team_id === team.id);
-        const points = teamPoints[team.id] || 0;
+        const hrStatus = isHorseRace ? hrTeamStatus[team.id] : null;
+
         return (
           <View key={team.id} style={[styles.teamCard, { backgroundColor: colors.cardBackground }]}>
             <View style={styles.teamHeader}>
               <Text style={styles.teamName}>{team.name}</Text>
-              {team.position && (
-                <View style={styles.positionBadge}>
-                  <Text style={styles.positionText}>#{team.position}</Text>
-                </View>
+              {isHorseRace && hrStatus ? (
+                (() => {
+                  const { label, color } = hrStatusBadge(hrStatus, colors);
+                  return (
+                    <Text style={{ fontSize: Typography.sm, fontWeight: '600', color }}>{label}</Text>
+                  );
+                })()
+              ) : (
+                team.position && (
+                  <View style={styles.positionBadge}>
+                    <Text style={styles.positionText}>#{team.position}</Text>
+                  </View>
+                )
               )}
             </View>
-            <Text style={styles.teamPoints}>{points} points</Text>
+            {!isHorseRace && (
+              <Text style={styles.teamPoints}>{teamPoints[team.id] || 0} points</Text>
+            )}
             <View style={styles.teamPlayers}>
               {teamPlayers.length > 0 ? (
                 teamPlayers.map((tp, idx) => (
@@ -2036,8 +2150,28 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
   );
 }
 
+// Returns English ordinal: 1 → "1st", 2 → "2nd", etc.
+function hrOrdinal(n) {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+// Derives the most meaningful status label + color for a round-team entry.
+function hrStatusBadge(rt, colors) {
+  if (rt.finishing_position != null) {
+    return { label: hrOrdinal(rt.finishing_position), color: Colors.success };
+  }
+  if (rt.eliminated_at_hole != null) {
+    return { label: `Out H${rt.eliminated_at_hole}`, color: colors.textSecondary };
+  }
+  if (rt.advanced === true) return { label: 'Advanced', color: Colors.success };
+  if (rt.advanced === false) return { label: 'Eliminated', color: colors.textSecondary };
+  return { label: 'Pending', color: colors.textSecondary };
+}
+
 // Horse Race Bracket Tab — read-only live view of sessions and advancement
-function HorseRaceBracketTab({ rounds, teams, roundTeams, scores }) {
+function HorseRaceBracketTab({ rounds, teams, roundTeams, scores, myTeamId }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
@@ -2089,7 +2223,7 @@ function HorseRaceBracketTab({ rounds, teams, roundTeams, scores }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ flexDirection: 'row', gap: Spacing.md, paddingBottom: Spacing.md }}>
       {sessions.map(([sessionKey, sessionRounds]) => (
-        <View key={String(sessionKey)} style={{ width: 300 }}>
+        <View key={String(sessionKey)} style={{ width: 320 }}>
           <Text style={{ fontSize: Typography.sm, fontWeight: '700', color: colors.textPrimary, marginBottom: Spacing.sm }}>
             {sessionKey === 'unassigned' ? 'Unassigned' : `Session ${sessionKey}`}
           </Text>
@@ -2097,38 +2231,83 @@ function HorseRaceBracketTab({ rounds, teams, roundTeams, scores }) {
             const rTeams = roundTeamsByRound[round.id] ?? [];
             const holes = round.hole_numbers ?? [];
             return (
-              <View key={round.id} style={[styles.card, { backgroundColor: colors.cardBackground, marginBottom: Spacing.sm }]}>
-                <Text style={{ fontSize: Typography.sm, fontWeight: '600', color: colors.textPrimary, marginBottom: 4 }}>
-                  {round.name || `Round ${round.round_number}`}
-                </Text>
-                {holes.length > 0 && (
-                  <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm }}>
-                    Holes: {holes.join(', ')}
+              <View key={round.id} style={[styles.card, { backgroundColor: colors.cardBackground, marginBottom: Spacing.sm, padding: 0, overflow: 'hidden' }]}>
+                {/* Round header */}
+                <View style={{ paddingHorizontal: Spacing.md, paddingTop: Spacing.sm, paddingBottom: Spacing.xs }}>
+                  <Text style={{ fontSize: Typography.sm, fontWeight: '600', color: colors.textPrimary }}>
+                    {round.name || `Round ${round.round_number}`}
                   </Text>
-                )}
+                  {holes.length > 0 && (
+                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 2 }}>
+                      Holes: {holes.join(', ')}
+                    </Text>
+                  )}
+                </View>
+
                 {rTeams.length === 0 ? (
-                  <Text style={{ fontSize: Typography.xs, color: colors.textLight, fontStyle: 'italic' }}>No teams assigned</Text>
+                  <Text style={{ fontSize: Typography.xs, color: colors.textLight, fontStyle: 'italic', paddingHorizontal: Spacing.md, paddingBottom: Spacing.sm }}>
+                    No teams assigned
+                  </Text>
                 ) : (
-                  rTeams.map(rt => {
-                    const team = teamsById[rt.team_id];
-                    const score = scoreByRoundTeam[`${rt.round_id}.${rt.team_id}`];
-                    const advColor = rt.advanced === true ? Colors.success : rt.advanced === false ? colors.textSecondary : colors.textPrimary;
-                    const advIcon = rt.advanced === true ? '✅' : rt.advanced === false ? '❌' : '⏳';
-                    return (
-                      <View key={rt.id} style={{
-                        flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-                        paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderLight,
-                        opacity: rt.advanced === false ? 0.5 : 1,
-                      }}>
-                        <Text style={{ fontSize: Typography.sm, fontWeight: '500', color: advColor, flex: 1 }} numberOfLines={1}>
-                          {advIcon} {team?.name ?? 'Unknown'}
-                        </Text>
-                        <Text style={{ fontSize: Typography.sm, fontWeight: '700', color: colors.textPrimary, marginLeft: Spacing.sm }}>
-                          {score?.gross_total != null ? score.gross_total : '—'}
-                        </Text>
+                  /* Scrollable score table */
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    <View>
+                      {/* Table header */}
+                      <View style={{ flexDirection: 'row', backgroundColor: Colors.primary, paddingVertical: 4 }}>
+                        <Text style={{ width: 110, paddingHorizontal: Spacing.sm, fontSize: Typography.xs, fontWeight: '700', color: Colors.white }}>Team</Text>
+                        {holes.map(h => (
+                          <Text key={h} style={{ width: 30, textAlign: 'center', fontSize: Typography.xs, fontWeight: '700', color: Colors.white }}>{h}</Text>
+                        ))}
+                        <Text style={{ width: 44, textAlign: 'center', fontSize: Typography.xs, fontWeight: '700', color: Colors.white }}>Tot</Text>
+                        <Text style={{ width: 72, textAlign: 'center', fontSize: Typography.xs, fontWeight: '700', color: Colors.white }}>Status</Text>
                       </View>
-                    );
-                  })
+
+                      {/* Team rows */}
+                      {rTeams.map((rt, idx) => {
+                        const team = teamsById[rt.team_id];
+                        const score = scoreByRoundTeam[`${rt.round_id}.${rt.team_id}`];
+                        const isOut = rt.eliminated_at_hole != null || rt.advanced === false;
+                        const isMe = rt.team_id === myTeamId;
+                        const { label: statusLabel, color: statusColor } = hrStatusBadge(rt, colors);
+                        const rowBg = isMe
+                          ? (colors.primaryLight ?? Colors.primary + '22')
+                          : idx % 2 === 1
+                          ? colors.backgroundSecondary
+                          : colors.cardBackground;
+
+                        return (
+                          <View key={rt.id} style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            backgroundColor: rowBg,
+                            paddingVertical: 5,
+                            opacity: isOut ? 0.6 : 1,
+                            borderLeftWidth: isMe ? 3 : 0,
+                            borderLeftColor: Colors.primary,
+                          }}>
+                            <Text style={{ width: 110, paddingHorizontal: Spacing.sm, fontSize: Typography.xs, fontWeight: isMe ? '700' : '500', color: colors.textPrimary }} numberOfLines={1}>
+                              {team?.name ?? 'Unknown'}
+                            </Text>
+                            {holes.map(h => {
+                              const lockedOut = rt.eliminated_at_hole != null && h > rt.eliminated_at_hole;
+                              const val = score?.hole_scores?.[String(h)];
+                              return (
+                                <Text key={h} style={{ width: 30, textAlign: 'center', fontSize: Typography.xs, color: colors.textPrimary }}>
+                                  {lockedOut ? '—' : val != null ? val : '—'}
+                                </Text>
+                              );
+                            })}
+                            <Text style={{ width: 44, textAlign: 'center', fontSize: Typography.xs, fontWeight: '700', color: colors.textPrimary }}>
+                              {score?.gross_total != null ? score.gross_total : '—'}
+                            </Text>
+                            <Text style={{ width: 72, textAlign: 'center', fontSize: 10, fontWeight: '600', color: statusColor }}>
+                              {statusLabel}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </ScrollView>
                 )}
               </View>
             );

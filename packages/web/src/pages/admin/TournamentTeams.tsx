@@ -68,6 +68,17 @@ interface AdminTournamentTeamsProps {
   setNotification?: (params: { message: string, severity: 'success' | 'error' | 'info' | 'warning' }) => void;
 }
 
+// Format a SQL `time` value ("09:27:00") as a friendly tee time ("9:27 AM").
+const fmtTeeTime = (t: string | null | undefined): string => {
+  if (!t) return '';
+  const [hStr, mStr] = t.split(':');
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (isNaN(h) || isNaN(m)) return '';
+  const period = h >= 12 ? 'PM' : 'AM';
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${period}`;
+};
+
 const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -78,6 +89,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   const [loading, setLoading] = useState<boolean>(true);
   const [tournament, setTournament] = useState<LoadedTournament | null>(null);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
+  const [playerTeeTimes, setPlayerTeeTimes] = useState<Record<string, string>>({}); // playerId -> tee_time (earliest round)
   const [tournamentPlayers, setTournamentPlayers] = useState<TournamentPlayerWithTee[]>([]);
   const [allPlayers, setAllPlayers] = useState<Player[]>([]);
   const [playerSortMode, setPlayerSortMode] = useState<'default' | 'team'>('default');
@@ -461,6 +473,54 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
           console.error('Failed to load tournament players:', playersResult.error);
         }
 
+        // Load per-PLAYER tee times for the earliest round (shown on the roster PDF).
+        // Split teams play at different tee times, so tee time is keyed by player:
+        // prefer the actual playing-group tee time, falling back to the per-team
+        // tee time set in Edit Round.
+        try {
+          const { data: roundsData } = await (supabase as any)
+            .from('tournament_rounds')
+            .select('id, round_number')
+            .eq('tournament_id', id)
+            .order('round_number', { ascending: true })
+            .limit(1);
+          const firstRoundId = roundsData?.[0]?.id;
+          if (firstRoundId) {
+            const teeMap: Record<string, string> = {}; // playerId -> tee_time
+            const { data: groups } = await (supabase as any)
+              .from('tournament_playing_groups')
+              .select('tee_time, tournament_playing_group_players(player_id)')
+              .eq('round_id', firstRoundId)
+              .not('tee_time', 'is', null);
+            (groups ?? []).forEach((g: any) => {
+              (g.tournament_playing_group_players ?? []).forEach((gp: any) => {
+                if (gp.player_id && g.tee_time) teeMap[gp.player_id] = g.tee_time;
+              });
+            });
+            // Fallback: the per-team tee time set in Edit Round applies to that team's players
+            const { data: roundTeams } = await (supabase as any)
+              .from('tournament_round_teams')
+              .select('team_id, tee_time')
+              .eq('round_id', firstRoundId)
+              .not('tee_time', 'is', null);
+            const teamTime: Record<string, string> = {};
+            (roundTeams ?? []).forEach((rt: any) => {
+              if (rt.team_id && rt.tee_time) teamTime[rt.team_id] = rt.tee_time;
+            });
+            const loadedPlayers = (playersResult.success && playersResult.data)
+              ? (playersResult.data as TournamentPlayerWithTee[])
+              : [];
+            loadedPlayers.forEach((p: any) => {
+              if (!teeMap[p.player_id] && p.team_id && teamTime[p.team_id]) {
+                teeMap[p.player_id] = teamTime[p.team_id];
+              }
+            });
+            setPlayerTeeTimes(teeMap);
+          }
+        } catch (teeErr) {
+          console.error('Failed to load player tee times:', teeErr); // non-fatal — PDF just omits tee times
+        }
+
       } catch (error) {
         console.error('Error loading tournament:', error);
         const message = error instanceof Error ? error.message : 'Failed to load tournament';
@@ -765,17 +825,60 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
     const margin = 36;
-    const colW = (pageW - margin * 2) / 2;
-    const cardPadding = 10;
-    const cardHeaderH = 22;
-    const rowH = 16;
-    const cardGapY = 12;
-    const cardGapX = 12;
 
-    // Sort teams by position/name
-    const sortedTeams = [...teams].sort((a, b) =>
-      (a.position ?? 999) - (b.position ?? 999) || a.name.localeCompare(b.name)
-    );
+    const contentLeft = margin;
+    const contentRight = pageW - margin;
+    const pad = 10;
+    const headerBarH = 22;
+    const rowH = 16;
+    const sectionGap = 14;
+
+    // Column x positions (Player + Team left-aligned; Tee / Idx / HCP right-aligned)
+    const nameX = contentLeft + pad;
+    const teamX = contentLeft + pad + 170;
+    const hcpX = contentRight - pad;
+    const idxX = hcpX - 44;
+    const teeX = idxX - 48;
+    const nameMaxW = teamX - nameX - 8;
+
+    // Build one row per active player, tagged with their individual tee time.
+    // Split teams play at different tee times, so tee time is keyed by player.
+    const activeRows = tournamentPlayers
+      .filter(p => p.is_active)
+      .map(tp => {
+        const rawIndex = tp.index_override != null
+          ? tp.index_override
+          : (tp.player?.index != null ? tp.player.index : null);
+        const tee = courseTees.find(t => t.id === tp.tee_id);
+        const adjHcp = tee && rawIndex != null
+          ? Math.min(Math.round(Number(rawIndex) * 2 * (tee.slope / 113) + (tee.rating - tee.par_total)), 40)
+          : null;
+        return {
+          name: tp.player?.name ?? 'Unknown',
+          teamName: teams.find(t => t.id === tp.team_id)?.name ?? 'No team',
+          teeStr: tee ? tee.name : '—',
+          idxStr: rawIndex != null ? (Number(rawIndex) * 2).toFixed(1) : '—',
+          hcpStr: adjHcp != null ? String(adjHcp) : '—',
+          teeTime: playerTeeTimes[tp.player_id] ?? '',
+        };
+      });
+
+    // Group players by tee time; players without a tee time sort last.
+    const groupMap = new Map<string, typeof activeRows>();
+    activeRows.forEach(r => {
+      const key = r.teeTime || '';
+      if (!groupMap.has(key)) groupMap.set(key, []);
+      groupMap.get(key)!.push(r);
+    });
+    const sortedKeys = Array.from(groupMap.keys()).sort((a, b) => {
+      if (a === b) return 0;
+      if (!a) return 1;
+      if (!b) return -1;
+      return a.localeCompare(b);
+    });
+    sortedKeys.forEach(k => groupMap.get(k)!.sort(
+      (a, b) => a.teamName.localeCompare(b.teamName) || a.name.localeCompare(b.name)
+    ));
 
     // Page title
     let y = margin;
@@ -786,115 +889,76 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
     doc.setTextColor(100, 100, 100);
-    doc.text(`${sortedTeams.length} Teams  ·  ${tournamentPlayers.filter(p => p.is_active).length} Players`, pageW / 2, y, { align: 'center' });
+    const teeTimeCount = sortedKeys.filter(k => k).length;
+    doc.text(`${activeRows.length} Players  ·  ${teeTimeCount} Tee Time${teeTimeCount !== 1 ? 's' : ''}`, pageW / 2, y, { align: 'center' });
     doc.setTextColor(0, 0, 0);
     y += 20;
 
-    // Draw two-column card grid
-    let col = 0; // 0 = left, 1 = right
-    let rowStartY = y;
-
-    // Column header labels
-    const COL_LABEL_TEE = 'Tee';
-    const COL_LABEL_IDX = '18h Idx';
-    const COL_LABEL_HCP = '18h HCP';
-    // Right-side column widths (from right edge of card)
-    const hcpW = 28;
-    const idxW = 28;
-    const statsGap = 4;
-
-    sortedTeams.forEach((team) => {
-      const members = tournamentPlayers
-        .filter(p => p.team_id === team.id && p.is_active)
-        .sort((a, b) => (a.player?.name ?? '').localeCompare(b.player?.name ?? ''));
-
-      const cardH = cardHeaderH + (members.length + 1) * rowH + cardPadding * 2;
-      const x = margin + col * (colW + cardGapX);
-
-      // Page break check
-      if (rowStartY + cardH > pageH - margin) {
-        doc.addPage();
-        rowStartY = margin;
-        y = margin;
-        col = 0;
-      }
-
-      const cardY = rowStartY;
-
-      // Card background
-      doc.setFillColor(245, 245, 245);
-      doc.roundedRect(x, cardY, colW, cardH, 4, 4, 'F');
-
-      // Card header bar
+    // Draw a section header bar + column labels at the given y; returns first row y.
+    const drawSectionHeader = (label: string, count: number, atY: number): number => {
       doc.setFillColor(34, 85, 34);
-      doc.roundedRect(x, cardY, colW, cardHeaderH, 4, 4, 'F');
-      // Re-cover bottom corners of header so it looks flat at bottom
-      doc.setFillColor(34, 85, 34);
-      doc.rect(x, cardY + cardHeaderH - 4, colW, 4, 'F');
-
+      doc.roundedRect(contentLeft, atY, contentRight - contentLeft, headerBarH, 4, 4, 'F');
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10);
+      doc.setFontSize(11);
       doc.setTextColor(255, 255, 255);
-      doc.text(team.name, x + cardPadding, cardY + 14);
+      doc.text(label, nameX, atY + 15);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
-      doc.text(`${members.length} player${members.length !== 1 ? 's' : ''}`, x + colW - cardPadding, cardY + 14, { align: 'right' });
+      doc.text(`${count} player${count !== 1 ? 's' : ''}`, hcpX, atY + 15, { align: 'right' });
 
-      // Column sub-header row
-      const subHdrY = cardY + cardHeaderH + cardPadding;
+      const subY = atY + headerBarH + 4;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7);
       doc.setTextColor(120, 120, 120);
-      doc.text('Player', x + cardPadding, subHdrY + 9);
-      const hcpX = x + colW - cardPadding;
-      const idxX = hcpX - hcpW - statsGap;
-      const teeX = idxX - idxW - statsGap;
-      doc.text(COL_LABEL_HCP, hcpX, subHdrY + 9, { align: 'right' });
-      doc.text(COL_LABEL_IDX, idxX, subHdrY + 9, { align: 'right' });
-      doc.text(COL_LABEL_TEE, teeX, subHdrY + 9, { align: 'right' });
-      // Thin separator line
+      doc.text('Player', nameX, subY + 9);
+      doc.text('Team', teamX, subY + 9);
+      doc.text('18h HCP', hcpX, subY + 9, { align: 'right' });
+      doc.text('18h Idx', idxX, subY + 9, { align: 'right' });
+      doc.text('Tee', teeX, subY + 9, { align: 'right' });
       doc.setDrawColor(200, 200, 200);
-      doc.line(x + cardPadding, subHdrY + 11, x + colW - cardPadding, subHdrY + 11);
-
-      // Player rows
+      doc.line(nameX, subY + 11, hcpX, subY + 11);
       doc.setTextColor(0, 0, 0);
-      doc.setFontSize(9);
-      members.forEach((tp, i) => {
-        const ry = subHdrY + rowH + i * rowH;
-        const name = tp.player?.name ?? 'Unknown';
+      return subY + rowH;
+    };
 
-        const rawIndex = tp.index_override != null
-          ? tp.index_override
-          : (tp.player?.index != null ? tp.player.index : null);
-        const idxStr = rawIndex != null ? (Number(rawIndex) * 2).toFixed(1) : '—';
+    sortedKeys.forEach(key => {
+      const groupRows = groupMap.get(key)!;
+      const label = key ? `Tee ${fmtTeeTime(key)}` : 'No Tee Time Assigned';
 
-        const tee = courseTees.find(t => t.id === tp.tee_id);
-        const teeStr = tee ? tee.name : '—';
+      // Ensure room for the header + at least one row before starting a section
+      if (y + headerBarH + rowH * 2 > pageH - margin) {
+        doc.addPage();
+        y = margin;
+      }
+      y = drawSectionHeader(label, groupRows.length, y);
 
-        const adjHcp = tee && rawIndex != null
-          ? Math.min(Math.round(Number(rawIndex) * 2 * (tee.slope / 113) + (tee.rating - tee.par_total)), 40)
-          : null;
-        const hcpStr = adjHcp != null ? String(adjHcp) : '—';
-
+      groupRows.forEach(r => {
+        if (y + rowH > pageH - margin) {
+          doc.addPage();
+          y = margin;
+          y = drawSectionHeader(`${label} (cont.)`, groupRows.length, y);
+        }
         doc.setFont('helvetica', 'normal');
-        doc.text(name, x + cardPadding, ry + 11);
+        doc.setFontSize(9);
+        doc.setTextColor(0, 0, 0);
+        const nameLine = doc.splitTextToSize(r.name, nameMaxW)[0] ?? r.name;
+        doc.text(nameLine, nameX, y + 11);
+        doc.setFontSize(8);
+        doc.setTextColor(60, 60, 60);
+        doc.text(r.teamName, teamX, y + 11);
         doc.setFont('helvetica', 'bold');
-        doc.text(hcpStr, hcpX, ry + 11, { align: 'right' });
+        doc.setFontSize(9);
+        doc.setTextColor(0, 0, 0);
+        doc.text(r.hcpStr, hcpX, y + 11, { align: 'right' });
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
         doc.setTextColor(60, 60, 60);
-        doc.text(idxStr, idxX, ry + 11, { align: 'right' });
-        doc.text(teeStr, teeX, ry + 11, { align: 'right' });
-        doc.setFontSize(9);
-        doc.setTextColor(0, 0, 0);
+        doc.text(r.idxStr, idxX, y + 11, { align: 'right' });
+        doc.text(r.teeStr, teeX, y + 11, { align: 'right' });
+        y += rowH;
       });
 
-      if (col === 0) {
-        col = 1;
-      } else {
-        col = 0;
-        rowStartY += cardH + cardGapY;
-      }
+      y += sectionGap;
     });
 
     // Page numbers

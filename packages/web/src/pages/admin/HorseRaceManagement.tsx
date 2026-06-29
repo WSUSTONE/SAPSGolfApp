@@ -175,6 +175,7 @@ const HorseRaceManagement: React.FC = () => {
           <HorseRaceRoundsTab
             tournament={tournament}
             teams={teams}
+            players={players}
             rounds={rounds}
             roundTeams={roundTeams}
             onChange={fetchAll}

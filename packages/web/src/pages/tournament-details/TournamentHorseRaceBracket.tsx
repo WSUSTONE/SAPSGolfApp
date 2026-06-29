@@ -20,6 +20,7 @@ import {
   CheckCircle as AdvancedIcon,
   Cancel as EliminatedIcon,
   HourglassEmpty as PendingIcon,
+  EmojiEvents as TrophyIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { TournamentTeam } from '@saps-golf/core';
@@ -30,9 +31,16 @@ import {
   type HRRoundTeamLike,
 } from '../admin/horse-race/horseRaceUtils';
 
+interface PlayerRef {
+  player_id?: string;
+  team_id?: string;
+}
+
 interface Props {
   tournamentId: string;
   teams: TournamentTeam[];
+  players?: PlayerRef[];
+  currentPlayerId?: string;
 }
 
 interface HRScore {
@@ -54,7 +62,7 @@ interface BracketRoundTeam extends HRRoundTeamLike {
   finishing_position?: number | null;
 }
 
-const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams }) => {
+const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams, players = [], currentPlayerId }) => {
   const supabase = useSupabase();
 
   const [loading, setLoading] = useState(true);
@@ -124,6 +132,54 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams }) =>
     for (const t of teams) map.set(t.id, t);
     return map;
   }, [teams]);
+
+  const myTeamId = useMemo(() => {
+    if (!currentPlayerId) return null;
+    return players.find(p => p.player_id === currentPlayerId)?.team_id ?? null;
+  }, [currentPlayerId, players]);
+
+  // Most recent round-team entry for the current player's team
+  const myTeamSummary = useMemo(() => {
+    if (!myTeamId) return null;
+    const team = teamsById.get(myTeamId);
+    if (!team) return null;
+
+    const roundsById = new Map(rounds.map(r => [r.id, r]));
+    const myEntries = roundTeams
+      .filter(rt => rt.team_id === myTeamId)
+      .sort((a, b) => {
+        const sA = roundsById.get(a.round_id)?.session_number ?? 0;
+        const sB = roundsById.get(b.round_id)?.session_number ?? 0;
+        return sB - sA;
+      });
+
+    if (!myEntries.length) return { team, statusText: 'Pending', color: 'default' as const, session: null, gross: null };
+
+    const latest = myEntries[0];
+    const round = roundsById.get(latest.round_id);
+    const score = scores.find(s => s.round_id === latest.round_id && s.team_id === myTeamId);
+
+    let statusText: string;
+    let color: 'success' | 'default' | 'error';
+    if (latest.finishing_position != null) {
+      statusText = ordinal(latest.finishing_position);
+      color = 'success';
+    } else if (latest.eliminated_at_hole != null) {
+      statusText = `Out at H${latest.eliminated_at_hole}`;
+      color = 'default';
+    } else if (latest.advanced === true) {
+      statusText = 'Advanced';
+      color = 'success';
+    } else if (latest.advanced === false) {
+      statusText = 'Eliminated';
+      color = 'default';
+    } else {
+      statusText = 'In Progress';
+      color = 'default';
+    }
+
+    return { team, statusText, color, session: round?.session_number ?? null, gross: score?.gross_total ?? null };
+  }, [myTeamId, teamsById, rounds, roundTeams, scores]);
 
   const roundTeamsByRound = useMemo(() => {
     const map = new Map<string, BracketRoundTeam[]>();
@@ -199,8 +255,48 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams }) =>
 
   return (
     <Box>
+      {/* My Team summary */}
+      {myTeamSummary && (
+        <Paper
+          variant="outlined"
+          sx={{
+            mb: 2,
+            p: 2,
+            borderLeft: 4,
+            borderLeftColor: 'primary.main',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 2,
+            flexWrap: 'wrap',
+          }}
+        >
+          <TrophyIcon color="primary" />
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography variant="subtitle1" fontWeight={700} noWrap>
+              My Team: {myTeamSummary.team.name}
+            </Typography>
+            {myTeamSummary.session != null && (
+              <Typography variant="caption" color="text.secondary">
+                Session {myTeamSummary.session}
+              </Typography>
+            )}
+          </Box>
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+            {myTeamSummary.gross != null && (
+              <Chip size="small" label={`Score: ${myTeamSummary.gross}`} variant="outlined" />
+            )}
+            <Chip
+              size="small"
+              label={myTeamSummary.statusText}
+              color={myTeamSummary.color}
+              icon={myTeamSummary.color === 'success' ? <AdvancedIcon /> : undefined}
+            />
+          </Stack>
+        </Paper>
+      )}
+
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Survivors flow left → right through sessions. Tap a round to see hole-by-hole scores.
+        Survivors flow left → right through sessions.
       </Typography>
 
       {/* Horizontal scroll of sessions for wide brackets */}
@@ -275,19 +371,25 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams }) =>
                             <TableBody>
                               {rTeams.map(rt => {
                                 const score = scoresByRoundTeam.get(`${rt.round_id}.${rt.team_id}`);
-                                // Dim eliminated rows (either per-hole or legacy)
                                 const isOut =
                                   rt.eliminated_at_hole != null || rt.advanced === false;
+                                const isMe = rt.team_id === myTeamId;
                                 return (
                                   <TableRow
                                     key={rt.id}
                                     sx={{
-                                      backgroundColor: isOut ? 'action.hover' : 'inherit',
+                                      backgroundColor: isMe
+                                        ? 'primary.50'
+                                        : isOut
+                                        ? 'action.hover'
+                                        : 'inherit',
                                       opacity: isOut ? 0.7 : 1,
+                                      borderLeft: isMe ? '3px solid' : 'none',
+                                      borderLeftColor: 'primary.main',
                                     }}
                                   >
                                     <TableCell>
-                                      <Typography variant="body2" fontWeight={600}>
+                                      <Typography variant="body2" fontWeight={isMe ? 800 : 600} color={isMe ? 'primary.main' : 'inherit'}>
                                         {teamName(rt.team_id)}
                                       </Typography>
                                       {rt.advancement_notes && (
