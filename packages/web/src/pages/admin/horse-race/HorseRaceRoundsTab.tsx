@@ -98,13 +98,21 @@ const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, players, round
   }, [players, teams]);
 
   const handleExportPdf = () => {
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
     const margin = 36;
     const contentW = pageW - margin * 2;
 
-    // Get all unique sessions+rounds that have holes assigned, sorted
+    // ── Column layout (matches image exactly) ─────────────────────────────
+    // Portrait letter = 612pt wide. margin=36 each side → contentW = 540pt.
+    // Columns: [name(wide)] [hole1] [hole2] [hole3] [reduceBy] [reduceTo] [bothPaid]
+    // Right three label cols are fixed width; hole cols share remaining space.
+    const labelColW = 60;   // "Reduce by 50%" / "Reduce to Final 4" / "Both Paid?"
+    const numLabelCols = 3;
+    const totalLabelW = labelColW * numLabelCols;
+
+    // Sort rounds with holes, used to determine max hole count for column sizing
     const roundsWithHoles = rounds
       .filter(r => (r.hole_numbers?.length ?? 0) > 0)
       .sort((a, b) => {
@@ -113,58 +121,38 @@ const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, players, round
         return sa !== sb ? sa - sb : a.round_number - b.round_number;
       });
 
-    const titleY = margin;
-    // ── Page header ────────────────────────────────────────────────────────
-    doc.setFillColor(34, 85, 34);
-    doc.rect(margin, titleY, contentW, 24, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.setTextColor(255, 255, 255);
-    doc.text(tournament.name, margin + 8, titleY + 16);
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'normal');
-    doc.text('Horse Race — Team Tee Sheet', pageW - margin - 8, titleY + 16, { align: 'right' });
+    const maxHoles = roundsWithHoles.reduce((m, r) => Math.max(m, r.hole_numbers?.length ?? 0), 0);
+    const holeColW = maxHoles > 0
+      ? Math.floor((contentW - totalLabelW) * 0.38 / maxHoles)  // ~38% of non-label width for score cols
+      : 50;
+    const nameColW = contentW - holeColW * maxHoles - totalLabelW;
 
-    // ── Info row ───────────────────────────────────────────────────────────
-    let y = titleY + 32;
-    const infoBoxH = pdfRules ? 34 : 20;
-    doc.setDrawColor(180, 180, 180);
-    doc.setLineWidth(0.5);
-    doc.rect(margin, y, contentW, infoBoxH);
+    // Column x positions
+    const col = {
+      name: margin,
+      holes: (i: number) => margin + nameColW + i * holeColW,
+      label: (i: number) => margin + nameColW + maxHoles * holeColW + i * labelColW,
+    };
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(0, 0, 0);
-    if (pdfRunBy) {
-      doc.text(`Run By ${pdfRunBy}`, margin + 6, y + 12);
-    }
-    if (pdfRules) {
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
-      doc.setTextColor(60, 60, 60);
-      const rulesLine = doc.splitTextToSize(pdfRules, contentW * 0.65)[0];
-      doc.text(rulesLine, margin + 6, y + 24);
-    }
+    const rowH = 16;   // height of each data row
+    const pad = 4;     // text padding from top of row
 
-    // Right-side column labels in info row
-    const labelCols = [
-      pdfReduceBy || 'Reduce by 50%',
-      pdfReduceTo || 'Reduce to Final',
-      'Both Paid?',
-    ];
-    const labelColW = 72;
-    const labelStartX = pageW - margin - labelCols.length * labelColW;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7);
-    doc.setTextColor(0, 0, 0);
-    labelCols.forEach((lbl, i) => {
-      const cx = labelStartX + i * labelColW + labelColW / 2;
-      doc.text(lbl, cx, y + 12, { align: 'center' });
-    });
+    const drawBorder = (x: number, y: number, w: number, h: number) => {
+      doc.setDrawColor(160, 160, 160);
+      doc.setLineWidth(0.4);
+      doc.rect(x, y, w, h);
+    };
 
-    y += infoBoxH + 6;
+    const fillCell = (x: number, y: number, w: number, h: number, r: number, g: number, b: number) => {
+      doc.setFillColor(r, g, b);
+      doc.rect(x, y, w, h, 'F');
+      drawBorder(x, y, w, h);
+    };
 
     // ── Per-round sections ─────────────────────────────────────────────────
+    let y = margin;
+    let isFirstRound = true;
+
     for (const round of roundsWithHoles) {
       const holes = round.hole_numbers ?? [];
       const teamsInRound = roundTeams
@@ -174,75 +162,132 @@ const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, players, round
 
       if (teamsInRound.length === 0) continue;
 
-      // Hole columns: each hole gets a fixed-width score column
-      const holeColW = Math.min(60, (contentW - 220 - labelCols.length * labelColW) / Math.max(holes.length, 1));
-      const teamColW = 220;
-      const holeStartX = margin + teamColW;
-      const labelStart = pageW - margin - labelCols.length * labelColW;
-      const rowH = 28;
-      const subHeaderH = 18;
+      const reduceByLabel = pdfReduceBy || 'Reduce by 50%';
+      const reduceToLabel = pdfReduceTo || 'Reduce to Final 4';
 
-      // Section bar
-      if (y + subHeaderH + rowH * (teamsInRound.length + 1) > pageH - margin) {
-        doc.addPage();
-        y = margin;
+      // ── Header rows (only on first round per page, or first round overall) ─
+      if (isFirstRound) {
+        // Row 1: "Run By ..." | "Reduce by 50%" | "Reduce to Final 4" | (empty)
+        fillCell(col.name, y, nameColW + holes.length * holeColW, rowH, 255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(0, 0, 0);
+        if (pdfRunBy) doc.text(`Run By ${pdfRunBy}`, col.name + pad, y + rowH - pad);
+
+        // Split "Reduce by 50%" across 2 lines within col width
+        const rb1Lines = doc.splitTextToSize(reduceByLabel, labelColW - pad * 2);
+        fillCell(col.label(0), y, labelColW, rowH, 255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7);
+        doc.text(rb1Lines[0] ?? reduceByLabel, col.label(0) + labelColW / 2, y + rowH - pad, { align: 'center' });
+
+        const rb2Lines = doc.splitTextToSize(reduceToLabel, labelColW - pad * 2);
+        fillCell(col.label(1), y, labelColW, rowH, 255, 255, 255);
+        doc.text(rb2Lines[0] ?? reduceToLabel, col.label(1) + labelColW / 2, y + rowH - pad, { align: 'center' });
+
+        fillCell(col.label(2), y, labelColW, rowH, 255, 255, 255);
+        y += rowH;
+
+        // Row 2: rules text | second line of reduce labels | "Both Paid?"
+        fillCell(col.name, y, nameColW + holes.length * holeColW, rowH, 255, 255, 255);
+        if (pdfRules) {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.5);
+          doc.setTextColor(40, 40, 40);
+          const rulesClip = doc.splitTextToSize(pdfRules, nameColW + holes.length * holeColW - pad * 2)[0];
+          doc.text(rulesClip, col.name + pad, y + rowH - pad);
+        }
+
+        fillCell(col.label(0), y, labelColW, rowH, 255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7);
+        doc.setTextColor(0, 0, 0);
+        if (rb1Lines[1]) doc.text(rb1Lines[1], col.label(0) + labelColW / 2, y + rowH - pad, { align: 'center' });
+
+        fillCell(col.label(1), y, labelColW, rowH, 255, 255, 255);
+        if (rb2Lines[1]) doc.text(rb2Lines[1], col.label(1) + labelColW / 2, y + rowH - pad, { align: 'center' });
+
+        fillCell(col.label(2), y, labelColW, rowH, 255, 255, 255);
+        doc.text('Both', col.label(2) + labelColW / 2, y + rowH - pad - 4, { align: 'center' });
+        doc.text('Paid?', col.label(2) + labelColW / 2, y + rowH - pad + 4, { align: 'center' });
+        y += rowH;
+
+        // Row 3: "Holes 16 / 17 / 18" | "16 Score" | "17 Score" | "18 Score" | (empty x3)
+        fillCell(col.name, y, nameColW, rowH, 255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(0, 0, 0);
+        doc.text(`Holes ${holes.join(' / ')}`, col.name + pad, y + rowH - pad);
+
+        holes.forEach((h, i) => {
+          fillCell(col.holes(i), y, holeColW, rowH, 255, 255, 255);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(7.5);
+          doc.text(`${h} Score`, col.holes(i) + holeColW / 2, y + rowH - pad, { align: 'center' });
+        });
+        // Pad empty hole cols if this round has fewer holes than maxHoles
+        for (let i = holes.length; i < maxHoles; i++) {
+          fillCell(col.holes(i), y, holeColW, rowH, 255, 255, 255);
+        }
+        for (let i = 0; i < numLabelCols; i++) {
+          fillCell(col.label(i), y, labelColW, rowH, 255, 255, 255);
+        }
+        y += rowH;
+
+        isFirstRound = false;
+      } else {
+        // Subsequent rounds on same page: just a thin holes-header row
+        if (y + rowH * (teamsInRound.length * 2 + 1) > pageH - margin) {
+          doc.addPage();
+          y = margin;
+        }
+        fillCell(col.name, y, nameColW, rowH, 240, 240, 240);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(0, 0, 0);
+        doc.text(`Holes ${holes.join(' / ')}`, col.name + pad, y + rowH - pad);
+        holes.forEach((h, i) => {
+          fillCell(col.holes(i), y, holeColW, rowH, 240, 240, 240);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(7.5);
+          doc.text(`${h} Score`, col.holes(i) + holeColW / 2, y + rowH - pad, { align: 'center' });
+        });
+        for (let i = holes.length; i < maxHoles; i++) {
+          fillCell(col.holes(i), y, holeColW, rowH, 240, 240, 240);
+        }
+        for (let i = 0; i < numLabelCols; i++) {
+          fillCell(col.label(i), y, labelColW, rowH, 240, 240, 240);
+        }
+        y += rowH;
       }
 
-      doc.setFillColor(44, 100, 44);
-      doc.rect(margin, y, contentW, 18, 'F');
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(255, 255, 255);
-      const roundLabel = round.session_number != null
-        ? `Session ${round.session_number} — ${round.name || `Round ${round.round_number}`}`
-        : (round.name || `Round ${round.round_number}`);
-      doc.text(roundLabel, margin + 6, y + 12);
-      doc.text(`Holes: ${holes.join(' / ')}`, pageW - margin - 6, y + 12, { align: 'right' });
-      y += 18;
-
-      // Column subheader
-      doc.setFillColor(230, 240, 230);
-      doc.rect(margin, y, contentW, subHeaderH, 'F');
-      doc.setDrawColor(180, 180, 180);
-      doc.setLineWidth(0.3);
-      doc.rect(margin, y, contentW, subHeaderH);
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7);
-      doc.setTextColor(60, 60, 60);
-      doc.text(`Holes ${holes.join(' / ')}`, margin + 6, y + 12);
-      holes.forEach((h, i) => {
-        const cx = holeStartX + i * holeColW + holeColW / 2;
-        doc.text(`${h} Score`, cx, y + 12, { align: 'center' });
-      });
-      labelCols.forEach((lbl, i) => {
-        const cx = labelStart + i * labelColW + labelColW / 2;
-        doc.text(lbl, cx, y + 12, { align: 'center' });
-      });
-      y += subHeaderH;
-
-      // Team rows
-      for (const team of teamsInRound.sort((a, b) =>
+      // ── Team rows ───────────────────────────────────────────────────────
+      const sortedTeams = [...teamsInRound].sort((a, b) =>
         a.name.localeCompare(b.name, undefined, { numeric: true })
-      )) {
+      );
+
+      for (const team of sortedTeams) {
         if (y + rowH * 2 > pageH - margin) {
           doc.addPage();
           y = margin;
         }
 
-        // Team name row
-        doc.setFillColor(245, 250, 245);
-        doc.rect(margin, y, contentW, rowH * 0.55, 'F');
-        doc.setDrawColor(180, 180, 180);
-        doc.setLineWidth(0.3);
-        doc.rect(margin, y, contentW, rowH * 0.55);
+        // Team name row — light blue-grey, spans full width
+        const teamRowColor: [number, number, number] = [196, 215, 220];
+        fillCell(col.name, y, nameColW, rowH, ...teamRowColor);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.5);
-        doc.setTextColor(34, 85, 34);
-        doc.text(team.name, margin + 6, y + 10);
-        y += rowH * 0.55;
+        doc.setFontSize(8);
+        doc.setTextColor(0, 0, 0);
+        doc.text(team.name, col.name + pad, y + rowH - pad);
+        holes.forEach((_, i) => fillCell(col.holes(i), y, holeColW, rowH, ...teamRowColor));
+        for (let i = holes.length; i < maxHoles; i++) fillCell(col.holes(i), y, holeColW, rowH, ...teamRowColor);
+        // Reduce by 50% col = light blue, Reduce to Final = light green, Both Paid = light yellow
+        fillCell(col.label(0), y, labelColW, rowH, 180, 200, 220);
+        fillCell(col.label(1), y, labelColW, rowH, 180, 210, 185);
+        fillCell(col.label(2), y, labelColW, rowH, 250, 240, 180);
+        y += rowH;
 
-        // Player names + handicaps
+        // Player names row — white name col, tinted score/label cols
         const teamPlayers = playersByTeam.get(team.id) ?? [];
         const playerLine = teamPlayers
           .map(p => {
@@ -254,45 +299,24 @@ const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, players, round
           })
           .join(' · ');
 
-        // Score cells + label cells
-        const scoreRowH = rowH;
-        doc.setFillColor(255, 255, 255);
-        doc.rect(margin, y, contentW, scoreRowH, 'F');
-        doc.setDrawColor(180, 180, 180);
-        doc.setLineWidth(0.3);
-        doc.rect(margin, y, contentW, scoreRowH);
-
-        // Player name text
+        fillCell(col.name, y, nameColW, rowH, 255, 255, 255);
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);
-        doc.setTextColor(40, 40, 40);
-        const nameTrunc = doc.splitTextToSize(playerLine, teamColW - 10)[0] ?? playerLine;
-        doc.text(nameTrunc, margin + 6, y + scoreRowH / 2 + 3);
+        doc.setTextColor(30, 30, 30);
+        const nameTrunc = doc.splitTextToSize(playerLine, nameColW - pad * 2)[0] ?? playerLine;
+        doc.text(nameTrunc, col.name + pad, y + rowH - pad);
 
-        // Hole score boxes (light tinted, alternating)
         holes.forEach((_, i) => {
-          const bx = holeStartX + i * holeColW;
-          const fill = i % 2 === 0 ? [240, 248, 240] : [248, 255, 248];
-          doc.setFillColor(fill[0], fill[1], fill[2]);
-          doc.rect(bx, y, holeColW, scoreRowH, 'F');
-          doc.setDrawColor(180, 180, 180);
-          doc.rect(bx, y, holeColW, scoreRowH);
+          fillCell(col.holes(i), y, holeColW, rowH, 210, 230, 210);
         });
-
-        // Label boxes
-        labelCols.forEach((_, i) => {
-          const bx = labelStart + i * labelColW;
-          const fill = i === labelCols.length - 1 ? [255, 250, 220] : [240, 240, 255];
-          doc.setFillColor(fill[0], fill[1], fill[2]);
-          doc.rect(bx, y, labelColW, scoreRowH, 'F');
-          doc.setDrawColor(180, 180, 180);
-          doc.rect(bx, y, labelColW, scoreRowH);
-        });
-
-        y += scoreRowH;
+        for (let i = holes.length; i < maxHoles; i++) {
+          fillCell(col.holes(i), y, holeColW, rowH, 210, 230, 210);
+        }
+        fillCell(col.label(0), y, labelColW, rowH, 185, 210, 230);
+        fillCell(col.label(1), y, labelColW, rowH, 185, 220, 195);
+        fillCell(col.label(2), y, labelColW, rowH, 255, 248, 195);
+        y += rowH;
       }
-
-      y += 10;
     }
 
     // ── Page numbers ──────────────────────────────────────────────────────
