@@ -11,11 +11,64 @@ export default function LeaderboardPlayersTab({
   onSelectPosition,
   error,
   filteredLeaderboard,
+  sortedLeaderboard,
+  playerSortField,
+  playerSortDirection,
+  onChangePlayerSort,
+  onChangePlayerSortDirection,
   styles,
   navigation,
   rookiePlayerIds,
   halfSeasonView,
 }) {
+  const handleSort = (field) => {
+    if (playerSortField === field) {
+      onChangePlayerSortDirection(playerSortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      onChangePlayerSort(field);
+      onChangePlayerSortDirection('asc');
+    }
+  };
+
+  const sortArrow = (field) => {
+    if (playerSortField !== field) return '';
+    return playerSortDirection === 'asc' ? ' ▲' : ' ▼';
+  };
+
+  const renderSortHeader = () => (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: Spacing.sm,
+        paddingHorizontal: Spacing.xs,
+      }}
+    >
+      <TouchableOpacity onPress={() => handleSort('overall_rank')} style={{ flex: 0.7, paddingVertical: 4 }}>
+        <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: Colors.primary }}>
+          Rank{sortArrow('overall_rank')}
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity onPress={() => handleSort('player_name')} style={{ flex: 1.4, paddingVertical: 4 }}>
+        <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: Colors.primary }}>
+          Player{sortArrow('player_name')}
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity onPress={() => handleSort('total_points')} style={{ flex: 0.8, alignItems: 'flex-end', paddingVertical: 4 }}>
+        <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: Colors.primary }}>
+          Pts{sortArrow('total_points')}
+        </Text>
+      </TouchableOpacity>
+      {currentSeason?.season_type !== 'individual' && (
+        <TouchableOpacity onPress={() => handleSort('team_position')} style={{ flex: 0.7, alignItems: 'flex-end', paddingVertical: 4 }}>
+          <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: Colors.primary }}>
+            Pos{sortArrow('team_position')}
+          </Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+
   return (
     <>
       {currentSeason?.season_type !== 'individual' && leaderboardData.length > 0 && (
@@ -69,7 +122,9 @@ export default function LeaderboardPlayersTab({
           <Text style={CommonStyles.emptyText}>No players found for this position. Try a different filter.</Text>
         </View>
       ) : (
-        filteredLeaderboard.map((player, index) => (
+        <>
+          {renderSortHeader()}
+          {sortedLeaderboard.map((player, index) => (
           <EnhancedCard
             key={`${player.player_id}-${index}`}
             style={[
@@ -116,8 +171,9 @@ export default function LeaderboardPlayersTab({
               </View>
             </View>
           </EnhancedCard>
-        ))
-      )}
-    </>
-  );
+        ))}
+      </>
+    )}
+  </>
+);
 }

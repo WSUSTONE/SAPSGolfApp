@@ -69,6 +69,8 @@ export default function TournamentLeaderboard({
   // best_ball_2 specific — data from get_best_ball_leaderboard RPC
   const [bbTeams, setBbTeams] = useState([]);
   const [bbIndividuals, setBbIndividuals] = useState([]);
+  const [bbTeamSort, setBbTeamSort] = useState({ field: 'net', dir: 'asc' });
+  const [bbIndividualSort, setBbIndividualSort] = useState({ field: 'net', dir: 'asc' });
   const isBestBall2 = tournament?.scoring_type === 'best_ball_2';
   const initialLoadDone = useRef(false);
 
@@ -401,6 +403,93 @@ export default function TournamentLeaderboard({
     return () => supabase.removeChannel(channel);
   }, [tournamentId]);
 
+  // ── best_ball_2 sorting ───────────────────────────────────────────────────────
+  const handleBbTeamSort = (field) => {
+    setBbTeamSort(prev => ({
+      field,
+      dir: prev.field === field && prev.dir === 'asc' ? 'desc' : 'asc',
+    }));
+  };
+
+  const handleBbIndividualSort = (field) => {
+    setBbIndividualSort(prev => ({
+      field,
+      dir: prev.field === field && prev.dir === 'asc' ? 'desc' : 'asc',
+    }));
+  };
+
+  const sortBbTeams = (teams, sort) => {
+    const { field, dir } = sort;
+    const d = dir === 'asc' ? 1 : -1;
+    return [...teams].sort((a, b) => {
+      // Teams that haven't started sink to the bottom when sorting by score
+      if (field === 'net' || field === 'gross') {
+        if (a.holes_completed === 0 && b.holes_completed > 0) return 1;
+        if (b.holes_completed === 0 && a.holes_completed > 0) return -1;
+      }
+      switch (field) {
+        case 'team_name':
+          return (a.team_name || '').localeCompare(b.team_name || '') * d;
+        case 'thru': {
+          const diff = ((a.holes_completed || 0) - (b.holes_completed || 0)) * d;
+          if (diff !== 0) return diff;
+          return (a.score_to_par ?? 99) - (b.score_to_par ?? 99);
+        }
+        case 'net': {
+          const aN = a.score_to_par ?? 999;
+          const bN = b.score_to_par ?? 999;
+          if (aN !== bN) return (aN - bN) * d;
+          return ((a.team_gross ?? 999) - (b.team_gross ?? 999)) * d;
+        }
+        case 'gross': {
+          const aG = a.team_gross ?? 999;
+          const bG = b.team_gross ?? 999;
+          if (aG !== bG) return (aG - bG) * d;
+          return ((a.score_to_par ?? 999) - (b.score_to_par ?? 999)) * d;
+        }
+        default:
+          return 0;
+      }
+    });
+  };
+
+  const sortBbIndividuals = (individuals, sort) => {
+    const { field, dir } = sort;
+    const d = dir === 'asc' ? 1 : -1;
+    return [...individuals].sort((a, b) => {
+      if (field === 'net' || field === 'gross') {
+        if (a.holes_completed === 0 && b.holes_completed > 0) return 1;
+        if (b.holes_completed === 0 && a.holes_completed > 0) return -1;
+      }
+      switch (field) {
+        case 'player_name':
+          return (a.player_name || '').localeCompare(b.player_name || '') * d;
+        case 'thru': {
+          const diff = ((a.holes_completed || 0) - (b.holes_completed || 0)) * d;
+          if (diff !== 0) return diff;
+          return (a.net_to_par ?? 99) - (b.net_to_par ?? 99);
+        }
+        case 'net': {
+          const aN = a.net_to_par ?? 999;
+          const bN = b.net_to_par ?? 999;
+          if (aN !== bN) return (aN - bN) * d;
+          return ((a.gross_to_par ?? 999) - (b.gross_to_par ?? 999)) * d;
+        }
+        case 'gross': {
+          const aG = a.gross_to_par ?? 999;
+          const bG = b.gross_to_par ?? 999;
+          if (aG !== bG) return (aG - bG) * d;
+          return ((a.net_to_par ?? 999) - (b.net_to_par ?? 999)) * d;
+        }
+        default:
+          return 0;
+      }
+    });
+  };
+
+  const sortedBbTeams = useMemo(() => sortBbTeams(bbTeams, bbTeamSort), [bbTeams, bbTeamSort]);
+  const sortedBbIndividuals = useMemo(() => sortBbIndividuals(bbIndividuals, bbIndividualSort), [bbIndividuals, bbIndividualSort]);
+
   const getTeamRoundScore = (teamId, roundId) => {
     const team = teamScores.find((t) => t.id === teamId);
     return team?.round_scores[roundId] ?? null;
@@ -497,28 +586,55 @@ export default function TournamentLeaderboard({
         <View>
           <View style={styles.headerRow}>
             <Text style={[styles.hCell, styles.posCol]}>Pos</Text>
-            <Text style={[styles.hCell, styles.nameCol]}>Team</Text>
-            <Text style={[styles.hCell, styles.scoreCol]}>Gross</Text>
-            <Text style={[styles.hCell, styles.scoreCol]}>Net</Text>
-            <Text style={[styles.hCell, styles.scoreCol]}>+/-</Text>
-            <Text style={[styles.hCell, styles.scoreCol]}>Thru</Text>
+            <TouchableOpacity style={styles.nameCol} onPress={() => handleBbTeamSort('team_name')}>
+              <Text style={[styles.hCell, { textAlign: 'left' }]}>Team{bbTeamSort.field === 'team_name' ? (bbTeamSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleBbTeamSort('gross')}>
+              <Text style={[styles.hCell, styles.scoreCol]}>Gross{bbTeamSort.field === 'gross' ? (bbTeamSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleBbTeamSort('net')}>
+              <Text style={[styles.hCell, styles.scoreCol]}>Net{bbTeamSort.field === 'net' ? (bbTeamSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleBbTeamSort('net')}>
+              <Text style={[styles.hCell, styles.scoreCol]}>+/-{bbTeamSort.field === 'net' ? (bbTeamSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleBbTeamSort('thru')}>
+              <Text style={[styles.hCell, styles.scoreCol]}>Thru{bbTeamSort.field === 'thru' ? (bbTeamSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
+            </TouchableOpacity>
           </View>
-          {bbTeams.length === 0 ? (
+          {sortedBbTeams.length === 0 ? (
             <View style={styles.center}>
               <Text style={styles.emptyText}>No scores recorded yet</Text>
             </View>
           ) : (
-            bbTeams.map((team, idx) => {
+            sortedBbTeams.map((team, idx) => {
               const toPar = team.score_to_par;
               const toParLabel = toPar == null ? '—' : toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`;
               const thruText = team.holes_completed > 0
                 ? (team.holes_completed >= 18 ? 'F' : `${team.holes_completed}`)
                 : 'NS';
-              const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : null;
+              const prevTeam = idx > 0 ? sortedBbTeams[idx - 1] : null;
+              const tied =
+                bbTeamSort.field === 'net' &&
+                prevTeam != null &&
+                prevTeam.score_to_par === team.score_to_par &&
+                prevTeam.holes_completed === team.holes_completed &&
+                team.holes_completed > 0;
+              let pos = idx + 1;
+              if (tied) {
+                let i = idx - 1;
+                while (
+                  i >= 0 &&
+                  sortedBbTeams[i].score_to_par === team.score_to_par &&
+                  sortedBbTeams[i].holes_completed === team.holes_completed
+                ) i--;
+                pos = i + 2;
+              }
+              const medal = pos <= 3 && !tied ? (pos === 1 ? '�' : pos === 2 ? '🥈' : '🥉') : null;
               return (
-                <View key={team.team_id} style={[styles.row, idx < 3 && styles.topRow]}>
+                <View key={team.team_id} style={[styles.row, pos <= 3 && styles.topRow]}>
                   <Text style={[styles.cell, styles.posCol, styles.posText]}>
-                    {medal ?? getOrdinalSuffix(idx + 1)}
+                    {medal ?? (tied ? 'T' : '') + pos}
                   </Text>
                   <View style={[styles.nameCol, { paddingHorizontal: 6 }]}>
                     <Text style={styles.nameText}>{team.team_name}</Text>
@@ -547,13 +663,23 @@ export default function TournamentLeaderboard({
         <View>
           <View style={styles.headerRow}>
             <Text style={[styles.hCell, styles.posCol]}>Pos</Text>
-            <Text style={[styles.hCell, styles.nameCol]}>Player</Text>
-            <Text style={[styles.hCell, styles.scoreCol]}>Gross</Text>
-            <Text style={[styles.hCell, styles.scoreCol]}>Net</Text>
-            <Text style={[styles.hCell, styles.scoreCol]}>+/-</Text>
-            <Text style={[styles.hCell, styles.scoreCol]}>Thru</Text>
+            <TouchableOpacity style={styles.nameCol} onPress={() => handleBbIndividualSort('player_name')}>
+              <Text style={[styles.hCell, { textAlign: 'left' }]}>Player{bbIndividualSort.field === 'player_name' ? (bbIndividualSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleBbIndividualSort('gross')}>
+              <Text style={[styles.hCell, styles.scoreCol]}>Gross{bbIndividualSort.field === 'gross' ? (bbIndividualSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleBbIndividualSort('net')}>
+              <Text style={[styles.hCell, styles.scoreCol]}>Net{bbIndividualSort.field === 'net' ? (bbIndividualSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleBbIndividualSort('net')}>
+              <Text style={[styles.hCell, styles.scoreCol]}>+/-{bbIndividualSort.field === 'net' ? (bbIndividualSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleBbIndividualSort('thru')}>
+              <Text style={[styles.hCell, styles.scoreCol]}>Thru{bbIndividualSort.field === 'thru' ? (bbIndividualSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
+            </TouchableOpacity>
           </View>
-          {bbIndividuals.map((ind, idx) => {
+          {sortedBbIndividuals.map((ind, idx) => {
             const toPar = ind.net_to_par;
             const toParLabel = toPar == null ? '—' : toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`;
             const isMe = ind.player_id === currentPlayerId;

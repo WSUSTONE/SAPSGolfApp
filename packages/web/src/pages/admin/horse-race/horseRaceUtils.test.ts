@@ -7,6 +7,7 @@ import {
   sumCellValues,
   survivorsOfSession,
   eliminatedTeams,
+  buildZipperTeams,
   ordinal,
   type HRRoundLike,
   type HRRoundTeamLike,
@@ -198,6 +199,57 @@ describe('eliminatedTeams', () => {
   test('returns empty when no team is eliminated', () => {
     const roundTeams = [rt('r1', 'A', true), rt('r2', 'B', null)];
     expect(eliminatedTeams(roundTeams)).toEqual(new Set());
+  });
+});
+
+// ─── buildZipperTeams ────────────────────────────────────────────────────────
+describe('buildZipperTeams', () => {
+  const p = (id: string, name: string, hcp: number | null) => ({
+    player_id: id,
+    player_name: name,
+    player_handicap: hcp,
+  });
+
+  test('pairs lowest hcp with highest hcp for even counts', () => {
+    const players = [
+      p('a', 'A', 5),
+      p('b', 'B', 10),
+      p('c', 'C', 15),
+      p('d', 'D', 20),
+    ];
+    const teams = buildZipperTeams(players);
+    expect(teams).toHaveLength(2);
+    expect(teams[0].players.map(p => p.player_id)).toEqual(['a', 'd']);
+    expect(teams[1].players.map(p => p.player_id)).toEqual(['b', 'c']);
+  });
+
+  test('odd player out becomes a solo team', () => {
+    const players = [
+      p('a', 'A', 5),
+      p('b', 'B', 10),
+      p('c', 'C', 15),
+    ];
+    const teams = buildZipperTeams(players);
+    expect(teams).toHaveLength(2);
+    expect(teams[0].players.map(p => p.player_id)).toEqual(['a', 'c']);
+    expect(teams[1].players.map(p => p.player_id)).toEqual(['b']);
+  });
+
+  test('sorts null handicaps to the back', () => {
+    const players = [
+      p('a', 'A', null),
+      p('b', 'B', 10),
+      p('c', 'C', null),
+      p('d', 'D', 20),
+    ];
+    const teams = buildZipperTeams(players);
+    expect(teams).toHaveLength(2);
+    expect(teams[0].players.map(p => p.player_id)).toEqual(['b', 'd']);
+    expect(teams[1].players.map(p => p.player_id)).toEqual(['a', 'c']);
+  });
+
+  test('returns an empty array for no players', () => {
+    expect(buildZipperTeams([])).toEqual([]);
   });
 });
 

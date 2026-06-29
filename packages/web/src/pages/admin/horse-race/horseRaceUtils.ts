@@ -140,6 +140,52 @@ export function eliminatedTeams(roundTeams: HRRoundTeamLike[]): Set<string> {
   return out;
 }
 
+export interface ZipperPlayer {
+  player_id: string;
+  player_name: string;
+  player_handicap: number | null;
+}
+
+export interface ZipperTeam {
+  players: ZipperPlayer[];
+}
+
+/**
+ * Build balanced teams using the same "zipper" algorithm the DB uses in
+ * hr_build_teams_by_tee_time: sort players by handicap ascending, split
+ * into low- and high-handicap halves, then pair the lowest low with the
+ * highest high, second-lowest low with second-highest high, etc. An odd
+ * player out becomes a solo team.
+ */
+export function buildZipperTeams(players: ZipperPlayer[]): ZipperTeam[] {
+  const sorted = [...players].sort((a, b) => {
+    const ah = a.player_handicap ?? Infinity;
+    const bh = b.player_handicap ?? Infinity;
+    return ah - bh;
+  });
+
+  const count = sorted.length;
+  const half = Math.floor(count / 2);
+  const low = sorted.slice(0, half);
+  const high = sorted.slice(half);
+
+  const teams: ZipperTeam[] = [];
+  for (let i = 0; i < low.length; i++) {
+    const pair: ZipperPlayer[] = [low[i]];
+    const highIdx = high.length - 1 - i;
+    if (highIdx >= 0) {
+      pair.push(high[highIdx]);
+    }
+    teams.push({ players: pair });
+  }
+
+  if (high.length > low.length) {
+    teams.push({ players: [high[high.length - 1]] });
+  }
+
+  return teams;
+}
+
 /**
  * English ordinal for a positive integer (1st, 2nd, 3rd, 4th, 11th, 21st…).
  * Used by the horse race scoring/bracket UIs to label finishing positions.
