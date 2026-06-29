@@ -120,8 +120,14 @@ const TournamentForm = () => {
         setSeasons(seasonsData || []);
         setCourses(coursesData || []);
 
-        if (seasonsData?.length && !tournament.season_id) {
-          setTournament((prev) => ({ ...prev, season_id: seasonsData[0].id }));
+        // Only apply the default season on new tournaments (create mode). Use
+        // the functional updater to read prev.season_id so a racing fetchTournament
+        // that already loaded a real season_id doesn't get overwritten.
+        if (seasonsData?.length) {
+          setTournament((prev) => {
+            if (prev.season_id) return prev;
+            return { ...prev, season_id: seasonsData[0].id };
+          });
         }
       } catch (error) {
         console.error('Error fetching dropdown data:', error);
@@ -129,7 +135,7 @@ const TournamentForm = () => {
     };
 
     fetchData();
-  }, [supabase, tournament.season_id]);
+  }, [supabase]);
 
   // Clamp activeStep if steps shrink (e.g. switching from team to individual)
   useEffect(() => {

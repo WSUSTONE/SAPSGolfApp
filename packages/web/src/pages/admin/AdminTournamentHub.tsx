@@ -72,8 +72,16 @@ const AdminTournamentHub = () => {
   const [recalcToast, setRecalcToast] = useState<{
     open: boolean;
     message: string;
-    severity: 'success' | 'error';
+    severity: 'success' | 'warning' | 'error';
   }>({ open: false, message: '', severity: 'success' });
+
+  const [indexDiag, setIndexDiag] = useState<{
+    result_rows: number;
+    differential_rows: number;
+    active_season_id: string | null;
+    season_matches: boolean;
+    rounds: { round_number: number; num_holes: number | null }[];
+  } | null>(null);
 
   const fetchData = useCallback(async () => {
     if (!id) return;
@@ -92,7 +100,7 @@ const AdminTournamentHub = () => {
           .select(`
             id, name, start_date, end_date, status, scoring_type, format_subtype,
             is_registration_open, max_participants, entry_fee, registration_deadline,
-            description,
+            description, exclude_from_index,
             course:courses(id, name),
             season:seasons(id, name)
           `)
@@ -124,9 +132,46 @@ const AdminTournamentHub = () => {
     }
   }, [id, supabase]);
 
+  const fetchIndexDiag = useCallback(async () => {
+    if (!id) return;
+    const [
+      { data: resultRows },
+      { data: rounds },
+      { data: activeSeason },
+    ] = await Promise.all([
+      (supabase as any)
+        .from('tournament_round_results')
+        .select('differential')
+        .eq('tournament_id', id),
+      (supabase as any)
+        .from('tournament_rounds')
+        .select('round_number, num_holes')
+        .eq('tournament_id', id)
+        .order('round_number', { ascending: true }),
+      (supabase as any)
+        .from('seasons')
+        .select('id')
+        .eq('is_active', true)
+        .single(),
+    ]);
+
+    const rows = (resultRows ?? []) as { differential: number | null }[];
+    setIndexDiag({
+      result_rows: rows.length,
+      differential_rows: rows.filter(r => r.differential != null).length,
+      active_season_id: activeSeason?.id ?? null,
+      season_matches: !!activeSeason?.id && !!tournament,
+      rounds: (rounds ?? []) as { round_number: number; num_holes: number | null }[],
+    });
+  }, [id, supabase, tournament]);
+
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useEffect(() => {
+    if (tournament) fetchIndexDiag();
+  }, [tournament, fetchIndexDiag]);
 
   // Re-run the per-round aggregator + index update for every player in the
   // tournament. Use case: after applying the 20260619 pipeline fix or after
@@ -146,12 +191,22 @@ const AdminTournamentHub = () => {
         message?: string;
         scores_touched?: number;
         result_rows?: number;
+        differential_rows?: number;
       };
       if (!result.success) throw new Error(result.message || 'Recalc failed');
+      await fetchIndexDiag();
+      const scoresTouched = result.scores_touched ?? 0;
+      const resultRows = result.result_rows ?? 0;
+      const diffRows = result.differential_rows ?? 0;
+      const diagMsg = diffRows === 0 && resultRows > 0
+        ? ` (0 differentials — check tee rating/slope on the course or num_holes on rounds)`
+        : diffRows > 0
+        ? ` — ${diffRows} with differential, will count toward player indexes`
+        : '';
       setRecalcToast({
         open: true,
-        message: `Recalculated. ${result.scores_touched ?? 0} score rows touched, ${result.result_rows ?? 0} round results.`,
-        severity: 'success',
+        message: `Recalculated. ${scoresTouched} score rows touched, ${resultRows} round results${diagMsg}.`,
+        severity: diffRows > 0 || scoresTouched === 0 ? 'success' : 'warning',
       });
       setRecalcOpen(false);
     } catch (err: any) {
@@ -247,11 +302,19 @@ const AdminTournamentHub = () => {
               Leaderboard
             </Button>
           )}
+          {tournament.exclude_from_index && (
+            <Chip
+              label="Excluded from Index"
+              color="error"
+              size="small"
+              variant="filled"
+            />
+          )}
           <Tooltip
             title={
               tournament.exclude_from_index
-                ? 'Tournament excluded from index — recalc still works (will clear out any prior contributions).'
-                : 'Re-aggregate this tournament’s scores and refresh every player’s index. Use after applying schema fixes or toggling exclude_from_index.'
+                ? "Tournament excluded from index — recalc still works (will clear out any prior contributions)."
+                : "Re-aggregate scores, recompute differentials, and refresh every player’s index. Returns scores touched, result rows, and how many have a computed differential."
             }
           >
             <span>
@@ -372,6 +435,66 @@ const AdminTournamentHub = () => {
               </Grid>
             )}
           </Grid>
+
+          {/* Index contribution diagnostics */}
+          {!tournament.exclude_from_index && indexDiag && (
+            <>
+              <Divider sx={{ my: 2 }} />
+              <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                Index Contribution Diagnostics
+              </Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+
+                {/* Season linkage */}
+                {!tournament.season ? (
+                  <Alert severity="error" sx={{ py: 0.5 }}>
+                    No season linked — tournament scores cannot feed any player's index. Edit tournament settings and assign a season.
+                  </Alert>
+                ) : !indexDiag.active_season_id ? (
+                  <Alert severity="warning" sx={{ py: 0.5 }}>
+                    No active season found. Scores are linked to a season but the system has no active season set.
+                  </Alert>
+                ) : null}
+
+                {/* Round result rows */}
+                {indexDiag.result_rows === 0 ? (
+                  <Alert severity="warning" sx={{ py: 0.5 }}>
+                    No round results written yet — run Recalc Index, or check that scores have been submitted.
+                  </Alert>
+                ) : indexDiag.differential_rows === 0 ? (
+                  <Alert severity="error" sx={{ py: 0.5 }}>
+                    {indexDiag.result_rows} result row{indexDiag.result_rows !== 1 ? 's' : ''} exist but none have a computed differential.
+                    Check that the course has tee rating/slope set and that each round's <strong>num_holes</strong> matches the number of holes entered.
+                  </Alert>
+                ) : (
+                  <Alert severity="success" sx={{ py: 0.5 }}>
+                    {indexDiag.differential_rows} of {indexDiag.result_rows} result row{indexDiag.result_rows !== 1 ? 's' : ''} have a differential and will count toward player indexes.
+                  </Alert>
+                )}
+
+                {/* Round num_holes */}
+                {indexDiag.rounds.length > 0 && (
+                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <Typography variant="caption" color="text.secondary">Rounds:</Typography>
+                    {indexDiag.rounds.map(r => (
+                      <Chip
+                        key={r.round_number}
+                        size="small"
+                        label={`R${r.round_number}: ${r.num_holes ?? '?'} holes`}
+                        color={r.num_holes == null ? 'warning' : 'default'}
+                        variant="outlined"
+                      />
+                    ))}
+                    {indexDiag.rounds.some(r => r.num_holes == null) && (
+                      <Typography variant="caption" color="warning.main">
+                        — rounds with unknown hole count default to 18; set num_holes in Rounds admin to be explicit.
+                      </Typography>
+                    )}
+                  </Box>
+                )}
+              </Box>
+            </>
+          )}
 
           {tournament.description && (
             <>

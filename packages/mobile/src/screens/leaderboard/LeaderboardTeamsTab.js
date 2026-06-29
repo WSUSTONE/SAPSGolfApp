@@ -8,6 +8,7 @@ import { formatDateLocal } from '../../utils/dateUtils';
 export default function LeaderboardTeamsTab({
   isLoadingTeams,
   teamLeaderboardData,
+  sortedTeamLeaderboard,
   teamWeeklyData,
   expandedWeeks,
   onToggleWeek,
@@ -18,6 +19,10 @@ export default function LeaderboardTeamsTab({
   halfSeasonView,
   onChangeHalfSeasonView,
   playerLeaderboardData,
+  teamSortField,
+  teamSortDirection,
+  onChangeTeamSort,
+  onChangeTeamSortDirection,
 }) {
   if (isLoadingTeams) {
     return <LoadingSpinner text="Loading team standings..." color={Colors.primary} />;
@@ -214,6 +219,74 @@ export default function LeaderboardTeamsTab({
     return 'Season Standings';
   };
 
+  // Available sort fields change based on the split-season view
+  const getSortFields = () => {
+    if (halfSeasonView === 'first') {
+      return [
+        { field: 'first_half_rank', label: 'Rank' },
+        { field: 'team_name', label: 'Team' },
+        { field: 'first_half_points', label: 'Pts' },
+        { field: 'first_half_wins', label: 'Wins' },
+        { field: 'first_half_matches', label: 'Played' },
+      ];
+    }
+    if (halfSeasonView === 'second') {
+      return [
+        { field: 'second_half_rank', label: 'Rank' },
+        { field: 'team_name', label: 'Team' },
+        { field: 'second_half_points', label: 'Pts' },
+        { field: 'second_half_wins', label: 'Wins' },
+        { field: 'second_half_matches', label: 'Played' },
+      ];
+    }
+    return [
+      { field: 'rank', label: 'Rank' },
+      { field: 'team_name', label: 'Team' },
+      { field: 'total_points', label: 'Pts' },
+      { field: 'matches_won', label: 'Wins' },
+      { field: 'matches_played', label: 'Played' },
+    ];
+  };
+
+  const handleSort = (field) => {
+    if (teamSortField === field) {
+      onChangeTeamSortDirection(teamSortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      onChangeTeamSort(field);
+      onChangeTeamSortDirection('asc');
+    }
+  };
+
+  const sortArrow = (field) => {
+    if (teamSortField !== field) return '';
+    return teamSortDirection === 'asc' ? ' ▲' : ' ▼';
+  };
+
+  const renderSortHeader = () => (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: Spacing.sm,
+        paddingHorizontal: Spacing.xs,
+      }}
+    >
+      {getSortFields().map(({ field, label }) => (
+        <TouchableOpacity
+          key={field}
+          onPress={() => handleSort(field)}
+          style={{ paddingVertical: 4, paddingRight: 14 }}
+        >
+          <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: Colors.primary }}>
+            {label}{sortArrow(field)}
+          </Text>
+        </TouchableOpacity>
+      ))}
+    </ScrollView>
+  );
+
   return (
     <>
       {hasSplitSeason && renderSplitSeasonBanner()}
@@ -222,13 +295,8 @@ export default function LeaderboardTeamsTab({
       {teamLeaderboardData.length > 0 && (
         <>
           <Text style={styles.sectionHeader}>{getHeaderText()}</Text>
-          {[...teamLeaderboardData]
-            .sort((a, b) => {
-              const ap = getDisplayValues(a).points;
-              const bp = getDisplayValues(b).points;
-              return (bp || 0) - (ap || 0);
-            })
-            .map((team, index) => {
+          {renderSortHeader()}
+          {sortedTeamLeaderboard.map((team, index) => {
             const display = getDisplayValues(team);
             return (
               <EnhancedCard

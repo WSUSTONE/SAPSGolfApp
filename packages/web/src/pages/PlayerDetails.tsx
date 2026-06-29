@@ -84,7 +84,7 @@ const PlayerDetails: React.FC = () => {
   type IndexBreakdown = {
     match_index: number | null;
     tournament_index: number | null;
-    tournament_source: 'real' | 'historical' | 'none';
+    tournament_source: 'real' | 'historical' | 'mixed' | 'none';
     tournament_count: number;
     match_weight: number;
     tournament_weight: number;
@@ -880,9 +880,17 @@ const PlayerDetails: React.FC = () => {
                   Tournament Index
                   {indexBreakdown.tournament_source !== 'none' && (
                     <Chip
-                      label={indexBreakdown.tournament_source === 'historical' ? 'Historical' : 'Live'}
+                      label={
+                        indexBreakdown.tournament_source === 'historical' ? 'Historical' :
+                        indexBreakdown.tournament_source === 'mixed' ? 'Mixed' :
+                        'Live'
+                      }
                       size="small"
-                      color={indexBreakdown.tournament_source === 'historical' ? 'warning' : 'success'}
+                      color={
+                        indexBreakdown.tournament_source === 'historical' ? 'warning' :
+                        indexBreakdown.tournament_source === 'mixed' ? 'info' :
+                        'success'
+                      }
                       sx={{ ml: 0.5, height: 16, fontSize: '0.65rem' }}
                     />
                   )}
@@ -1028,6 +1036,9 @@ const PlayerDetails: React.FC = () => {
                   {indexBreakdown?.tournament_source === 'historical' && (
                     <Chip label="Historical" size="small" color="warning" sx={{ ml: 1, height: 18, fontSize: '0.65rem' }} />
                   )}
+                  {indexBreakdown?.tournament_source === 'mixed' && (
+                    <Chip label="Historical + Live" size="small" color="info" sx={{ ml: 1, height: 18, fontSize: '0.65rem' }} />
+                  )}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                   {tournamentExpanded ? '▲' : '▼'}
@@ -1044,7 +1055,8 @@ const PlayerDetails: React.FC = () => {
                 <Box>
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
                     {tournamentCard.filter(r => r.is_used).length} of {tournamentCard.length} rounds used in index (best highlighted).{' '}
-                    {indexBreakdown?.tournament_source === 'historical' ? 'Historical rounds shown in chronological order.' : ''}
+                    {indexBreakdown?.tournament_source === 'historical' ? 'Historical rounds shown in chronological order.' :
+                     indexBreakdown?.tournament_source === 'mixed' ? 'Historical and live rounds combined. Best highlighted rounds count toward index.' : ''}
                   </Typography>
                   <Box
                     sx={{
@@ -1079,7 +1091,14 @@ const PlayerDetails: React.FC = () => {
                           {row.rating}/{row.slope}
                         </Typography>
                         <Typography variant="caption" color="text.secondary" noWrap sx={{ fontSize: '0.65rem' }}>
-                          {row.source === 'historical' ? row.course_nickname : row.tournament_name?.substring(0, 10)}
+                          {row.source === 'historical'
+                            ? row.course_nickname
+                            : row.tournament_name?.endsWith(' (Front 9)')
+                              ? row.tournament_name.slice(0, -10).substring(0, 7) + ' F9'
+                              : row.tournament_name?.endsWith(' (Back 9)')
+                                ? row.tournament_name.slice(0, -9).substring(0, 8) + ' B9'
+                                : row.tournament_name?.substring(0, 10)
+                          }
                         </Typography>
                         {row.round_date && row.source !== 'historical' && (
                           <Typography variant="caption" color="text.secondary" noWrap sx={{ fontSize: '0.65rem' }}>

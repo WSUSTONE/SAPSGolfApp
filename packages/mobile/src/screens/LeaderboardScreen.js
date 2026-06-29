@@ -41,6 +41,12 @@ export default function LeaderboardScreen({ navigation }) {
   const [isLoadingGames, setIsLoadingGames] = useState(false);
   const [gamesWeeks, setGamesWeeks] = useState([]);
   const [gamesSelectedWeek, setGamesSelectedWeek] = useState('');
+
+  // Sorting state (matches web Leaderboard page)
+  const [playerSortField, setPlayerSortField] = useState('overall_rank');
+  const [playerSortDirection, setPlayerSortDirection] = useState('asc');
+  const [teamSortField, setTeamSortField] = useState('rank');
+  const [teamSortDirection, setTeamSortDirection] = useState('asc');
   const [gamesPotPlayers, setGamesPotPlayers] = useState([]);
   const [gamesWeeklyScores, setGamesWeeklyScores] = useState([]);
   const [gamesKpWinners, setGamesKpWinners] = useState([]);
@@ -345,6 +351,20 @@ export default function LeaderboardScreen({ navigation }) {
       .then(({ data }) => setRookiePlayerIds(new Set((data ?? []).map(p => p.id))));
   }, []);
 
+  // When the user switches between Combined / First / Second Half views,
+  // reset the team sort field to that view's rank column so the list is
+  // ordered correctly on first render.
+  useEffect(() => {
+    if (halfSeasonView === 'first') {
+      setTeamSortField('first_half_rank');
+    } else if (halfSeasonView === 'second') {
+      setTeamSortField('second_half_rank');
+    } else {
+      setTeamSortField('rank');
+    }
+    setTeamSortDirection('asc');
+  }, [halfSeasonView]);
+
   // Load team data when tab switches to teams
   useEffect(() => {
     if (activeTab === 'teams' && teamLeaderboardData.length === 0) {
@@ -591,6 +611,49 @@ export default function LeaderboardScreen({ navigation }) {
     ? leaderboardData.filter(player => parseInt(player.team_position) === parseInt(selectedPosition))
     : leaderboardData;
 
+  // Sort players according to the active sort field/direction (matches web)
+  const sortedFilteredLeaderboard = useMemo(() => {
+    return [...filteredLeaderboard].sort((a, b) => {
+      let valA;
+      let valB;
+      switch (playerSortField) {
+        case 'player_name':
+          valA = a.player_name || '';
+          valB = b.player_name || '';
+          break;
+        case 'total_points':
+          valA = a.total_points || 0;
+          valB = b.total_points || 0;
+          break;
+        case 'team_position':
+          valA = a.team_position || 0;
+          valB = b.team_position || 0;
+          break;
+        case 'overall_rank':
+        default:
+          valA = a.overall_rank ?? a.rank ?? 999;
+          valB = b.overall_rank ?? b.rank ?? 999;
+          break;
+      }
+      if (typeof valA === 'string') {
+        return playerSortDirection === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+      }
+      return playerSortDirection === 'asc' ? valA - valB : valB - valA;
+    });
+  }, [filteredLeaderboard, playerSortField, playerSortDirection]);
+
+  // Sort teams according to the active sort field/direction (matches web)
+  const sortedTeamLeaderboard = useMemo(() => {
+    return [...teamLeaderboardData].sort((a, b) => {
+      const valA = a[teamSortField] ?? 0;
+      const valB = b[teamSortField] ?? 0;
+      if (typeof valA === 'string' && typeof valB === 'string') {
+        return teamSortDirection === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+      }
+      return teamSortDirection === 'asc' ? valA - valB : valB - valA;
+    });
+  }, [teamLeaderboardData, teamSortField, teamSortDirection]);
+
   return (
     <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
@@ -665,6 +728,11 @@ export default function LeaderboardScreen({ navigation }) {
               onSelectPosition={setSelectedPosition}
               error={error}
               filteredLeaderboard={filteredLeaderboard}
+              sortedLeaderboard={sortedFilteredLeaderboard}
+              playerSortField={playerSortField}
+              playerSortDirection={playerSortDirection}
+              onChangePlayerSort={setPlayerSortField}
+              onChangePlayerSortDirection={setPlayerSortDirection}
               styles={styles}
               navigation={navigation}
               rookiePlayerIds={rookiePlayerIds}
@@ -674,6 +742,7 @@ export default function LeaderboardScreen({ navigation }) {
             <LeaderboardTeamsTab
               isLoadingTeams={isLoadingTeams}
               teamLeaderboardData={teamLeaderboardData}
+              sortedTeamLeaderboard={sortedTeamLeaderboard}
               teamWeeklyData={teamWeeklyData}
               expandedWeeks={expandedWeeks}
               onToggleWeek={toggleWeek}
@@ -684,6 +753,10 @@ export default function LeaderboardScreen({ navigation }) {
               halfSeasonView={halfSeasonView}
               onChangeHalfSeasonView={setHalfSeasonView}
               playerLeaderboardData={leaderboardData}
+              teamSortField={teamSortField}
+              teamSortDirection={teamSortDirection}
+              onChangeTeamSort={setTeamSortField}
+              onChangeTeamSortDirection={setTeamSortDirection}
             />
           ) : (
             <LeaderboardGamesTab
