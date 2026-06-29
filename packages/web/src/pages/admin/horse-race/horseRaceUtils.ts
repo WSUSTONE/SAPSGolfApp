@@ -180,10 +180,56 @@ export function buildZipperTeams(players: ZipperPlayer[]): ZipperTeam[] {
   }
 
   if (high.length > low.length) {
-    teams.push({ players: [high[high.length - 1]] });
+    teams.push({ players: [high[0]] });
   }
 
   return teams;
+}
+
+export interface WaveMember {
+  player_id: string;
+  player_name: string;
+  tee_time: string | null;
+}
+
+/**
+ * Balance two waves so the early wave has an even player count, enabling
+ * full pairs with no solo team in the early wave.
+ *
+ * When the early wave is odd, the player with the latest tee time in that
+ * wave (the borderline player, nearest the split threshold) is moved to the
+ * late wave. That player finishes playing last in the early window anyway, so
+ * their wait before late-wave results come in is the shortest of anyone.
+ *
+ * When the early wave is already even the waves are returned unchanged; any
+ * odd count in the late wave produces a solo there, which is fine (that
+ * player's result is still compared quickly).
+ *
+ * Returns the adjusted lists and the moved player, or null if no move was needed.
+ */
+export function balanceWavesForPairing<T extends WaveMember>(
+  earlyRows: T[],
+  lateRows: T[],
+): { early: T[]; late: T[]; moved: T | null } {
+  if (earlyRows.length % 2 === 0) {
+    return { early: earlyRows, late: lateRows, moved: null };
+  }
+
+  // Sort descending by tee_time so the latest-scheduled player is first.
+  // Players without a recorded tee time sort last as a last resort.
+  const sorted = [...earlyRows].sort((a, b) => {
+    if (!a.tee_time && !b.tee_time) return 0;
+    if (!a.tee_time) return 1;
+    if (!b.tee_time) return -1;
+    return b.tee_time.localeCompare(a.tee_time);
+  });
+
+  const moved = sorted[0];
+  return {
+    early: earlyRows.filter(r => r.player_id !== moved.player_id),
+    late: [...lateRows, moved],
+    moved,
+  };
 }
 
 /**

@@ -37,7 +37,7 @@ import {
 } from '@mui/icons-material';
 import { Tournament, TournamentPlayer, TournamentTeam } from '@saps-golf/core';
 import { useSupabase } from '../../../contexts/SupabaseContext';
-import { nextTeamName, buildZipperTeams } from './horseRaceUtils';
+import { nextTeamName, buildZipperTeams, balanceWavesForPairing } from './horseRaceUtils';
 
 interface Props {
   tournament: Tournament & { team_size?: number | null };
@@ -83,6 +83,7 @@ const HorseRaceTeamsTab: React.FC<Props> = ({ tournament, players, teams, onChan
   const [buildLoading, setBuildLoading] = useState(false);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [overwriteAcknowledged, setOverwriteAcknowledged] = useState(false);
+  const [autoBalancedPlayer, setAutoBalancedPlayer] = useState<string | null>(null);
 
   // ── Derived state ─────────────────────────────────────────────────────────
   const unassigned = useMemo(
@@ -193,6 +194,7 @@ const HorseRaceTeamsTab: React.FC<Props> = ({ tournament, players, teams, onChan
   const fetchTeeTimePreview = async () => {
     setBuildLoading(true);
     setBuildError(null);
+    setAutoBalancedPlayer(null);
     try {
       const { data, error: err } = await (supabase as any).rpc('hr_get_tee_time_split_preview', {
         p_tournament_id: tournament.id,
@@ -200,7 +202,29 @@ const HorseRaceTeamsTab: React.FC<Props> = ({ tournament, players, teams, onChan
         p_threshold_time: buildThreshold + ':00',
       });
       if (err) throw err;
-      setPreviewRows((data ?? []) as TeeTimePreviewRow[]);
+      const rows = (data ?? []) as TeeTimePreviewRow[];
+
+      // Auto-balance: if the early wave has an odd count, move the player with
+      // the latest early tee time to the late wave so both waves are even.
+      const earlyRaw = rows.filter(r => r.suggested_session_number === 1);
+      const lateRaw  = rows.filter(r => r.suggested_session_number === 2);
+      const { moved } = balanceWavesForPairing(earlyRaw, lateRaw);
+
+      if (moved) {
+        const lateRef = lateRaw[0];
+        setAutoBalancedPlayer(moved.player_name);
+        setPreviewRows(rows.map(r => {
+          if (r.player_id !== moved.player_id) return r;
+          return {
+            ...r,
+            suggested_session_number: 2,
+            suggested_round_id: lateRef?.suggested_round_id ?? null,
+            suggested_round_number: lateRef?.suggested_round_number ?? null,
+          };
+        }));
+      } else {
+        setPreviewRows(rows);
+      }
     } catch (e: unknown) {
       setBuildError(rpcErrorMessage(e, 'Failed to load tee-time preview'));
     } finally {
@@ -592,6 +616,12 @@ const HorseRaceTeamsTab: React.FC<Props> = ({ tournament, players, teams, onChan
           {buildError && (
             <Alert severity="error" sx={{ mb: 2 }} onClose={() => setBuildError(null)}>
               {buildError}
+            </Alert>
+          )}
+
+          {autoBalancedPlayer && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              <strong>{autoBalancedPlayer}</strong> was moved to the late wave automatically — they had the latest early tee time, so they have the shortest wait before late-wave results come in. Move them back with the arrow if you prefer.
             </Alert>
           )}
 

@@ -34,6 +34,7 @@ import {
 interface PlayerRef {
   player_id?: string;
   team_id?: string;
+  player?: { name: string } | null;
 }
 
 interface Props {
@@ -181,6 +182,19 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams, play
     return { team, statusText, color, session: round?.session_number ?? null, gross: score?.gross_total ?? null };
   }, [myTeamId, teamsById, rounds, roundTeams, scores]);
 
+  const playersByTeam = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const p of players) {
+      if (!p.team_id) continue;
+      const name = p.player?.name ?? null;
+      if (!name) continue;
+      const list = map.get(p.team_id) ?? [];
+      list.push(name);
+      map.set(p.team_id, list);
+    }
+    return map;
+  }, [players]);
+
   const roundTeamsByRound = useMemo(() => {
     const map = new Map<string, BracketRoundTeam[]>();
     for (const rt of roundTeams) {
@@ -213,7 +227,7 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams, play
   if (rounds.length === 0) {
     return (
       <Alert severity="info">
-        The bracket will appear here once the admin sets up sessions and rounds.
+        The bracket will appear here once the admin sets up rounds.
       </Alert>
     );
   }
@@ -253,6 +267,20 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams, play
     return <Chip size="small" icon={<PendingIcon />} label="Pending" variant="outlined" />;
   };
 
+  // Derive standings from any teams with a finishing_position set
+  const standings = roundTeams
+    .filter(rt => rt.finishing_position != null)
+    .reduce<{ teamId: string; position: number }[]>((acc, rt) => {
+      if (!acc.some(s => s.teamId === rt.team_id)) {
+        acc.push({ teamId: rt.team_id, position: rt.finishing_position! });
+      }
+      return acc;
+    }, [])
+    .sort((a, b) => a.position - b.position);
+
+  // Only show sessions that have a numeric key (hide unassigned from players)
+  const visibleSessions = sessions.filter(([key]) => key !== 'unassigned');
+
   return (
     <Box>
       {/* My Team summary */}
@@ -275,9 +303,14 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams, play
             <Typography variant="subtitle1" fontWeight={700} noWrap>
               My Team: {myTeamSummary.team.name}
             </Typography>
+            {myTeamId && playersByTeam.get(myTeamId) && (
+              <Typography variant="body2" color="text.secondary">
+                {playersByTeam.get(myTeamId)!.join(' & ')}
+              </Typography>
+            )}
             {myTeamSummary.session != null && (
               <Typography variant="caption" color="text.secondary">
-                Session {myTeamSummary.session}
+                Wave {myTeamSummary.session}
               </Typography>
             )}
           </Box>
@@ -295,11 +328,37 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams, play
         </Paper>
       )}
 
+      {standings.length > 0 && (
+        <Box sx={{ mb: 3 }}>
+          <Typography variant="subtitle2" sx={{ mb: 1 }}>
+            Final Standings
+          </Typography>
+          <Stack spacing={0.5}>
+            {standings.map(({ teamId, position }) => (
+              <Box
+                key={teamId}
+                sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}
+              >
+                <Chip
+                  size="small"
+                  label={ordinal(position)}
+                  color={position === 1 ? 'success' : 'default'}
+                  icon={<AdvancedIcon />}
+                />
+                <Typography variant="body2" fontWeight={600}>
+                  {teamName(teamId)}
+                </Typography>
+              </Box>
+            ))}
+          </Stack>
+        </Box>
+      )}
+
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Survivors flow left → right through sessions.
+        Teams compete round by round — winners advance to the next wave.
       </Typography>
 
-      {/* Horizontal scroll of sessions for wide brackets */}
+      {/* Horizontal scroll of waves */}
       <Box
         sx={{
           display: 'flex',
@@ -309,7 +368,7 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams, play
           alignItems: 'flex-start',
         }}
       >
-        {sessions.map(([key, sessionRounds]) => (
+        {visibleSessions.map(([key, sessionRounds]) => (
           <Box
             key={String(key)}
             sx={{
@@ -323,7 +382,7 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams, play
           >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <Typography variant="subtitle2">
-                {key === 'unassigned' ? 'Unassigned' : `Session ${key}`}
+                {`Wave ${key}`}
               </Typography>
               <Chip
                 size="small"
@@ -392,6 +451,16 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams, play
                                       <Typography variant="body2" fontWeight={isMe ? 800 : 600} color={isMe ? 'primary.main' : 'inherit'}>
                                         {teamName(rt.team_id)}
                                       </Typography>
+                                      {playersByTeam.get(rt.team_id)?.map(name => (
+                                        <Typography
+                                          key={name}
+                                          variant="caption"
+                                          color={isMe ? 'primary.main' : 'text.secondary'}
+                                          sx={{ display: 'block' }}
+                                        >
+                                          {name}
+                                        </Typography>
+                                      ))}
                                       {rt.advancement_notes && (
                                         <Typography
                                           variant="caption"

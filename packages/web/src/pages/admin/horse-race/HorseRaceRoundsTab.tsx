@@ -457,9 +457,9 @@ const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, players, round
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 1 }}>
         <Box>
-          <Typography variant="subtitle1">Sessions & Rounds</Typography>
+          <Typography variant="subtitle1">Waves & Rounds</Typography>
           <Typography variant="body2" color="text.secondary">
-            Group simultaneous rounds into sessions. Survivors flow to the next session.
+            Organize rounds into waves. Teams that advance move to the next wave.
           </Typography>
         </Box>
         <Box sx={{ display: 'flex', gap: 1 }}>
@@ -496,14 +496,14 @@ const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, players, round
 
       {rounds.length === 0 ? (
         <Alert severity="info">
-          No rounds yet. Click <strong>Add Round</strong> to define the first session.
+          No rounds yet. Click <strong>Add Round</strong> to create your first round.
         </Alert>
       ) : (
         sessions.map(([key, sessionRounds]) => (
           <Box key={String(key)} sx={{ mb: 3 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
               <Typography variant="subtitle2">
-                {key === 'unassigned' ? 'Unassigned' : `Session ${key}`}
+                {key === 'unassigned' ? 'Unassigned' : `Wave ${key}`}
               </Typography>
               <Chip size="small" label={`${sessionRounds.length} round${sessionRounds.length !== 1 ? 's' : ''}`} />
             </Box>
@@ -589,7 +589,7 @@ const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, players, round
             <Stack spacing={2} sx={{ mt: 1 }}>
               <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
                 <TextField
-                  label="Session number"
+                  label="Wave"
                   type="number"
                   size="small"
                   value={editing.session_number}
@@ -600,7 +600,7 @@ const HorseRaceRoundsTab: React.FC<Props> = ({ tournament, teams, players, round
                     })
                   }
                   inputProps={{ min: 1 }}
-                  sx={{ width: 160 }}
+                  sx={{ width: 120 }}
                 />
                 <TextField
                   label="Date"

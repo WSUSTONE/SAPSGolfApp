@@ -169,6 +169,13 @@ const AdminTournamentHub = () => {
     fetchData();
   }, [fetchData]);
 
+  // Horse race tournaments have their own unified management page.
+  useEffect(() => {
+    if (tournament?.format_subtype === 'horse_race' && id) {
+      navigate(`/admin/tournaments/${id}/horse-race`, { replace: true });
+    }
+  }, [tournament, id, navigate]);
+
   useEffect(() => {
     if (tournament) fetchIndexDiag();
   }, [tournament, fetchIndexDiag]);

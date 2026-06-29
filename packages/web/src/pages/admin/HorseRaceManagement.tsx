@@ -19,6 +19,7 @@ import { Tournament, TournamentPlayer, TournamentTeam, TournamentRound } from '@
 import HorseRaceTeamsTab from './horse-race/HorseRaceTeamsTab';
 import HorseRaceRoundsTab from './horse-race/HorseRaceRoundsTab';
 import HorseRaceScoringTab from './horse-race/HorseRaceScoringTab';
+import TournamentSignupsTab from '../../components/tournament/TournamentSignupsTab';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -158,12 +159,21 @@ const HorseRaceManagement: React.FC = () => {
           variant="scrollable"
           scrollButtons="auto"
         >
+          <Tab label="Signups" />
           <Tab label={`Teams (${teams.length})`} />
-          <Tab label={`Sessions & Rounds (${rounds.length})`} />
+          <Tab label={`Rounds (${rounds.length})`} />
           <Tab label="Live Scoring" />
         </Tabs>
 
         <TabPanel value={tabValue} index={0}>
+          <TournamentSignupsTab
+            tournamentId={tournament.id}
+            entryFee={(tournament as any).entry_fee ?? null}
+            isRegistrationOpen={(tournament as any).is_registration_open ?? false}
+            maxParticipants={(tournament as any).max_participants ?? null}
+          />
+        </TabPanel>
+        <TabPanel value={tabValue} index={1}>
           <HorseRaceTeamsTab
             tournament={tournament}
             players={players}
@@ -171,7 +181,7 @@ const HorseRaceManagement: React.FC = () => {
             onChange={fetchAll}
           />
         </TabPanel>
-        <TabPanel value={tabValue} index={1}>
+        <TabPanel value={tabValue} index={2}>
           <HorseRaceRoundsTab
             tournament={tournament}
             teams={teams}
@@ -181,7 +191,7 @@ const HorseRaceManagement: React.FC = () => {
             onChange={fetchAll}
           />
         </TabPanel>
-        <TabPanel value={tabValue} index={2}>
+        <TabPanel value={tabValue} index={3}>
           <HorseRaceScoringTab
             tournament={tournament}
             teams={teams}

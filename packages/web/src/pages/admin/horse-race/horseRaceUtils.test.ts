@@ -8,6 +8,7 @@ import {
   survivorsOfSession,
   eliminatedTeams,
   buildZipperTeams,
+  balanceWavesForPairing,
   ordinal,
   type HRRoundLike,
   type HRRoundTeamLike,
@@ -235,7 +236,10 @@ describe('buildZipperTeams', () => {
     expect(teams[1].players.map(p => p.player_id)).toEqual(['b']);
   });
 
-  test('sorts null handicaps to the back', () => {
+  test('sorts null handicaps to the back (high half), paired with known-hcp players', () => {
+    // Sorted order: [B(10), D(20), A(null→∞), C(null→∞)]
+    // low = [B, D], high = [A, C]
+    // zipper: B pairs with C (high[1]), D pairs with A (high[0])
     const players = [
       p('a', 'A', null),
       p('b', 'B', 10),
@@ -244,8 +248,26 @@ describe('buildZipperTeams', () => {
     ];
     const teams = buildZipperTeams(players);
     expect(teams).toHaveLength(2);
-    expect(teams[0].players.map(p => p.player_id)).toEqual(['b', 'd']);
-    expect(teams[1].players.map(p => p.player_id)).toEqual(['a', 'c']);
+    expect(teams[0].players.map(p => p.player_id)).toEqual(['b', 'c']);
+    expect(teams[1].players.map(p => p.player_id)).toEqual(['d', 'a']);
+  });
+
+  test('median player is the solo team for 5 players', () => {
+    // Sorted: [A(5), B(10), C(15), D(20), E(25)]
+    // low = [A, B], high = [C, D, E]
+    // zipper: A+E, B+D → solo: C (the median)
+    const players = [
+      p('a', 'A', 5),
+      p('b', 'B', 10),
+      p('c', 'C', 15),
+      p('d', 'D', 20),
+      p('e', 'E', 25),
+    ];
+    const teams = buildZipperTeams(players);
+    expect(teams).toHaveLength(3);
+    expect(teams[0].players.map(p => p.player_id)).toEqual(['a', 'e']);
+    expect(teams[1].players.map(p => p.player_id)).toEqual(['b', 'd']);
+    expect(teams[2].players.map(p => p.player_id)).toEqual(['c']);
   });
 
   test('returns an empty array for no players', () => {
@@ -277,5 +299,56 @@ describe('ordinal', () => {
   test('non-positive falls back to string', () => {
     expect(ordinal(0)).toBe('0');
     expect(ordinal(-1)).toBe('-1');
+  });
+});
+
+// ─── balanceWavesForPairing ──────────────────────────────────────────────────
+describe('balanceWavesForPairing', () => {
+  const w = (id: string, tee_time: string | null) => ({
+    player_id: id,
+    player_name: id,
+    tee_time,
+  });
+
+  test('returns unchanged when early wave is already even', () => {
+    const early = [w('a', '14:00'), w('b', '15:00')];
+    const late  = [w('c', '16:30'), w('d', '17:00'), w('e', '17:30')];
+    const { early: e, late: l, moved } = balanceWavesForPairing(early, late);
+    expect(e).toHaveLength(2);
+    expect(l).toHaveLength(3);
+    expect(moved).toBeNull();
+  });
+
+  test('moves the latest-tee-time early player to late when early is odd', () => {
+    const early = [w('a', '14:00'), w('b', '15:00'), w('c', '15:45')];
+    const late  = [w('d', '16:30'), w('e', '17:00')];
+    const { early: e, late: l, moved } = balanceWavesForPairing(early, late);
+    expect(e).toHaveLength(2);
+    expect(l).toHaveLength(3);
+    expect(moved?.player_id).toBe('c');       // 15:45 is latest in early
+    expect(e.map(r => r.player_id)).not.toContain('c');
+    expect(l.map(r => r.player_id)).toContain('c');
+  });
+
+  test('moves a player with null tee_time only as last resort', () => {
+    const early = [w('a', '14:00'), w('b', null), w('c', '15:30')];
+    const late  = [w('d', '16:30')];
+    const { moved } = balanceWavesForPairing(early, late);
+    expect(moved?.player_id).toBe('c');       // 15:30 > null, so c moves first
+  });
+
+  test('handles odd early with empty late', () => {
+    const early = [w('a', '14:00'), w('b', '15:00'), w('c', '15:45')];
+    const { early: e, late: l, moved } = balanceWavesForPairing(early, []);
+    expect(e).toHaveLength(2);
+    expect(l).toHaveLength(1);
+    expect(moved?.player_id).toBe('c');
+  });
+
+  test('both waves even — no move', () => {
+    const early = [w('a', '14:00'), w('b', '15:00')];
+    const late  = [w('c', '16:30'), w('d', '17:00')];
+    const { moved } = balanceWavesForPairing(early, late);
+    expect(moved).toBeNull();
   });
 });
