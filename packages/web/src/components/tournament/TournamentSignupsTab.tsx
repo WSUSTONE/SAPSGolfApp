@@ -140,6 +140,7 @@ export default function TournamentSignupsTab({
 
   // Roster state
   const [rosteredPlayerIds, setRosteredPlayerIds] = useState<Set<string>>(new Set());
+  const [rosteredPlayers, setRosteredPlayers] = useState<{ player_id: string; player_name: string; player_index: number | null }[]>([]);
   const [importingIds, setImportingIds] = useState<Set<string>>(new Set());
 
   const fetchAllPlayers = useCallback(async () => {
@@ -154,9 +155,16 @@ export default function TournamentSignupsTab({
   const fetchRosteredPlayers = useCallback(async () => {
     const { data } = await (supabase as any)
       .from('tournament_players')
-      .select('player_id')
-      .eq('tournament_id', tournamentId);
-    setRosteredPlayerIds(new Set((data ?? []).map((r: any) => r.player_id)));
+      .select('player_id, players(name, handicap_index)')
+      .eq('tournament_id', tournamentId)
+      .eq('is_active', true);
+    const rows = (data ?? []) as any[];
+    setRosteredPlayerIds(new Set(rows.map((r: any) => r.player_id)));
+    setRosteredPlayers(rows.map((r: any) => ({
+      player_id: r.player_id,
+      player_name: r.players?.name ?? 'Unknown',
+      player_index: r.players?.handicap_index ?? null,
+    })));
   }, [supabase, tournamentId]);
 
   const fetchSignups = useCallback(async () => {
@@ -193,7 +201,7 @@ export default function TournamentSignupsTab({
     fetchRosteredPlayers();
   }, [fetchSignups, fetchAllPlayers, fetchRosteredPlayers]);
 
-  const handleImportToRoster = useCallback(async (signupIds: string[], playerIds: string[]) => {
+  const handleImportToRoster = useCallback(async (signupIds: string[]) => {
     setImportingIds(prev => new Set([...prev, ...signupIds]));
     try {
       const { error: importError } = await (supabase as any).rpc('admin_import_signups_to_tournament', {
@@ -201,14 +209,26 @@ export default function TournamentSignupsTab({
         p_signup_ids: signupIds,
       });
       if (importError) throw importError;
-      setRosteredPlayerIds(prev => new Set([...prev, ...playerIds]));
+      await fetchRosteredPlayers();
     } catch (err: any) {
       log('Error importing to roster:', err);
       setError(err.message || 'Failed to import to roster');
     } finally {
       setImportingIds(prev => { const n = new Set(prev); signupIds.forEach(id => n.delete(id)); return n; });
     }
-  }, [supabase, tournamentId, log]);
+  }, [supabase, tournamentId, log, fetchRosteredPlayers]);
+
+  const signedUpPlayerIds = useMemo(() => new Set(signups.map(s => s.player_id)), [signups]);
+
+  const rosteredNotSignedUp = useMemo(
+    () => rosteredPlayers.filter(r => !signedUpPlayerIds.has(r.player_id)),
+    [rosteredPlayers, signedUpPlayerIds]
+  );
+
+  const signedUpNotRostered = useMemo(
+    () => signups.filter(s => !rosteredPlayerIds.has(s.player_id)),
+    [signups, rosteredPlayerIds]
+  );
 
   const filteredSignups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -438,6 +458,11 @@ export default function TournamentSignupsTab({
             color="primary"
             size="small"
           />
+          <Chip
+            label={`${rosteredPlayerIds.size} Rostered`}
+            color="secondary"
+            size="small"
+          />
           {maxParticipants && (
             <Chip
               label={`${registrationStatus?.spots_remaining ?? maxParticipants - signups.length} Spots Remaining`}
@@ -467,6 +492,22 @@ export default function TournamentSignupsTab({
               variant="outlined"
             />
           )}
+          {signedUpNotRostered.length > 0 && (
+            <Chip
+              label={`${signedUpNotRostered.length} Signed Up, Not Rostered`}
+              color="warning"
+              size="small"
+              variant="filled"
+            />
+          )}
+          {rosteredNotSignedUp.length > 0 && (
+            <Chip
+              label={`${rosteredNotSignedUp.length} Rostered, Not Signed Up`}
+              color="error"
+              size="small"
+              variant="filled"
+            />
+          )}
           <Box sx={{ flexGrow: 1 }} />
           <TextField
             size="small"
@@ -483,7 +524,7 @@ export default function TournamentSignupsTab({
                 variant="outlined"
                 size="small"
                 startIcon={<RosterIcon />}
-                onClick={() => handleImportToRoster(unrostered.map(s => s.signup_id), unrostered.map(s => s.player_id))}
+                onClick={() => handleImportToRoster(unrostered.map(s => s.signup_id))}
                 disabled={importingIds.size > 0}
               >
                 Import All to Roster ({unrostered.length})
@@ -623,7 +664,7 @@ export default function TournamentSignupsTab({
                                 ? <CircularProgress size={12} />
                                 : <RosterIcon fontSize="small" />
                             }
-                            onClick={() => handleImportToRoster([signup.signup_id], [signup.player_id])}
+                            onClick={() => handleImportToRoster([signup.signup_id])}
                             disabled={importingIds.has(signup.signup_id)}
                             sx={{ whiteSpace: 'nowrap' }}
                           >
@@ -693,6 +734,34 @@ export default function TournamentSignupsTab({
                       </Typography>
                     )}
                   </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Paper>
+      )}
+
+      {/* Rostered without signup section */}
+      {rosteredNotSignedUp.length > 0 && (
+        <Paper sx={{ p: 2, mt: 2 }} variant="outlined">
+          <Typography variant="subtitle2" sx={{ mb: 1, color: 'error.main' }}>
+            Rostered Without Signup ({rosteredNotSignedUp.length})
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+            These players are on the tournament roster but have no signup record — they were likely added directly. Consider adding a signup entry for them.
+          </Typography>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Player</TableCell>
+                <TableCell>Index</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {rosteredNotSignedUp.map(r => (
+                <TableRow key={r.player_id}>
+                  <TableCell>{r.player_name}</TableCell>
+                  <TableCell>{r.player_index != null ? r.player_index.toFixed(1) : '—'}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
