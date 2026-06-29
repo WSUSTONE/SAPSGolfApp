@@ -11,8 +11,14 @@ import {
   CircularProgress,
   Alert,
   IconButton,
+  Grid,
+  Card,
+  CardContent,
+  CardActions,
+  Chip,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import GroupIcon from '@mui/icons-material/Group';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { Tournament, TournamentPlayer, TournamentTeam, TournamentRound } from '@saps-golf/core';
 
@@ -160,6 +166,7 @@ const HorseRaceManagement: React.FC = () => {
           scrollButtons="auto"
         >
           <Tab label="Signups" />
+          <Tab label="Roster" />
           <Tab label={`Teams (${teams.length})`} />
           <Tab label={`Rounds (${rounds.length})`} />
           <Tab label="Live Scoring" />
@@ -174,6 +181,37 @@ const HorseRaceManagement: React.FC = () => {
           />
         </TabPanel>
         <TabPanel value={tabValue} index={1}>
+          <Grid container spacing={2}>
+            <Grid item xs={12} sm={6}>
+              <Card variant="outlined">
+                <CardContent>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                    <GroupIcon color="primary" />
+                    <Typography variant="h6">Roster</Typography>
+                  </Box>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                    Add and remove tournament players, set handicap index overrides,
+                    and assign players to teams.
+                  </Typography>
+                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                    <Chip label={`${players.length} players`} size="small" color="primary" />
+                    <Chip label={`${teams.length} teams`} size="small" />
+                  </Box>
+                </CardContent>
+                <CardActions>
+                  <Button
+                    variant="contained"
+                    size="small"
+                    onClick={() => navigate(`/admin/tournaments/${tournament.id}/teams`)}
+                  >
+                    Manage Roster & Teams
+                  </Button>
+                </CardActions>
+              </Card>
+            </Grid>
+          </Grid>
+        </TabPanel>
+        <TabPanel value={tabValue} index={2}>
           <HorseRaceTeamsTab
             tournament={tournament}
             players={players}
@@ -181,7 +219,7 @@ const HorseRaceManagement: React.FC = () => {
             onChange={fetchAll}
           />
         </TabPanel>
-        <TabPanel value={tabValue} index={2}>
+        <TabPanel value={tabValue} index={3}>
           <HorseRaceRoundsTab
             tournament={tournament}
             teams={teams}
@@ -191,7 +229,7 @@ const HorseRaceManagement: React.FC = () => {
             onChange={fetchAll}
           />
         </TabPanel>
-        <TabPanel value={tabValue} index={3}>
+        <TabPanel value={tabValue} index={4}>
           <HorseRaceScoringTab
             tournament={tournament}
             teams={teams}
