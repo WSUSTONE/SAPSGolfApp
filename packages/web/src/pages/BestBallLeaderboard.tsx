@@ -1,15 +1,14 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Paper, Table, TableHead, TableBody, TableRow, TableCell,
-  TableContainer, Chip, CircularProgress, Alert, Tabs, Tab, Divider,
+  TableContainer, TableSortLabel, Chip, CircularProgress, Alert, Tabs, Tab, Divider,
   IconButton, Tooltip, useTheme, useMediaQuery, Button,
 } from '@mui/material';
 import {
   Refresh as RefreshIcon,
   EmojiEvents as TrophyIcon,
   Person as PersonIcon,
-  ArrowBack as ArrowBackIcon,
   ScoreboardOutlined as ScorecardIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
@@ -70,6 +69,10 @@ interface IndividualRow {
   net_to_par: number | null;
 }
 
+// ── types ──────────────────────────────────────────────────────────────────────
+
+type TeamSortField = 'team_name' | 'thru' | 'net' | 'gross';
+
 // ── component ─────────────────────────────────────────────────────────────────
 
 const REFRESH_INTERVAL_MS = 30_000; // 30 second auto-refresh
@@ -82,6 +85,10 @@ const BestBallLeaderboard: React.FC = () => {
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
   const [tab, setTab] = useState(0);
+  const [teamSort, setTeamSort] = useState<{ field: TeamSortField; dir: 'asc' | 'desc' }>({
+    field: 'net',
+    dir: 'asc',
+  });
   const [teams, setTeams] = useState<BestBallTeamRow[]>([]);
   const [individuals, setIndividuals] = useState<IndividualRow[]>([]);
   const [tournamentName, setTournamentName] = useState('');
@@ -127,6 +134,51 @@ const BestBallLeaderboard: React.FC = () => {
     intervalRef.current = setInterval(() => fetchLeaderboard(), REFRESH_INTERVAL_MS);
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
   }, [fetchLeaderboard, fetchTournamentName]);
+
+  const handleTeamSort = (field: TeamSortField) => {
+    setTeamSort(prev => ({
+      field,
+      dir: prev.field === field && prev.dir === 'asc' ? 'desc' : 'asc',
+    }));
+  };
+
+  const sortedTeams = useMemo(() => {
+    const { field, dir } = teamSort;
+    const d = dir === 'asc' ? 1 : -1;
+    return [...teams].sort((a, b) => {
+      // Teams that haven't started always sink to the bottom when sorting by score
+      if (field === 'net' || field === 'gross') {
+        if (a.holes_completed === 0 && b.holes_completed > 0) return 1;
+        if (b.holes_completed === 0 && a.holes_completed > 0) return -1;
+      }
+      switch (field) {
+        case 'team_name':
+          return a.team_name.localeCompare(b.team_name) * d;
+        case 'thru': {
+          const diff = (a.holes_completed - b.holes_completed) * d;
+          if (diff !== 0) return diff;
+          // tiebreak: net-to-par ascending
+          return (a.score_to_par ?? 99) - (b.score_to_par ?? 99);
+        }
+        case 'net': {
+          const aN = a.score_to_par ?? 999;
+          const bN = b.score_to_par ?? 999;
+          if (aN !== bN) return (aN - bN) * d;
+          // tiebreak: gross
+          return ((a.team_gross ?? 999) - (b.team_gross ?? 999)) * d;
+        }
+        case 'gross': {
+          const aG = a.team_gross ?? 999;
+          const bG = b.team_gross ?? 999;
+          if (aG !== bG) return (aG - bG) * d;
+          // tiebreak: net-to-par
+          return ((a.score_to_par ?? 999) - (b.score_to_par ?? 999)) * d;
+        }
+        default:
+          return 0;
+      }
+    });
+  }, [teams, teamSort]);
 
   if (loading) {
     return (
@@ -193,19 +245,67 @@ const BestBallLeaderboard: React.FC = () => {
                 <Table size={isMobile ? 'small' : 'medium'}>
                   <TableHead>
                     <TableRow>
-                      <TableCell sx={{ fontWeight: 700 }}>Pos</TableCell>
-                      <TableCell sx={{ fontWeight: 700 }}>Team</TableCell>
+                      <TableCell sx={{ fontWeight: 700, width: 40 }}>Pos</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>
+                        <TableSortLabel
+                          active={teamSort.field === 'team_name'}
+                          direction={teamSort.field === 'team_name' ? teamSort.dir : 'asc'}
+                          onClick={() => handleTeamSort('team_name')}
+                        >
+                          Team
+                        </TableSortLabel>
+                      </TableCell>
                       <TableCell sx={{ fontWeight: 700 }}>Players</TableCell>
-                      <TableCell align="center" sx={{ fontWeight: 700 }}>Thru</TableCell>
-                      <TableCell align="center" sx={{ fontWeight: 700 }}>Net</TableCell>
-                      <TableCell align="center" sx={{ fontWeight: 700 }}>Gross</TableCell>
+                      <TableCell align="center" sx={{ fontWeight: 700 }}>
+                        <TableSortLabel
+                          active={teamSort.field === 'thru'}
+                          direction={teamSort.field === 'thru' ? teamSort.dir : 'asc'}
+                          onClick={() => handleTeamSort('thru')}
+                        >
+                          Thru
+                        </TableSortLabel>
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontWeight: 700 }}>
+                        <TableSortLabel
+                          active={teamSort.field === 'net'}
+                          direction={teamSort.field === 'net' ? teamSort.dir : 'asc'}
+                          onClick={() => handleTeamSort('net')}
+                        >
+                          Net
+                        </TableSortLabel>
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontWeight: 700 }}>
+                        <TableSortLabel
+                          active={teamSort.field === 'gross'}
+                          direction={teamSort.field === 'gross' ? teamSort.dir : 'asc'}
+                          onClick={() => handleTeamSort('gross')}
+                        >
+                          Gross
+                        </TableSortLabel>
+                      </TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {teams.map((team, idx) => {
-                      const pos = idx + 1;
-                      const prevTeam = idx > 0 ? teams[idx - 1] : null;
-                      const tied = prevTeam && prevTeam.score_to_par === team.score_to_par && prevTeam.holes_completed === team.holes_completed;
+                    {sortedTeams.map((team, idx) => {
+                      const prevTeam = idx > 0 ? sortedTeams[idx - 1] : null;
+                      // Tied only makes sense when sorting by net (the default leaderboard order)
+                      const tied =
+                        teamSort.field === 'net' &&
+                        prevTeam != null &&
+                        prevTeam.score_to_par === team.score_to_par &&
+                        prevTeam.holes_completed === team.holes_completed &&
+                        team.holes_completed > 0;
+                      // Find the first position in a tied block
+                      let pos = idx + 1;
+                      if (tied) {
+                        let i = idx - 1;
+                        while (
+                          i >= 0 &&
+                          sortedTeams[i].score_to_par === team.score_to_par &&
+                          sortedTeams[i].holes_completed === team.holes_completed
+                        ) i--;
+                        pos = i + 2;
+                      }
                       return (
                         <TableRow
                           key={team.team_id}
