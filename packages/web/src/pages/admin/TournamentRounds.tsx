@@ -473,6 +473,30 @@ const TournamentRounds = () => {
     }
   };
 
+  // Set score_multiplier for a single round. Optimistic update with revert on failure.
+  const handleSetRoundMultiplier = async (round: TournamentRound, multiplier: number) => {
+    const original = (round as any).score_multiplier ?? 1;
+    setRounds((prev) =>
+      prev.map((r) => (r.id === round.id ? ({ ...r, score_multiplier: multiplier } as any) : r))
+    );
+    try {
+      const { data, error } = await (supabase as any).rpc(
+        'admin_set_tournament_round_score_multiplier',
+        { p_round_id: round.id, p_multiplier: multiplier }
+      );
+      if (error) throw error;
+      const result = (data || {}) as { success?: boolean; message?: string };
+      if (!result.success) throw new Error(result.message || 'Failed to update multiplier');
+      setSaveError(null);
+    } catch (err) {
+      console.error('Error setting score_multiplier:', err);
+      setRounds((prev) =>
+        prev.map((r) => (r.id === round.id ? ({ ...r, score_multiplier: original } as any) : r))
+      );
+      setSaveError(err instanceof Error ? err.message : 'Failed to update multiplier');
+    }
+  };
+
   // Toggle exclude_from_index for a single round. Optimistic update with a
   // revert on RPC failure so the Switch feels instant even when offline.
   const handleToggleRoundIndex = async (round: TournamentRound, nextExclude: boolean) => {
@@ -621,6 +645,7 @@ const TournamentRounds = () => {
                   <TableCell>Course</TableCell>
                   <TableCell>Holes</TableCell>
                   <TableCell align="center">Counts toward index?</TableCell>
+                  <TableCell align="center">Index weight</TableCell>
                   <TableCell align="right">Actions</TableCell>
                 </TableRow>
               </TableHead>
@@ -655,6 +680,34 @@ const TournamentRounds = () => {
                               handleToggleRoundIndex(round, !checked /* exclude = !counts */)
                             }
                           />
+                        </span>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell align="center">
+                      <Tooltip
+                        title={
+                          tournament?.exclude_from_index || ((round as any).exclude_from_index ?? false)
+                            ? 'Round is excluded from index — enable it first'
+                            : 'How many times this round counts in the index average (1× normal, 2× mid-year, 3× year-end)'
+                        }
+                      >
+                        <span>
+                          <Select
+                            size="small"
+                            value={(round as any).score_multiplier ?? 1}
+                            disabled={
+                              !!tournament?.exclude_from_index ||
+                              !!((round as any).exclude_from_index ?? false)
+                            }
+                            onChange={(e) =>
+                              handleSetRoundMultiplier(round, Number(e.target.value))
+                            }
+                            sx={{ fontSize: '0.8rem', minWidth: 64 }}
+                          >
+                            <MenuItem value={1}>1×</MenuItem>
+                            <MenuItem value={2}>2×</MenuItem>
+                            <MenuItem value={3}>3×</MenuItem>
+                          </Select>
                         </span>
                       </Tooltip>
                     </TableCell>

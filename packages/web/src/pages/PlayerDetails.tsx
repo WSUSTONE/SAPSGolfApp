@@ -105,6 +105,7 @@ const PlayerDetails: React.FC = () => {
     slope: number;
     differential_9h: number;
     is_used: boolean;
+    times_counted: number;
   };
 
   type MatchPlayCardRow = {
@@ -123,6 +124,26 @@ const PlayerDetails: React.FC = () => {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [indexBreakdown, setIndexBreakdown] = useState<IndexBreakdown | null>(null);
   const [tournamentCard, setTournamentCard] = useState<TournamentCardRow[]>([]);
+  // Expand each row into times_counted cards (min 1) so a 2x/3x weighted
+  // round visibly reads as multiple scores on the card, matching how many
+  // times it's actually averaged into the index.
+  const tournamentCardExpanded = useMemo(
+    () =>
+      tournamentCard.flatMap((row, idx) => {
+        const copies = Math.max(row.times_counted, 1);
+        return Array.from({ length: copies }, (_, copyIdx) => ({
+          row,
+          key: `t-${row.row_id}-${idx}-${copyIdx}`,
+          copyNum: copyIdx + 1,
+          totalCopies: copies,
+        }));
+      }),
+    [tournamentCard]
+  );
+  const tournamentUsedWeightedCount = useMemo(
+    () => tournamentCard.reduce((sum, r) => sum + r.times_counted, 0),
+    [tournamentCard]
+  );
   const [matchPlayCard, setMatchPlayCard] = useState<MatchPlayCardRow[]>([]);
   const [matchPlayExpanded, setMatchPlayExpanded] = useState(false);
   const [tournamentExpanded, setTournamentExpanded] = useState(false);
@@ -1047,14 +1068,14 @@ const PlayerDetails: React.FC = () => {
 
               {!tournamentExpanded && (
                 <Typography variant="caption" color="text.secondary">
-                  {tournamentCard.filter(r => r.is_used).length} of {tournamentCard.length} round{tournamentCard.length !== 1 ? 's' : ''} used in index · Click to expand
+                  {tournamentUsedWeightedCount} of {tournamentCardExpanded.length} score{tournamentCardExpanded.length !== 1 ? 's' : ''} used in index · Click to expand
                 </Typography>
               )}
 
               {tournamentExpanded && (
                 <Box>
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                    {tournamentCard.filter(r => r.is_used).length} of {tournamentCard.length} rounds used in index (best highlighted).{' '}
+                    {tournamentUsedWeightedCount} of {tournamentCardExpanded.length} scores used in index (best highlighted). A 2x/3x weighted round appears as multiple cards.{' '}
                     {indexBreakdown?.tournament_source === 'historical' ? 'Historical rounds shown in chronological order.' :
                      indexBreakdown?.tournament_source === 'mixed' ? 'Historical and live rounds combined. Best highlighted rounds count toward index.' : ''}
                   </Typography>
@@ -1065,10 +1086,11 @@ const PlayerDetails: React.FC = () => {
                       gap: 1,
                     }}
                   >
-                    {tournamentCard.map((row, idx) => (
+                    {tournamentCardExpanded.map(({ row, key, copyNum, totalCopies }) => (
                       <Box
-                        key={`t-${row.row_id}-${idx}`}
+                        key={key}
                         sx={{
+                          position: 'relative',
                           border: '1px solid',
                           borderColor: 'divider',
                           borderRadius: 1,
@@ -1081,6 +1103,14 @@ const PlayerDetails: React.FC = () => {
                           justifyContent: 'center',
                         }}
                       >
+                        {totalCopies > 1 && (
+                          <Chip
+                            label={`${totalCopies}x ${copyNum}/${totalCopies}`}
+                            size="small"
+                            color="success"
+                            sx={{ position: 'absolute', top: -8, right: -4, height: 16, fontSize: '0.55rem', '& .MuiChip-label': { px: 0.5 } }}
+                          />
+                        )}
                         <Typography variant="body2" fontWeight="bold" color={row.is_used ? 'success.dark' : 'text.primary'}>
                           {row.differential_9h?.toFixed(1)}
                         </Typography>

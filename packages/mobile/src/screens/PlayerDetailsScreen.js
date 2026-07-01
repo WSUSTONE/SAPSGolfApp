@@ -199,6 +199,26 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [indexBreakdown, setIndexBreakdown] = useState(null);
   const [tournamentCard, setTournamentCard] = useState([]);
   const [tournamentExpanded, setTournamentExpanded] = useState(false);
+  // Expand each row into times_counted tiles (min 1) so a 2x/3x weighted
+  // round visibly reads as multiple scores, matching how many times it's
+  // actually averaged into the index.
+  const tournamentCardExpanded = useMemo(
+    () =>
+      tournamentCard.flatMap((row, idx) => {
+        const copies = Math.max(row.times_counted ?? (row.is_used ? 1 : 0), 1);
+        return Array.from({ length: copies }, (_, copyIdx) => ({
+          row,
+          key: `t-${row.row_id}-${idx}-${copyIdx}`,
+          copyNum: copyIdx + 1,
+          totalCopies: copies,
+        }));
+      }),
+    [tournamentCard]
+  );
+  const tournamentUsedWeightedCount = useMemo(
+    () => tournamentCard.reduce((sum, r) => sum + (r.times_counted ?? (r.is_used ? 1 : 0)), 0),
+    [tournamentCard]
+  );
   const [matchPlayCard, setMatchPlayCard] = useState([]);
   const [matchPlayExpanded, setMatchPlayExpanded] = useState(false);
   const [indexBreakdownExpanded, setIndexBreakdownExpanded] = useState(false);
@@ -936,9 +956,9 @@ export default function PlayerDetailsScreen({ route, navigation }) {
 
                     {/* Tournament Rounds sub-section */}
                     {(() => {
-                      const usedCount = tournamentCard.filter(r => r.is_used).length;
-                      const totalCount = tournamentCard.length;
-                      const hasData = totalCount > 0;
+                      const usedCount = tournamentUsedWeightedCount;
+                      const totalCount = tournamentCardExpanded.length;
+                      const hasData = tournamentCard.length > 0;
                       return (
                         <View style={{ marginTop: Spacing.sm }}>
                           <View style={{ height: 1, backgroundColor: colors.border, marginBottom: Spacing.sm }} />
@@ -973,19 +993,24 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                           )}
                           {hasData && !tournamentExpanded && (
                             <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 2 }}>
-                              {usedCount} of {totalCount} round{totalCount !== 1 ? 's' : ''} used in index · Tap to expand
+                              {usedCount} of {totalCount} score{totalCount !== 1 ? 's' : ''} used in index · Tap to expand
                             </Text>
                           )}
                           {hasData && tournamentExpanded && (
                             <View style={{ marginTop: Spacing.sm }}>
                               <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm }}>
-                                {usedCount} of {totalCount} rounds used in index (best {usedCount} highlighted).
+                                {usedCount} of {totalCount} scores used in index (best highlighted). A 2x/3x weighted round appears as multiple tiles.
                                 {indexBreakdown?.tournament_source === 'historical' ? ' Historical data.' : ''}
                               </Text>
                               <View style={mpStyles.grid}>
-                                {tournamentCard.map((row, idx) => (
-                                  <View key={`t-${row.row_id}-${idx}`} style={mpStyles.tileWrapper}>
+                                {tournamentCardExpanded.map(({ row, key, copyNum, totalCopies }) => (
+                                  <View key={key} style={mpStyles.tileWrapper}>
                                     <View style={[mpStyles.tile, { backgroundColor: colors.cardBackground }, row.is_used ? mpStyles.tileUsed : null]}>
+                                      {totalCopies > 1 && (
+                                        <View style={mpStyles.multiplierBadge}>
+                                          <Text style={mpStyles.multiplierBadgeText}>{totalCopies}x {copyNum}/{totalCopies}</Text>
+                                        </View>
+                                      )}
                                       <Text style={[mpStyles.diffValue, row.is_used ? mpStyles.diffUsed : null]}>
                                         {row.differential_9h != null ? Number(row.differential_9h).toFixed(1) : '—'}
                                       </Text>
@@ -1646,6 +1671,22 @@ const makeMpStyles = (colors) => StyleSheet.create({
     paddingHorizontal: 6,
     alignItems: 'center',
     minHeight: 88,
+    position: 'relative',
+  },
+  multiplierBadge: {
+    position: 'absolute',
+    top: -8,
+    right: -4,
+    backgroundColor: colors.success,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    zIndex: 1,
+  },
+  multiplierBadgeText: {
+    fontSize: 8,
+    fontWeight: '700',
+    color: colors.textOnPrimary,
   },
   tileUsed: {
     backgroundColor: colors.success + '22',
