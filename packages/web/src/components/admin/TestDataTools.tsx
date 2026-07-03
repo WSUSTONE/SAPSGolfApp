@@ -200,6 +200,49 @@ const TestDataTools: React.FC = () => {
     }
   };
 
+  // Backfills player_index_history with one row per (player, week) for every
+  // player rostered in the selected season and every week that has matches
+  // (weeks with no matches, e.g. a holiday bye, are skipped automatically).
+  // A single server-side RPC call handles the whole season -- re-runnable,
+  // upserts on (player_id, season_id, week_number).
+  const handleBackfillIndexHistory = async () => {
+    if (!selectedSeason) {
+      showNotification('Select a season first', 'warning');
+      return;
+    }
+    setLoading('backfillIndexHistory');
+    setOperationResult(null);
+
+    try {
+      const { data, error } = await (supabase as any).rpc('admin_backfill_player_index_history', {
+        p_season_id: selectedSeason,
+      });
+      if (error) throw error;
+      const result = (data || {}) as {
+        success?: boolean;
+        players?: number;
+        weeks?: number;
+        rows_written?: number;
+        rows_skipped_no_data?: number;
+      };
+
+      setOperationResult({
+        success: !!result.success,
+        message: result.success ? 'Backfilled weekly index history.' : 'Backfill failed.',
+        details: `${result.players ?? 0} players × ${result.weeks ?? 0} weeks — ${result.rows_written ?? 0} rows written, ${result.rows_skipped_no_data ?? 0} skipped (no data that week).`,
+      });
+      showNotification(
+        `Backfilled ${result.rows_written ?? 0} weekly rows for ${result.players ?? 0} players (${result.rows_skipped_no_data ?? 0} skipped, no data).`,
+        'success'
+      );
+    } catch (error: any) {
+      logger('Error backfilling index history', error);
+      showNotification(`Error: ${error.message || 'Failed to backfill index history'}`, 'error');
+    } finally {
+      setLoading('');
+    }
+  };
+
   const handleUpdateSelectedPlayerIndex = async () => {
     if (!selectedPlayerId) {
       showNotification('Select a player first', 'warning');
@@ -672,6 +715,31 @@ const TestDataTools: React.FC = () => {
                 sx={{ typography: 'caption', py: 1 }}
               >
                 Refresh Handicap Indexes
+              </Button>
+            </Stack>
+          </Paper>
+        </Grid>
+
+        {/* Weekly Index History Backfill — occasional admin tool */}
+        <Grid item xs={12} md={6}>
+          <Paper sx={{ p: 3, mb: 3 }}>
+            <Typography variant="subtitle2" gutterBottom>Weekly Index History Backfill</Typography>
+            <Typography variant="caption" color="text.secondary" paragraph>
+              Calculates and records each rostered player's index as of every week that has
+              matches in the season selected above (weeks with no matches are skipped
+              automatically). Safe to re-run — upserts per player per week.
+            </Typography>
+            <Stack spacing={2} direction="row" alignItems="center">
+              <Button
+                variant="contained"
+                color="secondary"
+                size="small"
+                startIcon={loading === 'backfillIndexHistory' ? <CircularProgress size={16} color="inherit" /> : <RefreshIcon fontSize="small" />}
+                onClick={handleBackfillIndexHistory}
+                disabled={!!loading || !selectedSeason}
+                sx={{ typography: 'caption', py: 1 }}
+              >
+                Backfill Weekly Index History
               </Button>
             </Stack>
           </Paper>

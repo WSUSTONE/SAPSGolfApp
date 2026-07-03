@@ -107,6 +107,9 @@ const TournamentDetails = () => {
   const [tabValue, setTabValue] = useState(0);
   const [emailDialogOpen, setEmailDialogOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [playerSignup, setPlayerSignup] = useState<any>(null);
+  const [playerDecline, setPlayerDecline] = useState<any>(null);
+  const [signupLoading, setSignupLoading] = useState(false);
   // Auto-jump to the Bracket tab as soon as we know it's a horse race.
   // Bracket is always index 0 when present (renders first).
   useEffect(() => {
@@ -338,6 +341,31 @@ const TournamentDetails = () => {
               setTeamPoints(pointsByTeam);
               setPlayerPoints(pointsByPlayer);
             }
+          }
+        }
+
+        // Fetch player signup/decline status if registration is open
+        if (tournamentResult.data.is_registration_open && authPlayer?.id) {
+          setSignupLoading(true);
+          try {
+            const rpc = (fn: string, params?: Record<string, unknown>) =>
+              (supabase as unknown as { rpc: (fn: string, params?: Record<string, unknown>) => Promise<{ data: any; error: unknown }> }).rpc(fn, params ?? {});
+
+            const [signupResult, declineResult] = await Promise.all([
+              rpc('get_player_tournament_signup', { p_tournament_id: id }),
+              rpc('get_player_tournament_decline', { p_tournament_id: id }),
+            ]);
+
+            if (signupResult.data && typeof signupResult.data === 'object' && signupResult.data.signed_up_at) {
+              setPlayerSignup(signupResult.data);
+            }
+            if (declineResult.data && typeof declineResult.data === 'object' && declineResult.data.declined_at) {
+              setPlayerDecline(declineResult.data);
+            }
+          } catch (err) {
+            logger('Error fetching signup/decline status:', err);
+          } finally {
+            setSignupLoading(false);
           }
         }
       } catch (error) {
@@ -748,6 +776,10 @@ const TournamentDetails = () => {
             playerGroupByRound={playerGroupByRound}
             playingGroupsByRound={playingGroupsByRound}
             authPlayerId={authPlayer?.id ?? null}
+            playerSignup={playerSignup}
+            playerDecline={playerDecline}
+            onSignup={() => navigate(`/tournament-signup?tournament=${id}`)}
+            onDecline={() => navigate(`/tournament-signup?tournament=${id}`)}
           />
         </TabPanel>
 

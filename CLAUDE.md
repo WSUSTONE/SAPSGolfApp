@@ -1,5 +1,10 @@
 # SAPS Golf App — Agent Context
 
+Before anything else, read and follow [AGENTS.md](AGENTS.md), which in turn extends the
+base rules at `../AGENTS.md` (one level up, outside this repo). Those files set
+communication style and safety rules (confidence tagging, challenge-first, no filler
+agreement, git/DB safety) that apply on top of everything below.
+
 SAPS Golf is a private golf league management platform. It handles match play scoring,
 handicap index tracking, team standings, tee sheets, tournaments, and push notifications.
 

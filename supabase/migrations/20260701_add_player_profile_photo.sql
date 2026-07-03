@@ -2,7 +2,7 @@
 -- This allows players to have a profile photo stored in Supabase Storage
 
 ALTER TABLE public.players
-ADD COLUMN profile_photo_url text;
+ADD COLUMN IF NOT EXISTS profile_photo_url text;
 
 -- Add comment to document the column
 COMMENT ON COLUMN public.players.profile_photo_url IS 'URL to the player profile photo stored in Supabase Storage (profile-photos bucket)';

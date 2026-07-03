@@ -30,6 +30,7 @@ The database consists of the following main tables:
 - **player_statistics_base** - Player performance statistics aggregated from completed matches
 - **player_statistics** - Player performance statistics view (season-by-season data)
 - **player_season_statistics** - Season-specific player statistics and rankings
+- **player_index_history** - Historical handicap index values for players over time
 - **tees** - Tee information for courses
 - **tournaments** - Tournament information
 - **tournament_teams** - Teams participating in tournaments
@@ -799,8 +800,9 @@ Stores a season-end snapshot of player results, rankings, and last-20 details.
 | first_half_matches_played | int | YES | | Matches played in first half of season |
 | second_half_matches_played | int | YES | | Matches played in second half of season |
 | points_per_match | numeric(8,3) | YES | | Points per match |
-| starting_index | numeric(5,2) | YES | | Player index at season start (if tracked) |
+| starting_index | numeric(5,2) | YES | | Player index at season start, computed by `finalize_season_recap` via the `_as_of` chain (falls back to `players.manual_starting_index`) |
 | ending_index | numeric(5,2) | YES | | Player index at finalization |
+| index_performance_ratio | numeric(6,4) | YES | | (starting_index + C) / (ending_index + C) using `seasons.index_performance_constant`. >1 means the index dropped (improved) over the season. Used for draft input. Set by `finalize_season_recap`. |
 | final_rank_overall | int | YES | | Final overall rank |
 | final_rank_by_position | int | YES | | Final rank within position |
 | low_gross | int | YES | | Best gross |
@@ -2220,6 +2222,60 @@ View that provides season-by-season player statistics data. This view aggregates
 
 **Used by:** `playerRepository.ts` (player profile stats). Mobile `LeaderboardScreen.js` uses `get_player_leaderboard` RPC for the active season leaderboard instead.
 
+### player_index_history
+
+Tracks a player's handicap index **per league week per season** — one row per `(player_id, season_id, week_number)`. A missing row for a week means there was no calculable index that week (treat as a gap, not a zero — e.g. a holiday bye week has no matches, so no row). Feeds the per-player weekly trend chart on the profile and the index_change_leaderboard view. Season-level starting/ending index summaries live on `player_season_recap` instead, not here.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_id | uuid | NO | | Foreign key to players.id |
+| season_id | uuid | NO | | Foreign key to seasons.id |
+| week_number | integer | NO | | League week (matches.week_number) this snapshot was calculated as of |
+| index_value | numeric | NO | | The handicap index value as of that week |
+| recorded_at | timestamptz | NO | NOW() | When this row was written/last updated |
+| source | text | YES | 'manual' | Source of the record: admin_backfill, etc. |
+
+**Relationships:**
+- `player_id` references `players(id)` ON DELETE CASCADE
+- `season_id` references `seasons(id)` ON DELETE CASCADE
+
+**Constraints:**
+- UNIQUE constraint on `(player_id, season_id, week_number)` — one snapshot per player per season per week
+
+**RLS Policies:**
+- Authenticated users can read index history
+- Admins (via `is_admin`) can insert, update, and delete index history records
+
+**RPCs:**
+- `admin_backfill_player_index_history(p_season_id)` — Admin-only. For every player rostered in the season (`player_season_statistics`) and every week that has matches (`matches`), calculates that player's combined index as of that week's match date via the `_as_of` function chain and upserts a row on `(player_id, season_id, week_number)`. Weeks with no matches are skipped automatically. Returns counts `{players, weeks, rows_written, rows_skipped_no_data}`. Re-runnable.
+- `admin_set_player_manual_starting_index(p_player_id, p_value)` — Admin-only. Sets/clears the `players.manual_starting_index` fallback.
+- `get_player_last_20_gross_as_of(p_player_id, p_as_of_date)`, `get_player_9h_differentials_as_of(...)`, `compute_player_index_from_gross_as_of(...)`, `get_player_tournament_differentials_as_of(...)`, `compute_player_tournament_index_as_of(...)`, `compute_player_combined_index_as_of(...)` — parallel, date-bounded mirrors of the live index-calculation pipeline, used by the backfill above and by `finalize_season_recap` (to compute `player_season_recap.starting_index`). Kept fully separate from the live functions so this tooling can't affect real-time index calculation.
+
+Note: the older `record_player_starting_index` RPC (single starting-index-per-season model) was **dropped** — that concept moved to `player_season_recap.starting_index`, computed by `finalize_season_recap`.
+
+### index_change_leaderboard
+
+View aggregating `player_index_history` per `(player, season)`: compares the **earliest recorded week** to the **latest recorded week**. Both endpoints come from the weekly table, so it's fully season-scoped (works for past seasons, not just the active one). Lower index is better — `trend='improved'` means the index dropped. Used by the Index Change Leaderboard page.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| player_id | uuid | Player ID |
+| season_id | uuid | Season ID |
+| starting_week | integer | Earliest recorded week number |
+| current_week | integer | Latest recorded week number |
+| starting_index | numeric | Index value at the earliest recorded week |
+| current_index | numeric | Index value at the latest recorded week |
+| percent_change | numeric | Percent change from starting to current index |
+| index_performance_ratio | numeric | (starting_index + C) / (current_index + C), where C = `seasons.index_performance_constant`. >1 means the index dropped (improved). NULL-guarded when denominator ≤ 0. |
+| trend | text | 'improved' (dropped), 'increased', or 'unchanged' |
+| player_name | text | Player name |
+| season_name | text | Season name |
+
+**Usage:**
+- Used by IndexHistory page to show leaderboard of index improvements/drops
+- Sorted by percent_change to show most improved or most increased
+
 ### player_statistics
 
 View that provides read access to player performance statistics from the `player_statistics_base` table.
@@ -2256,6 +2312,8 @@ View that provides read access to player performance statistics from the `player
 | year_joined | integer | YES | | Calendar year player joined SAPS |
 | skipped_years | integer[] | NO | '{}' | Years player skipped participation (excluded from tenure calculations) |
 | discord_handle | text | YES | | Player's Discord handle/username |
+| profile_photo_url | text | YES | | URL to the player's profile photo stored in Supabase Storage (profile-photos bucket) |
+| manual_starting_index | numeric(5,2) | YES | | Admin-entered fallback starting index, used by the index-history backfill only when there's no match/tournament history before the season-start cutoff to calculate one from |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 
@@ -2315,6 +2373,7 @@ Maps historical player records to authentication user accounts. This table solve
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | handicap_match_weight | numeric(4,3) | NO | 0.660 | Weight applied to match-play index in combined handicap blend (0–1) |
 | handicap_tournament_weight | numeric(4,3) | NO | 0.340 | Weight applied to tournament index in combined handicap blend (0–1) |
+| index_performance_constant | numeric | NO | 11.228571 | Additive constant C in the index performance ratio (start+C)/(current+C). Adjustable per season in the admin handicap config. |
 | handicap_tournament_best_n | integer | YES | NULL | Use only the best N tournament differentials. NULL = use all available |
 | handicap_tournament_last_m | integer | YES | NULL | Only look at the last M tournament rounds. NULL = use all available |
 

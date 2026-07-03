@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useServiceFactory } from '../hooks/useServiceFactory';
 import { useSupabase } from '../contexts/SupabaseContext';
@@ -47,9 +47,12 @@ import {
   ExpandMore as ExpandMoreIcon,
   ExpandLess as ExpandLessIcon,
   AutoAwesome as AutoAwesomeIcon,
+  PhotoCamera as PhotoCameraIcon,
 } from '@mui/icons-material';
 import { useLeague } from '../contexts/LeagueContext';
 import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
+import IndexTrendChart, { IndexTrendPoint } from '../components/player/IndexTrendChart';
+import PhotoCropDialog from '../components/player/PhotoCropDialog';
 import MainHero from '../components/common/MainHero';
 import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
@@ -124,6 +127,7 @@ const PlayerDetails: React.FC = () => {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [indexBreakdown, setIndexBreakdown] = useState<IndexBreakdown | null>(null);
   const [tournamentCard, setTournamentCard] = useState<TournamentCardRow[]>([]);
+  const [indexTrend, setIndexTrend] = useState<IndexTrendPoint[]>([]);
   // Expand each row into times_counted cards (min 1) so a 2x/3x weighted
   // round visibly reads as multiple scores on the card, matching how many
   // times it's actually averaged into the index.
@@ -152,6 +156,17 @@ const PlayerDetails: React.FC = () => {
   const [editingContact, setEditingContact] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
   const [contactAlert, setContactAlert] = useState<{ severity: 'success' | 'error'; message: string } | null>(null);
+
+  // Profile photo upload state
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const PHOTO_MAX_BYTES = 2 * 1024 * 1024; // must match the 2MB bucket limit
+  const PHOTO_MIME_EXT: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+  };
 
   // Password change state
   const [passwordData, setPasswordData] = useState({
@@ -279,11 +294,19 @@ const PlayerDetails: React.FC = () => {
 
         // Then fetch player data using available PlayerRepository methods
         // Note: PlayerRepository is returned by getPlayerService() until PlayerService is implemented
-        const [playerProfile, breakdownResult, tournamentResult, matchPlayResult] = await Promise.all([
+        const [playerProfile, breakdownResult, tournamentResult, matchPlayResult, indexTrendResult] = await Promise.all([
           playerService.getPlayerById(playerId),
           supabase.rpc('get_player_index_breakdown' as any, { p_player_id: playerId }),
           supabase.rpc('get_player_tournament_handicap_card' as any, { p_player_id: playerId, p_season_id: activeSeasonRes.data?.id }),
           supabase.rpc('get_player_handicap_card' as any, { p_player_id: playerId }),
+          activeSeasonRes.data?.id
+            ? supabase
+                .from('player_index_history')
+                .select('week_number, index_value')
+                .eq('player_id', playerId)
+                .eq('season_id', activeSeasonRes.data.id)
+                .order('week_number', { ascending: true })
+            : Promise.resolve({ data: [], error: null }),
         ]);
         
         if (!playerProfile) throw new Error('Player not found');
@@ -315,6 +338,17 @@ const PlayerDetails: React.FC = () => {
         } else {
           setMatchPlayCard([]);
         }
+
+        if (!indexTrendResult.error && Array.isArray(indexTrendResult.data)) {
+          setIndexTrend(
+            indexTrendResult.data.map((r: any) => ({
+              week_number: Number(r.week_number),
+              index_value: Number(r.index_value),
+            }))
+          );
+        } else {
+          setIndexTrend([]);
+        }
       } catch (error: any) {
         log('Error loading player data:', error);
         setError(error.message || 'Failed to load player data');
@@ -329,6 +363,55 @@ const PlayerDetails: React.FC = () => {
   // Handle back navigation
   const handleBack = () => {
     navigate(-1);
+  };
+
+  // Validate the picked file, then open the crop dialog. The actual upload
+  // happens on crop confirm (uploadPhotoBlob) with the cropped square.
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file later
+    if (!file || !playerId) return;
+
+    if (!PHOTO_MIME_EXT[file.type]) {
+      setNotification({ open: true, message: 'Please choose a JPEG, PNG, or WebP image.', severity: 'error' });
+      return;
+    }
+    if (file.size > PHOTO_MAX_BYTES) {
+      setNotification({ open: true, message: 'Image must be 2MB or smaller.', severity: 'error' });
+      return;
+    }
+    setCropFile(file);
+  };
+
+  // Upload the cropped square (always JPEG) and save the URL. Path is always
+  // {playerId}.jpg so the upsert overwrites the same object each time.
+  const uploadPhotoBlob = async (blob: Blob) => {
+    if (!playerId) return;
+    setCropFile(null);
+    setUploadingPhoto(true);
+    try {
+      const path = `${playerId}.jpg`;
+      const { error: uploadError } = await supabase.storage
+        .from('profile-photos')
+        .upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+      if (uploadError) throw uploadError;
+
+      const { data: pub } = supabase.storage.from('profile-photos').getPublicUrl(path);
+      // Cache-bust so the new photo shows immediately even though the path is unchanged
+      const photoUrl = `${pub.publicUrl}?v=${Date.now()}`;
+
+      const { error: rpcError } = await (supabase as any).rpc('update_own_profile', {
+        p_profile_photo_url: photoUrl,
+      });
+      if (rpcError) throw rpcError;
+
+      setProfile((prev: PlayerProfile | null) => prev ? { ...prev, profile_photo_url: photoUrl } : prev);
+      setNotification({ open: true, message: 'Profile photo updated.', severity: 'success' });
+    } catch (err: any) {
+      setNotification({ open: true, message: err.message || 'Failed to upload photo.', severity: 'error' });
+    } finally {
+      setUploadingPhoto(false);
+    }
   };
 
   const handleContactSave = async (e: React.FormEvent) => {
@@ -510,9 +593,43 @@ const PlayerDetails: React.FC = () => {
       <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'flex-start', sm: 'center' }, mb: 2, gap: { xs: 1, sm: 0 } }}>
           <Box sx={{ display: 'flex', alignItems: 'center', width: { xs: '100%', sm: 'auto' } }}>
-            <Avatar sx={{ width: { xs: 48, sm: 64 }, height: { xs: 48, sm: 64 }, mr: 2, bgcolor: 'primary.main' }}>
-              <PersonIcon sx={{ fontSize: { xs: 28, sm: 36 } }} />
-            </Avatar>
+            <Box sx={{ position: 'relative', mr: 2 }}>
+              <Avatar
+                src={profile.profile_photo_url || undefined}
+                sx={{ width: { xs: 48, sm: 64 }, height: { xs: 48, sm: 64 }, bgcolor: 'primary.main' }}
+              >
+                <PersonIcon sx={{ fontSize: { xs: 28, sm: 36 } }} />
+              </Avatar>
+              {isOwnProfile && (
+                <>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    style={{ display: 'none' }}
+                    onChange={handlePhotoSelect}
+                  />
+                  <IconButton
+                    size="small"
+                    onClick={() => photoInputRef.current?.click()}
+                    disabled={uploadingPhoto}
+                    sx={{
+                      position: 'absolute',
+                      bottom: -4,
+                      right: -4,
+                      bgcolor: 'background.paper',
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      width: 24,
+                      height: 24,
+                      '&:hover': { bgcolor: 'action.hover' },
+                    }}
+                  >
+                    {uploadingPhoto ? <CircularProgress size={14} /> : <PhotoCameraIcon sx={{ fontSize: 14 }} />}
+                  </IconButton>
+                </>
+              )}
+            </Box>
             <Box sx={{ flex: 1 }}>
               <Typography variant="h5" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>{profile.name}</Typography>
               <Box sx={{ mt: 0.5 }}>
@@ -564,6 +681,13 @@ const PlayerDetails: React.FC = () => {
           )}
         </Grid>
       </Paper>
+      {/* Weekly index trend (current season) */}
+      {indexTrend.length > 0 && (
+        <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+          <Typography variant="subtitle1" gutterBottom>Index Trend — This Season</Typography>
+          <IndexTrendChart points={indexTrend} />
+        </Paper>
+      )}
       {/* Edit Contact Info */}
       {(isAdmin || player?.id === profile.id) && (
         <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
@@ -1251,6 +1375,13 @@ const PlayerDetails: React.FC = () => {
           {notification.message}
         </Alert>
       </Snackbar>
+
+      <PhotoCropDialog
+        open={!!cropFile}
+        file={cropFile}
+        onCancel={() => setCropFile(null)}
+        onCropped={uploadPhotoBlob}
+      />
     </Box>
   );
 };

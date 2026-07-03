@@ -35,6 +35,10 @@ interface Props {
   playerGroupByRound?: Record<string, string>;
   playingGroupsByRound?: Record<string, any[]>;
   authPlayerId?: string | null;
+  playerSignup?: any;
+  playerDecline?: any;
+  onSignup?: () => void;
+  onDecline?: () => void;
 }
 
 const formatTeeTimeFull = (time: string | null | undefined): string => {
@@ -53,12 +57,66 @@ const TournamentOverviewTab: React.FC<Props> = ({
   playerGroupByRound = {},
   playingGroupsByRound = {},
   authPlayerId = null,
+  playerSignup,
+  playerDecline,
+  onSignup,
+  onDecline,
 }) => {
   return (
     <Box>
       <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
         Tournament Overview
       </Typography>
+
+      {/* Signup/Decline Actions */}
+      {tournament.is_registration_open && authPlayerId && (
+        <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
+          {playerSignup ? (
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+              <Typography variant="body1" color="success.main">
+                ✓ You're signed up for this tournament
+              </Typography>
+              <Button
+                variant="outlined"
+                color="error"
+                size="small"
+                onClick={onDecline}
+              >
+                Withdraw
+              </Button>
+            </Box>
+          ) : playerDecline ? (
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+              <Typography variant="body1" color="text.secondary">
+                You declined this tournament
+              </Typography>
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={onSignup}
+              >
+                Sign Up
+              </Button>
+            </Box>
+          ) : (
+            <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+              <Button
+                variant="contained"
+                color="primary"
+                onClick={onSignup}
+              >
+                Sign Up
+              </Button>
+              <Button
+                variant="outlined"
+                onClick={onDecline}
+              >
+                Decline
+              </Button>
+            </Box>
+          )}
+        </Paper>
+      )}
 
       {isTeamCupTournament && teams.length === 2 && (
         <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>

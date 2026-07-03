@@ -69,6 +69,7 @@ interface SeasonHcpConfig {
   handicap_tournament_weight: number;
   handicap_tournament_best_n: number | null;
   handicap_tournament_last_m: number | null;
+  index_performance_constant: number;
 }
 
 interface CourseOption {
@@ -184,7 +185,7 @@ const HandicapManagement: React.FC = () => {
     try {
       const { data } = await (supabase as any)
         .from('seasons')
-        .select('id, name, is_active, handicap_match_weight, handicap_tournament_weight, handicap_tournament_best_n, handicap_tournament_last_m')
+        .select('id, name, is_active, handicap_match_weight, handicap_tournament_weight, handicap_tournament_best_n, handicap_tournament_last_m, index_performance_constant')
         .order('created_at', { ascending: false });
       setSeasons(data || []);
       const active = (data as any[])?.find((s: any) => s.is_active);
@@ -836,6 +837,27 @@ const HandicapManagement: React.FC = () => {
                     )
                   }
                   inputProps={{ step: 1, min: 1 }}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6} md={3}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Index Performance Constant (C)"
+                  type="number"
+                  helperText="C in the performance ratio (start+C)/(current+C). Higher C dampens the swing. Historically ~11.228571."
+                  value={
+                    hcpConfigEdits.index_performance_constant !== undefined
+                      ? hcpConfigEdits.index_performance_constant
+                      : (hcpConfig.index_performance_constant ?? 11.228571)
+                  }
+                  onChange={(e) =>
+                    handleHcpConfigChange(
+                      'index_performance_constant',
+                      e.target.value === '' ? 0 : parseFloat(e.target.value)
+                    )
+                  }
+                  inputProps={{ step: 0.000001, min: 0 }}
                 />
               </Grid>
             </Grid>
