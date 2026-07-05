@@ -174,7 +174,12 @@ export interface PlayerMatchExtended {
   player_name: string;
   /** Opponent name */
   opponent_name: string;
-  
+
+  /** Player's profile photo URL (for avatar) */
+  player_profile_photo_url?: string | null;
+  /** Opponent's profile photo URL (for avatar) */
+  opponent_profile_photo_url?: string | null;
+
   /** Player's team name */
   player_team_name?: string;
   /** Opponent's team name */

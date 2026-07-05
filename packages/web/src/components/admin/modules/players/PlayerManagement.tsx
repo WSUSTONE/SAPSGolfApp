@@ -13,7 +13,6 @@ import {
   FormControlLabel,
   Popover,
   Divider,
-  Avatar,
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import {
@@ -44,6 +43,7 @@ import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import PlayerRoundsManagement from './PlayerRoundsManagement';
 import { RookieChip } from '../../../../components/RookieChip';
+import { PlayerAvatar } from '../../../../components/PlayerAvatar';
 import { PlayerTeePreferences } from '../../../player/PlayerTeePreferences';
 
 // Helper function to calculate age from date of birth
@@ -100,11 +100,6 @@ const TEE_COLORS: Record<string, string> = {
   'Light Blue': '#4fc3f7',
   'Grey': '#616161',
   'Gray': '#616161',
-};
-
-const getInitials = (name: string): string => {
-  if (!name) return '?';
-  return name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 };
 
 const statCardSx = (theme: any) => ({
@@ -424,9 +419,7 @@ const PlayerManagement: React.FC = () => {
       sortable: true,
       format: (value, player) => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Avatar sx={{ bgcolor: 'primary.main', width: 32, height: 32, fontSize: '0.75rem' }}>
-            {getInitials(player?.name ?? '')}
-          </Avatar>
+          <PlayerAvatar name={player?.name} photoUrl={(player as any)?.profile_photo_url} />
           <Typography variant="body2" fontWeight={500}>{value as string}</Typography>
           {player?.year_joined === new Date().getFullYear() && <RookieChip />}
         </Box>

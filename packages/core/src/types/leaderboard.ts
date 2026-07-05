@@ -91,6 +91,7 @@ export interface PlayerLeaderboardEntry {
   low_net_score: number | null;
   player_position: number;
   overall_rank: number;
+  profile_photo_url?: string | null;
 }
 
 export interface TeamLeaderboardEntry {

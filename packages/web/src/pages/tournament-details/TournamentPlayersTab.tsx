@@ -1,9 +1,8 @@
 import React from 'react';
 import {
   Box, Typography, Paper, Table, TableBody, TableCell, TableContainer,
-  TableHead, TableRow, Avatar, Chip, Divider, Tooltip, useTheme,
+  TableHead, TableRow, Chip, Divider, Tooltip, useTheme,
 } from '@mui/material';
-import { PersonOutline as PersonIcon } from '@mui/icons-material';
 import {
   Tournament as SharedTournament,
   TournamentPlayer as SharedTournamentPlayer,
@@ -11,6 +10,7 @@ import {
   getMatchFormatLabel,
 } from '@saps-golf/core';
 import { SessionProjection } from './utils';
+import { PlayerAvatar } from '../../components/PlayerAvatar';
 
 interface PlayerTeeAssignment {
   slope: number;
@@ -274,9 +274,12 @@ const TournamentPlayersTab: React.FC<Props> = ({
                   <TableRow key={player.id} hover>
                     <TableCell>
                       <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                        <Avatar sx={{ width: 30, height: 30, mr: 1 }}>
-                          <PersonIcon fontSize="small" />
-                        </Avatar>
+                        <PlayerAvatar
+                          name={player.player?.name}
+                          photoUrl={player.player?.profile_photo_url}
+                          size={30}
+                          sx={{ mr: 1 }}
+                        />
                         <Typography variant="body2">{player.player?.name || 'Unknown Player'}</Typography>
                       </Box>
                     </TableCell>

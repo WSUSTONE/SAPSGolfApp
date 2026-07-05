@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useServiceFactory } from '../hooks/useServiceFactory';
 import { PlayerLink } from '../components/PlayerLink';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import { LeaderboardService } from '@saps-golf/core';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { Season, PlayerLeaderboardEntry, TeamLeaderboardEntry, PlayerPotGameEntry, PlayerPotGameWeekEntry } from '@saps-golf/core';
@@ -668,13 +669,19 @@ const Leaderboard: React.FC = () => {
                 <TableRow key={player.player_id} hover>
                   <TableCell>{player.overall_rank}</TableCell>
                   <TableCell>
-                    <PlayerLink
-                      playerId={player.player_id}
-                      playerName={player.player_name}
-                      variant="body2"
-                      color="primary"
-                      isRookie={player.year_joined === new Date().getFullYear()}
-                    />
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                      <PlayerAvatar
+                        name={player.player_name}
+                        photoUrl={player.profile_photo_url}
+                      />
+                      <PlayerLink
+                        playerId={player.player_id}
+                        playerName={player.player_name}
+                        variant="body2"
+                        color="primary"
+                        isRookie={player.year_joined === new Date().getFullYear()}
+                      />
+                    </Box>
                   </TableCell>
                   <TableCell>{player.total_points}</TableCell>
                   {showTeamColumns && <TableCell>{player.team_name ?? '-'}</TableCell>}

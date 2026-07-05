@@ -11,7 +11,6 @@ import {
   Typography,
   CircularProgress,
   Paper,
-  Avatar,
   Grid,
   Button,
   Divider,
@@ -34,7 +33,6 @@ import {
   Radio,
 } from '@mui/material';
 import {
-  PersonOutline as PersonIcon,
   KeyboardArrowLeft as BackIcon,
   Save as SaveIcon,
   Visibility as VisibilityIcon,
@@ -51,6 +49,7 @@ import {
 } from '@mui/icons-material';
 import { useLeague } from '../contexts/LeagueContext';
 import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import IndexTrendChart, { IndexTrendPoint } from '../components/player/IndexTrendChart';
 import PhotoCropDialog from '../components/player/PhotoCropDialog';
 import MainHero from '../components/common/MainHero';
@@ -594,12 +593,12 @@ const PlayerDetails: React.FC = () => {
         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'flex-start', sm: 'center' }, mb: 2, gap: { xs: 1, sm: 0 } }}>
           <Box sx={{ display: 'flex', alignItems: 'center', width: { xs: '100%', sm: 'auto' } }}>
             <Box sx={{ position: 'relative', mr: 2 }}>
-              <Avatar
-                src={profile.profile_photo_url || undefined}
-                sx={{ width: { xs: 48, sm: 64 }, height: { xs: 48, sm: 64 }, bgcolor: 'primary.main' }}
-              >
-                <PersonIcon sx={{ fontSize: { xs: 28, sm: 36 } }} />
-              </Avatar>
+              <PlayerAvatar
+                name={profile.name}
+                photoUrl={profile.profile_photo_url}
+                size={64}
+                sx={{ width: { xs: 48, sm: 64 }, height: { xs: 48, sm: 64 }, fontSize: { xs: '1.1rem', sm: '1.4rem' } }}
+              />
               {isOwnProfile && (
                 <>
                   <input

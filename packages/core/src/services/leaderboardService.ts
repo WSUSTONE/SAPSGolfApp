@@ -135,7 +135,7 @@ export class LeaderboardService {
       const { data: teamPlayers, error: tpError } = seasonTeamIds.length > 0
         ? await this.supabase
             .from('team_players')
-            .select('player_id, team_id, position, players!inner(id, name, index, year_joined)')
+            .select('player_id, team_id, position, players!inner(id, name, index, year_joined, profile_photo_url)')
             .in('team_id', seasonTeamIds)
         : { data: [], error: null };
       if (tpError) throw tpError;
@@ -143,10 +143,10 @@ export class LeaderboardService {
       // Build a map of player_id -> team/position/name/index
       const rosterMap = new Map<string, {
         player_id: string; player_name: string; player_index: number; year_joined: number | null;
-        team_id: string; team_name: string; team_position: number;
+        team_id: string; team_name: string; team_position: number; profile_photo_url: string | null;
       }>();
       (teamPlayers || []).forEach((row: any) => {
-        const player = row.players as { id: string; name: string; index: number; year_joined: number | null } | null;
+        const player = row.players as { id: string; name: string; index: number; year_joined: number | null; profile_photo_url: string | null } | null;
         const teamName = teamNameMap.get(row.team_id);
         if (player && teamName) {
           rosterMap.set(row.player_id, {
@@ -157,6 +157,7 @@ export class LeaderboardService {
             team_id: row.team_id,
             team_name: teamName,
             team_position: row.position ?? 0,
+            profile_photo_url: player.profile_photo_url ?? null,
           });
         }
       });
@@ -255,6 +256,7 @@ export class LeaderboardService {
           low_net_score: netScores.length > 0 ? Math.min(...netScores) : null,
           player_position: roster.team_position,
           overall_rank: 0,
+          profile_photo_url: roster.profile_photo_url,
         };
       });
 

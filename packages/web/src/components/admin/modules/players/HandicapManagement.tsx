@@ -25,7 +25,6 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Grid,
-  Avatar,
 } from '@mui/material';
 import {
   Save as SaveIcon,
@@ -45,6 +44,7 @@ import {
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import AdminHero from '../../common/AdminHero';
 import { RookieChip } from '../../../../components/RookieChip';
+import { PlayerAvatar } from '../../../../components/PlayerAvatar';
 
 interface PlayerHandicap {
   id: string;
@@ -55,6 +55,7 @@ interface PlayerHandicap {
   date_of_birth: string | null;
   tee_preference?: string | null;
   year_joined?: number | null;
+  profile_photo_url?: string | null;
 }
 
 interface EditState {
@@ -103,10 +104,6 @@ interface HcpScenario {
   teeData: TeeOption;
 }
 
-const getInitials = (name: string): string => {
-  if (!name) return '?';
-  return name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
-};
 
 function calcCourseHcp(index: number, slope: number, rating: number, par: number): number {
   return Math.max(0, Math.round((index * slope / 113) + (rating - par)));
@@ -167,7 +164,7 @@ const HandicapManagement: React.FC = () => {
     try {
       const { data, error: fetchError } = await supabase
         .from('players')
-        .select('id, name, email, index, is_active, date_of_birth, year_joined')
+        .select('id, name, email, index, is_active, date_of_birth, year_joined, profile_photo_url')
         .order('name', { ascending: true });
 
       if (fetchError) throw fetchError;
@@ -643,9 +640,7 @@ const HandicapManagement: React.FC = () => {
                 <TableRow key={player.id} hover>
                   <TableCell>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                      <Avatar sx={{ bgcolor: 'primary.main', width: 32, height: 32, fontSize: '0.75rem' }}>
-                        {getInitials(player.name)}
-                      </Avatar>
+                      <PlayerAvatar name={player.name} photoUrl={player.profile_photo_url} />
                       <Box>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                           <Typography variant="body2" fontWeight={500}>{player.name}</Typography>

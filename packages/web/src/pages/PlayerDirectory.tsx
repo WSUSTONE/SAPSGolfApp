@@ -13,7 +13,6 @@ import {
   TableRow,
   TableSortLabel,
   Paper,
-  Avatar,
   CircularProgress,
   Alert,
   Chip,
@@ -22,6 +21,7 @@ import { Search as SearchIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import MainHero from '../components/common/MainHero';
 import { RookieChip } from '../components/RookieChip';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 
 interface Player {
   id: string;
@@ -29,6 +29,7 @@ interface Player {
   index: number | null;
   year_joined: number | null;
   skipped_years?: number[] | null;
+  profile_photo_url?: string | null;
 }
 
 const PlayerDirectory: React.FC = () => {
@@ -63,7 +64,7 @@ const PlayerDirectory: React.FC = () => {
         setError(null);
         const { data, error: fetchError } = await supabase
           .from('players')
-          .select('id, name, index, year_joined, skipped_years')
+          .select('id, name, index, year_joined, skipped_years, profile_photo_url')
           .eq('is_active', true)
           .order('name', { ascending: true });
 
@@ -74,6 +75,7 @@ const PlayerDirectory: React.FC = () => {
           index: row.index ?? null,
           year_joined: row.year_joined ?? null,
           skipped_years: row.skipped_years ?? null,
+          profile_photo_url: row.profile_photo_url ?? null,
         }));
         setPlayers(normalizedPlayers);
       } catch (err: any) {
@@ -103,16 +105,6 @@ const PlayerDirectory: React.FC = () => {
 
   const handlePlayerClick = (playerId: string) => {
     navigate(`/players/${playerId}`);
-  };
-
-  const getInitials = (name: string | null) => {
-    if (!name) return '?';
-    return name
-      .split(' ')
-      .map((w) => w[0])
-      .slice(0, 2)
-      .join('')
-      .toUpperCase();
   };
 
   if (isLoading) {
@@ -209,9 +201,7 @@ const PlayerDirectory: React.FC = () => {
                 >
                   <TableCell>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                      <Avatar sx={{ bgcolor: 'primary.main', width: 32, height: 32, fontSize: '0.75rem' }}>
-                        {getInitials(player.name)}
-                      </Avatar>
+                      <PlayerAvatar name={player.name} photoUrl={player.profile_photo_url} />
                       <Typography variant="body2" fontWeight={500}>
                         {player.name}
                       </Typography>

@@ -1,14 +1,13 @@
 import React from 'react';
-import { 
-  Typography, 
-  Box, 
-  Avatar, 
+import {
+  Typography,
+  Box,
   Button,
   Chip
 } from '@mui/material';
-import PersonIcon from '@mui/icons-material/Person';
 import CustomGrid from '../CustomGrid';
 import { Player } from '@saps-golf/core';
+import { PlayerAvatar } from '../PlayerAvatar';
 
 type PlayerWithJoinYear = Omit<Player, 'years_active' | 'year_joined'> & {
   year_joined?: number | null;
@@ -68,15 +67,11 @@ const PlayerHeader: React.FC<PlayerHeaderProps> = ({
   return (
     <CustomGrid container spacing={3}>
       <CustomGrid item xs={12} md={2} sx={{ display: 'flex', justifyContent: 'center' }}>
-        <Avatar 
-          sx={{ 
-            width: 100, 
-            height: 100,
-            bgcolor: 'primary.main'
-          }}
-        >
-          <PersonIcon sx={{ fontSize: 60 }} />
-        </Avatar>
+        <PlayerAvatar
+          name={playerData.name}
+          photoUrl={playerData.profile_photo_url}
+          size={100}
+        />
       </CustomGrid>
       
       <CustomGrid item xs={12} md={5}>

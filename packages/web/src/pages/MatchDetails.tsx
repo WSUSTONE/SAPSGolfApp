@@ -42,11 +42,13 @@ import { useMatchDetails } from '../hooks/MatchDetailsHook';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import TeeBadge from '../components/match/TeeBadge';
 import PositionBadge from '../components/match/PositionBadge';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 
 
 interface PlayerData {
   id?: string;
   name: string;
+  photoUrl?: string | null;
   hcp: number;
   grossScore: number | string;
   netScore: number | string;
@@ -136,6 +138,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
     const homeRaw: PlayerData = {
       id: playerIsHome ? playerMatch.player_id : playerMatch.opponent_id,
       name: playerIsHome ? (playerMatch.player_name || 'Unknown Player') : (playerMatch.opponent_name || 'Unknown Player'),
+      photoUrl: playerIsHome ? playerMatch.player_profile_photo_url : playerMatch.opponent_profile_photo_url,
       hcp: playerIsHome ? (playerMatch.player_handicap || 0) : (playerMatch.opponent_handicap || 0),
       grossScore: playerIsHome ? (playerMatch.gross_score?.toString() ?? '-') : (playerMatch.opponent_gross_score?.toString() ?? '-'),
       netScore: playerIsHome ? (playerMatch.net_score?.toString() ?? '-') : (playerMatch.opponent_net_score?.toString() ?? '-'),
@@ -149,6 +152,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
     const awayRaw: PlayerData = {
       id: playerIsHome ? playerMatch.opponent_id : playerMatch.player_id,
       name: playerIsHome ? (playerMatch.opponent_name || 'Unknown Player') : (playerMatch.player_name || 'Unknown Player'),
+      photoUrl: playerIsHome ? playerMatch.opponent_profile_photo_url : playerMatch.player_profile_photo_url,
       hcp: playerIsHome ? (playerMatch.opponent_handicap || 0) : (playerMatch.player_handicap || 0),
       grossScore: playerIsHome ? (playerMatch.opponent_gross_score?.toString() ?? '-') : (playerMatch.gross_score?.toString() ?? '-'),
       netScore: playerIsHome ? (playerMatch.opponent_net_score?.toString() ?? '-') : (playerMatch.net_score?.toString() ?? '-'),
@@ -246,7 +250,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>
               <Typography variant="body2">HCP</Typography>
             </TableCell>
-            <TableCell>
+            <TableCell align="right">
               <Typography fontWeight="medium" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Away</Typography>
             </TableCell>
             <TableCell align="center" sx={{ width: 48 }}>
@@ -287,7 +291,8 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 {pair.player.teeName && <TeeBadge teeName={pair.player.teeName} size="small" />}
               </TableCell>
               <TableCell>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <PlayerAvatar name={pair.player.name} photoUrl={pair.player.photoUrl} size={28} />
                   {pair.player.id === highlightPlayerId ?
                     <Typography fontWeight="bold" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.player.name}</Typography> :
                     <Typography sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.player.name}</Typography>
@@ -336,16 +341,17 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 </Typography>
               </TableCell>
               <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>{pair.opponent.hcp}</TableCell>
-              <TableCell>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <TableCell align="right">
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1 }}>
+                  {renderLeadingIndicator(isOpponentLeading)}
+                  {pair.playerMatch.opponent_absent && (
+                    <Chip size="small" color="error" label="Absent" sx={{ fontSize: '0.65rem', height: 18 }} />
+                  )}
                   {pair.opponent.id === highlightPlayerId ?
                     <Typography fontWeight="bold" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.opponent.name}</Typography> :
                     <Typography sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.opponent.name}</Typography>
                   }
-                  {pair.playerMatch.opponent_absent && (
-                    <Chip size="small" color="error" label="Absent" sx={{ fontSize: '0.65rem', height: 18 }} />
-                  )}
-                  {renderLeadingIndicator(isOpponentLeading)}
+                  <PlayerAvatar name={pair.opponent.name} photoUrl={pair.opponent.photoUrl} size={28} />
                 </Box>
               </TableCell>
               <TableCell align="center" sx={{ width: 48 }}>

@@ -9,7 +9,6 @@ import {
   ListItemButton,
   ListItemText,
   ListItemAvatar,
-  Avatar,
   TextField,
   InputAdornment,
   Typography,
@@ -21,6 +20,7 @@ import { Search as SearchIcon, Person as PersonIcon } from '@mui/icons-material'
 import { useAuth } from '../../contexts/AuthContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { Player } from '@saps-golf/core';
+import { PlayerAvatar } from '../PlayerAvatar';
 
 interface PlayerImpersonationDialogProps {
   open: boolean;
@@ -162,9 +162,7 @@ export const PlayerImpersonationDialog: React.FC<PlayerImpersonationDialogProps>
                 }}
               >
                 <ListItemAvatar>
-                  <Avatar sx={{ bgcolor: 'primary.main' }}>
-                    {player.name?.charAt(0).toUpperCase() || '?'}
-                  </Avatar>
+                  <PlayerAvatar name={player.name} photoUrl={(player as any).profile_photo_url} size={40} />
                 </ListItemAvatar>
                 <ListItemText
                   primary={player.name}
