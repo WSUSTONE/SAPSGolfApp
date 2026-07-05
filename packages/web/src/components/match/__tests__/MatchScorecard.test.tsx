@@ -442,12 +442,12 @@ describe('MatchScorecard', () => {
 
     await screen.findByText(/Test Course/);
 
-    // Score cells contain additional UI (max score, stroke indicators), so assert via the specific
-    // player's row + hole cell content rather than getByText('4') which is ambiguous.
-    expect(getScoreCell('Test Player', 1)).toHaveTextContent('4');
-    expect(getScoreCell('Test Player', 2)).toHaveTextContent('3');
-    expect(getScoreCell('Test Opponent', 1)).toHaveTextContent('5');
-    expect(getScoreCell('Test Opponent', 2)).toHaveTextContent('4');
+    // Rows are editable in this fixture (canEditScores: true), so each hole cell
+    // renders a number input — assert the input's value rather than text content.
+    expect(within(getScoreCell('Test Player', 1)).getByRole('spinbutton')).toHaveValue(4);
+    expect(within(getScoreCell('Test Player', 2)).getByRole('spinbutton')).toHaveValue(3);
+    expect(within(getScoreCell('Test Opponent', 1)).getByRole('spinbutton')).toHaveValue(5);
+    expect(within(getScoreCell('Test Opponent', 2)).getByRole('spinbutton')).toHaveValue(4);
   });
 
   test('allows editing scores when user is a player', async () => {
@@ -458,12 +458,14 @@ describe('MatchScorecard', () => {
     await clickScoreCell('Test Player', 1);
     
     // Should show input field for editing
-    const input = await screen.findByRole('spinbutton');
+    // The row is editable, so every hole cell renders its own number input;
+    // scope to the clicked hole-1 cell rather than the ambiguous global query.
+    const input = await within(getScoreCell('Test Player', 1)).findByRole('spinbutton');
     expect(input).toBeInTheDocument();
     
     // Change the score
     fireEvent.change(input, { target: { value: '5' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.blur(input); // component saves on blur (Enter also blurs in-app)
     
     // Should call updateScore with the new score
     await waitFor(() => {
@@ -517,9 +519,11 @@ describe('MatchScorecard', () => {
     await clickScoreCell('Test Player', 1);
     
     // Change the score and save
-    const input = await screen.findByRole('spinbutton');
+    // The row is editable, so every hole cell renders its own number input;
+    // scope to the clicked hole-1 cell rather than the ambiguous global query.
+    const input = await within(getScoreCell('Test Player', 1)).findByRole('spinbutton');
     fireEvent.change(input, { target: { value: '5' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.blur(input); // component saves on blur (Enter also blurs in-app)
     
     // Should show success message
     await waitFor(() => {
@@ -545,9 +549,11 @@ describe('MatchScorecard', () => {
     await clickScoreCell('Test Player', 1);
     
     // Change the score and save
-    const input = await screen.findByRole('spinbutton');
+    // The row is editable, so every hole cell renders its own number input;
+    // scope to the clicked hole-1 cell rather than the ambiguous global query.
+    const input = await within(getScoreCell('Test Player', 1)).findByRole('spinbutton');
     fireEvent.change(input, { target: { value: '5' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.blur(input); // component saves on blur (Enter also blurs in-app)
 
     await waitFor(() => {
       expect(mockScoreService.updateScore).toHaveBeenCalledWith({
@@ -586,9 +592,11 @@ describe('MatchScorecard', () => {
     await clickScoreCell('Test Player', 1);
     
     // Change the score and save
-    const input = await screen.findByRole('spinbutton');
+    // The row is editable, so every hole cell renders its own number input;
+    // scope to the clicked hole-1 cell rather than the ambiguous global query.
+    const input = await within(getScoreCell('Test Player', 1)).findByRole('spinbutton');
     fireEvent.change(input, { target: { value: '5' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.blur(input); // component saves on blur (Enter also blurs in-app)
     
     // Should show error message
     await waitFor(() => {
