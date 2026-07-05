@@ -12,6 +12,8 @@ import {
   Alert,
   Platform,
   Modal,
+  Image,
+  ActivityIndicator,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -23,6 +25,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import { RookieBadge } from '../components/ui/RookieBadge';
+import IndexTrendChart from '../components/player/IndexTrendChart';
 import { playerService, supabase } from '../config/supabase';
 import { formatDateLocal, parseDateLocal } from '../utils/dateUtils';
 import { useAuth } from '../contexts/AuthContext';
@@ -196,7 +199,9 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [indexBreakdown, setIndexBreakdown] = useState(null);
+  const [indexTrend, setIndexTrend] = useState([]);
   const [tournamentCard, setTournamentCard] = useState([]);
   const [tournamentExpanded, setTournamentExpanded] = useState(false);
   // Expand each row into times_counted tiles (min 1) so a 2x/3x weighted
@@ -314,12 +319,20 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       setSeasonId(activeSeasonId);
 
       // Then fetch player data
-      const [playerResult, breakdownResult, tournamentResult, matchPlayResult, teeEligibilityResult] = await Promise.all([
+      const [playerResult, breakdownResult, tournamentResult, matchPlayResult, teeEligibilityResult, indexTrendResult] = await Promise.all([
         playerService.getPlayerByUserId(playerId),
         supabase.rpc('get_player_index_breakdown', { p_player_id: playerId }),
         supabase.rpc('get_player_tournament_handicap_card', { p_player_id: playerId, p_season_id: activeSeasonId }),
         supabase.rpc('get_player_handicap_card', { p_player_id: playerId }),
         supabase.rpc('get_player_tee_eligibility_info', { p_player_id: playerId, p_season_id: activeSeasonId }),
+        activeSeasonId
+          ? supabase
+              .from('player_index_history')
+              .select('week_number, index_value')
+              .eq('player_id', playerId)
+              .eq('season_id', activeSeasonId)
+              .order('week_number', { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
       ]);
 
       if (playerResult.error) {
@@ -331,6 +344,17 @@ export default function PlayerDetailsScreen({ route, navigation }) {
         setIndexBreakdown(breakdownResult.data);
       } else {
         setIndexBreakdown(null);
+      }
+
+      if (!indexTrendResult.error && Array.isArray(indexTrendResult.data)) {
+        setIndexTrend(
+          indexTrendResult.data.map((r) => ({
+            week_number: Number(r.week_number),
+            index_value: Number(r.index_value),
+          }))
+        );
+      } else {
+        setIndexTrend([]);
       }
 
       setTeeTimePref(playerResult.data?.tee_time_preference ?? null);
@@ -426,6 +450,57 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     const padCount = Math.max(0, 20 - rows.length);
     return [...rows, ...Array.from({ length: padCount }, () => ({ __empty: true }))];
   }, [matchPlayCard]);
+
+  // Pick + crop (native square editor) + upload a profile photo. Mirrors the
+  // proven ScorecardPhoto.js upload pattern (fetch(uri).blob()), but writes to
+  // the flat {playerId}.jpg path the profile-photos RLS expects and saves the
+  // URL via update_own_profile.
+  const handleChangePhoto = async () => {
+    if (!isOwnProfile || !playerId) return;
+    try {
+      const ImagePicker = await import('expo-image-picker');
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (perm.status !== 'granted') {
+        Alert.alert('Permission Required', 'Photo library access is needed to set a profile photo.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,   // native crop UI
+        aspect: [1, 1],        // square for a round avatar
+        quality: 0.9,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+
+      setUploadingPhoto(true);
+      const asset = result.assets[0];
+      const response = await fetch(asset.uri);
+      const blob = await response.blob();
+
+      // Flat path per profile-photos RLS convention; always .jpg so upsert
+      // overwrites the same object each time.
+      const path = `${playerId}.jpg`;
+      const { error: uploadError } = await supabase.storage
+        .from('profile-photos')
+        .upload(path, blob, { contentType: 'image/jpeg', upsert: true, cacheControl: '3600' });
+      if (uploadError) throw uploadError;
+
+      const { data: pub } = supabase.storage.from('profile-photos').getPublicUrl(path);
+      const photoUrl = `${pub.publicUrl}?v=${Date.now()}`; // cache-bust
+
+      const { error: rpcError } = await supabase.rpc('update_own_profile', {
+        p_profile_photo_url: photoUrl,
+      });
+      if (rpcError) throw rpcError;
+
+      setPlayerData((prev) => (prev ? { ...prev, profile_photo_url: photoUrl } : prev));
+    } catch (err) {
+      console.error('[PlayerDetails] Photo upload failed:', err);
+      Alert.alert('Upload Failed', err.message || 'Failed to upload profile photo.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   const handleSaveTeeTimePref = async () => {
     setTeeTimeSaving(true);
@@ -619,24 +694,57 @@ export default function PlayerDetailsScreen({ route, navigation }) {
             <EnhancedCard style={{ marginBottom: Spacing.md }}>
               <View style={{ alignItems: 'center', paddingVertical: Spacing.sm }}>
                 {/* Avatar */}
-                <View style={{
-                  width: 72,
-                  height: 72,
-                  borderRadius: 36,
-                  backgroundColor: colors.primary,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: Spacing.sm,
-                  shadowColor: '#000',
-                  shadowOffset: { width: 0, height: 2 },
-                  shadowOpacity: 0.15,
-                  shadowRadius: 4,
-                  elevation: 3,
-                }}>
-                  <Text style={{ color: colors.white, fontSize: 28, fontWeight: '700' }}>
-                    {initials}
-                  </Text>
-                </View>
+                <TouchableOpacity
+                  activeOpacity={isOwnProfile ? 0.7 : 1}
+                  onPress={isOwnProfile ? handleChangePhoto : undefined}
+                  disabled={!isOwnProfile || uploadingPhoto}
+                  style={{
+                    width: 72,
+                    height: 72,
+                    borderRadius: 36,
+                    backgroundColor: colors.primary,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: Spacing.sm,
+                    shadowColor: '#000',
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: 0.15,
+                    shadowRadius: 4,
+                    elevation: 3,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {playerData.profile_photo_url ? (
+                    <Image
+                      source={{ uri: playerData.profile_photo_url }}
+                      style={{ width: 72, height: 72, borderRadius: 36 }}
+                    />
+                  ) : (
+                    <Text style={{ color: colors.white, fontSize: 28, fontWeight: '700' }}>
+                      {initials}
+                    </Text>
+                  )}
+                  {uploadingPhoto && (
+                    <View style={{
+                      position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+                      alignItems: 'center', justifyContent: 'center',
+                      backgroundColor: 'rgba(0,0,0,0.4)', borderRadius: 36,
+                    }}>
+                      <ActivityIndicator color={colors.white} />
+                    </View>
+                  )}
+                  {isOwnProfile && !uploadingPhoto && (
+                    <View style={{
+                      position: 'absolute', bottom: 0, right: 0,
+                      width: 24, height: 24, borderRadius: 12,
+                      backgroundColor: colors.card || colors.background,
+                      borderWidth: 1, borderColor: colors.border,
+                      alignItems: 'center', justifyContent: 'center',
+                    }}>
+                      <Text style={{ fontSize: 12 }}>📷</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                   <Text style={{ fontSize: Typography.xl, fontWeight: '700', color: colors.textPrimary }}>
                     {displayName || 'Unknown Player'}
@@ -746,6 +854,16 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                 </View>
               )}
             </EnhancedCard>
+
+            {/* Index Trend (current season) */}
+            {indexTrend.length > 0 && (
+              <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                <Text style={{ fontSize: Typography.md, fontWeight: '700', color: colors.textPrimary, marginBottom: Spacing.sm }}>
+                  Index Trend — This Season
+                </Text>
+                <IndexTrendChart points={indexTrend} colors={colors} />
+              </EnhancedCard>
+            )}
 
             {/* Edit Profile Card (own profile only) */}
             {isOwnProfile && (

@@ -49,6 +49,7 @@ import NotificationTestScreen from './src/screens/NotificationTestScreen';
 import DeleteAccountScreen from './src/screens/DeleteAccountScreen';
 import MoreScreen from './src/screens/MoreScreen';
 import WeeklyTeeSheetScreen from './src/screens/WeeklyTeeSheetScreen';
+import IndexPerformanceScreen from './src/screens/IndexPerformanceScreen';
 import MessageBanner from './src/components/MessageBanner';
 import AppUpdateBanner from './src/components/AppUpdateBanner';
 import { CommonStyles } from './src/styles/CommonStyles';
@@ -437,6 +438,7 @@ function StandingsStack() {
   return (
     <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
       <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
+      <Stack.Screen name="IndexPerformance" component={IndexPerformanceScreen} options={{ title: 'Index Performance' }} />
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
     </Stack.Navigator>
   );
@@ -465,6 +467,7 @@ function MoreStack() {
       <Stack.Screen name="PlayingGroupScorecard" component={PlayingGroupScorecardScreen} />
       <Stack.Screen name="TeamScorecard" component={TeamScorecardScreen} />
       <Stack.Screen name="PlayerDirectory" component={PlayerDirectoryScreen} />
+      <Stack.Screen name="IndexPerformance" component={IndexPerformanceScreen} options={{ title: 'Index Performance' }} />
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="RulesAndBylaws" component={RulesAndBylawsScreen} />
