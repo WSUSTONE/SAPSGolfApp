@@ -4,6 +4,7 @@ import { CommonStyles, Colors, Spacing } from '../../styles/CommonStyles';
 import EnhancedCard from '../../components/ui/EnhancedCard';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
 import { PlayerLink } from '../../components/PlayerLink';
+import { usePlayerPhotos } from '../../hooks/usePlayerPhotos';
 
 function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd'];
@@ -21,6 +22,7 @@ export default function LeaderboardGamesTab({
   netGamesLeaderboard,
   styles,
 }) {
+  const { getPhotoUrl } = usePlayerPhotos();
   if (isLoadingGames) {
     return <LoadingSpinner text="Loading pot games..." color={Colors.primary} />;
   }
@@ -100,7 +102,7 @@ export default function LeaderboardGamesTab({
                   <Text style={styles.rankText}>{g?.gross_position != null ? ordinal(g.gross_position) : ''}</Text>
                 </View>
                 <View style={styles.nameCol}>
-                  {g ? <PlayerLink playerId={g.player_id} playerName={g.player_name ?? ''} textStyle={styles.entryName} /> : <Text style={styles.entryName} />}
+                  {g ? <PlayerLink showAvatar avatarSize={20} photoUrl={getPhotoUrl(g.player_id)} playerId={g.player_id} playerName={g.player_name ?? ''} textStyle={styles.entryName} /> : <Text style={styles.entryName} />}
                 </View>
                 <View style={styles.scoreCol}>
                   <Text style={styles.scoreValue}>{g?.gross_score ?? ''}</Text>
@@ -110,7 +112,7 @@ export default function LeaderboardGamesTab({
                   <Text style={styles.rankText}>{n?.net_position != null ? ordinal(n.net_position) : ''}</Text>
                 </View>
                 <View style={styles.nameCol}>
-                  {n ? <PlayerLink playerId={n.player_id} playerName={n.player_name ?? ''} textStyle={styles.entryName} /> : <Text style={styles.entryName} />}
+                  {n ? <PlayerLink showAvatar avatarSize={20} photoUrl={getPhotoUrl(n.player_id)} playerId={n.player_id} playerName={n.player_name ?? ''} textStyle={styles.entryName} /> : <Text style={styles.entryName} />}
                 </View>
                 <View style={styles.scoreCol}>
                   <Text style={styles.scoreValue}>{n?.net_score ?? ''}</Text>

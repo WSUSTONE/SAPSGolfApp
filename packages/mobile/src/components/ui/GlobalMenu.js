@@ -5,7 +5,7 @@ import { useMenu } from '../../contexts/MenuContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../../styles/CommonStyles';
-import { navigate, resetTo } from '../../navigation/navigationRef';
+import { navigateToScreen } from '../../navigation/navigationRef';
 import { supabase } from '../../config/supabase';
 import { notificationService } from '../../services/notificationService';
 
@@ -68,7 +68,7 @@ export default function GlobalMenu() {
 
   const go = (name, params) => {
     closeMenu();
-    setTimeout(() => navigate(name, params), 10);
+    setTimeout(() => navigateToScreen(name, params), 10);
   };
 
   const onSignOut = async () => {
@@ -82,7 +82,7 @@ export default function GlobalMenu() {
 
   const onDeleteAccount = () => {
     closeMenu();
-    setTimeout(() => navigate('DeleteAccount'), 300);
+    setTimeout(() => navigateToScreen('DeleteAccount'), 300);
   };
 
   const openSupport = async () => {
@@ -117,7 +117,7 @@ export default function GlobalMenu() {
           style={styles.item}
           onPress={() => {
             closeMenu();
-            setTimeout(() => resetTo('Dashboard'), 10);
+            setTimeout(() => navigateToScreen('Dashboard'), 10);
           }}
         >
           <Text style={styles.itemText}>🏠 Dashboard</Text>

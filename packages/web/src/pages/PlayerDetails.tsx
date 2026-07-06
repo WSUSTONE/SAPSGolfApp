@@ -293,7 +293,7 @@ const PlayerDetails: React.FC = () => {
 
         // Then fetch player data using available PlayerRepository methods
         // Note: PlayerRepository is returned by getPlayerService() until PlayerService is implemented
-        const [playerProfile, breakdownResult, tournamentResult, matchPlayResult, indexTrendResult] = await Promise.all([
+        const [playerProfile, breakdownResult, tournamentResult, matchPlayResult, indexTrendResult, currentWeekResult] = await Promise.all([
           playerService.getPlayerById(playerId),
           supabase.rpc('get_player_index_breakdown' as any, { p_player_id: playerId }),
           supabase.rpc('get_player_tournament_handicap_card' as any, { p_player_id: playerId, p_season_id: activeSeasonRes.data?.id }),
@@ -306,6 +306,18 @@ const PlayerDetails: React.FC = () => {
                 .eq('season_id', activeSeasonRes.data.id)
                 .order('week_number', { ascending: true })
             : Promise.resolve({ data: [], error: null }),
+          // Latest completed match week — used to cap the index trend so we don't
+          // plot the pre-seeded carry-forward rows for weeks that haven't happened.
+          activeSeasonRes.data?.id
+            ? supabase
+                .from('matches')
+                .select('week_number')
+                .eq('season_id', activeSeasonRes.data.id)
+                .eq('status', 'completed')
+                .order('week_number', { ascending: false })
+                .limit(1)
+                .maybeSingle()
+            : Promise.resolve({ data: null, error: null }),
         ]);
         
         if (!playerProfile) throw new Error('Player not found');
@@ -339,11 +351,16 @@ const PlayerDetails: React.FC = () => {
         }
 
         if (!indexTrendResult.error && Array.isArray(indexTrendResult.data)) {
+          const mapped = indexTrendResult.data.map((r: any) => ({
+            week_number: Number(r.week_number),
+            index_value: Number(r.index_value),
+          }));
+          // Cap at the latest completed week so the graph stops at "now" rather
+          // than trailing flat marks across future weeks. Fall back to the full
+          // set if we couldn't determine the current week (e.g. pre-season).
+          const currentWeek = Number((currentWeekResult as any)?.data?.week_number) || 0;
           setIndexTrend(
-            indexTrendResult.data.map((r: any) => ({
-              week_number: Number(r.week_number),
-              index_value: Number(r.index_value),
-            }))
+            currentWeek > 0 ? mapped.filter((p) => p.week_number <= currentWeek) : mapped
           );
         } else {
           setIndexTrend([]);

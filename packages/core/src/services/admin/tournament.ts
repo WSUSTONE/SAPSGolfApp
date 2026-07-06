@@ -476,9 +476,14 @@ export class TournamentService {
             .order('position', { ascending: true });
     
           if (error) throw error;
-    
+
           return {
-            data: (data as SharedTournamentPlayer[]) || [],
+            // team:team_id(*) embeds via a specific column, so it's unambiguous
+            // at runtime; supabase-js just can't infer the alias embed once
+            // tournament_players has multiple FKs to tournament_teams, widening
+            // `team` to SelectQueryError. Cast through unknown — the runtime
+            // shape does match SharedTournamentPlayer[].
+            data: (data as unknown as SharedTournamentPlayer[]) || [],
             error: null,
             success: true
           };

@@ -5,7 +5,8 @@
       "Bash(grep -E '\\\\.\\(json|md|txt\\)$')",
       "Bash(find /c/Users/justo/Code/SAPSGolfApp/supabase/migrations -name \"*.sql\" -exec grep -l \"course_data\\\\|course\\\\|hole_number\\\\|par\\\\|stroke_index\" {})",
       "Bash(grep -n \"useAuth\\\\|const { user\\\\|playerData\\\\|player,\" /c/Users/justo/Code/SAPSGolfApp/packages/mobile/src/screens/PlayingGroupScorecardScreen.js)",
-      "Bash(xargs cat *)"
+      "Bash(xargs cat *)",
+      "PowerShell($jh = [Environment]::GetEnvironmentVariable\\('JAVA_HOME','User'\\); Write-Output \"Effective JAVA_HOME for new shells: $jh\"; Write-Output \"--- java from JAVA_HOME ---\"; & \"$jh\\\\bin\\\\java.exe\" -version; Write-Output \"--- keytool present? ---\"; Test-Path \"$jh\\\\bin\\\\keytool.exe\")"
     ]
   }
 }

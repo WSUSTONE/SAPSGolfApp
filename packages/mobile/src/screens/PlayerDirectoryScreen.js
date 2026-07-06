@@ -15,6 +15,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { supabase } from '../config/supabase';
 import { useTheme } from '../contexts/ThemeContext';
 import { RookieBadge } from '../components/ui/RookieBadge';
+import { PlayerAvatar } from '../components/ui/PlayerAvatar';
 
 export default function PlayerDirectoryScreen({ navigation }) {
   const { colors } = useTheme();
@@ -48,7 +49,7 @@ export default function PlayerDirectoryScreen({ navigation }) {
       setError(null);
       const { data, error: fetchError } = await supabase
         .from('players')
-        .select('id, name, index, year_joined, years_active, skipped_years')
+        .select('id, name, index, year_joined, years_active, skipped_years, profile_photo_url')
         .eq('is_active', true)
         .order('name', { ascending: true });
 
@@ -93,9 +94,6 @@ export default function PlayerDirectoryScreen({ navigation }) {
 
   const renderPlayer = ({ item }) => {
     const yearsInLeague = resolveYearsInLeague(item);
-    const initials = item.name
-      ? item.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
-      : '?';
 
     return (
       <TouchableOpacity
@@ -111,21 +109,12 @@ export default function PlayerDirectoryScreen({ navigation }) {
         }}
       >
         {/* Avatar */}
-        <View
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 20,
-            backgroundColor: Colors.primary,
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginRight: Spacing.sm,
-          }}
-        >
-          <Text style={{ color: Colors.white, fontSize: 14, fontWeight: '700' }}>
-            {initials}
-          </Text>
-        </View>
+        <PlayerAvatar
+          name={item.name}
+          photoUrl={item.profile_photo_url}
+          size={40}
+          style={{ marginRight: Spacing.sm }}
+        />
 
         {/* Name */}
         <View style={{ flex: 1 }}>

@@ -20,10 +20,12 @@ import EnhancedListItem from '../components/ui/EnhancedListItem';
 import PositionBadge from '../components/golf/PositionBadge';
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import { PlayerLink } from '../components/PlayerLink';
+import { usePlayerPhotos } from '../hooks/usePlayerPhotos';
 
 // Team Screen Component - Shows team roster and navigation options
 export default function TeamScreen({ navigation, route }) {
   const { colors } = useTheme();
+  const { getPhotoUrl } = usePlayerPhotos();
   const { user, player, playerData } = useAuth();
   const [teamPlayers, setTeamPlayers] = useState([]);
   const [allTeams, setAllTeams] = useState([]);
@@ -226,6 +228,8 @@ export default function TeamScreen({ navigation, route }) {
         ) : (
           // For current players, use PlayerLink for navigation
           <PlayerLink
+            showAvatar
+            photoUrl={getPhotoUrl(player.id)}
             playerId={player.id}
             playerName={formatPlayerName(player)}
             navigation={navigation}

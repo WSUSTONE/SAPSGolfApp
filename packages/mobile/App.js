@@ -52,9 +52,11 @@ import WeeklyTeeSheetScreen from './src/screens/WeeklyTeeSheetScreen';
 import IndexPerformanceScreen from './src/screens/IndexPerformanceScreen';
 import MessageBanner from './src/components/MessageBanner';
 import AppUpdateBanner from './src/components/AppUpdateBanner';
+import ForceUpdateGate from './src/components/ForceUpdateGate';
 import { CommonStyles } from './src/styles/CommonStyles';
-import { MenuProvider } from './src/contexts/MenuContext';
-import HamburgerButton from './src/components/ui/HamburgerButton';
+import { MenuProvider, useMenu } from './src/contexts/MenuContext';
+import { ROOT_TAB_SCREENS } from './src/navigation/rootScreens';
+import { AdminModeToggle } from './src/components/common/AdminModeToggle';
 import GlobalMenu from './src/components/ui/GlobalMenu';
 import { navigationRef } from './src/navigation/navigationRef';
 import { Provider as PaperProvider } from 'react-native-paper';
@@ -150,15 +152,25 @@ function ScoringScreenWrapper({ route, navigation }) {
 function CustomHeader({ navigation, title, showBack = true }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { toggleMenu } = useMenu();
   return (
     <View style={[
       customHeaderStyles.container,
       { paddingTop: insets.top + 8, backgroundColor: colors.headerBackground },
     ]}>
       <View style={customHeaderStyles.left}>
-        {showBack && (
+        {showBack ? (
           <Text onPress={() => navigation.goBack()} style={[customHeaderStyles.backButton, { color: colors.headerText }]} accessibilityLabel="Back">
             ❮
+          </Text>
+        ) : (
+          <Text
+            onPress={toggleMenu}
+            style={[customHeaderStyles.menuButton, { color: colors.headerText }]}
+            accessibilityLabel="Open menu"
+            accessibilityRole="button"
+          >
+            ☰
           </Text>
         )}
       </View>
@@ -168,8 +180,10 @@ function CustomHeader({ navigation, title, showBack = true }) {
         </Text>
       </View>
       <View style={customHeaderStyles.right}>
-        {/* AdminModeToggle is rendered by the global HamburgerButton overlay on
-            every screen — don't duplicate it here. */}
+        {/* Admin toggle lives inline in the header (admins only — renders null
+            otherwise) so it never floats over the chat/notification buttons or
+            a banner's close button. */}
+        <AdminModeToggle size="sm" />
         <ChatHeaderButton />
         <NotificationsHeaderButton />
       </View>
@@ -253,6 +267,12 @@ const customHeaderStyles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '400',
     paddingHorizontal: 8
+  },
+  menuButton: {
+    color: '#fff',
+    fontSize: 24,
+    fontWeight: '600',
+    paddingHorizontal: 8,
   },
   title: {
     color: '#fff',
@@ -372,8 +392,6 @@ const SCREEN_TITLES = {
   WeeklyTeeSheet: 'Weekly Tee Sheet',
   PlayingGroupScorecard: 'Hole-by-Hole Scoring',
 };
-
-const ROOT_TAB_SCREENS = new Set(['Dashboard', 'Leaderboard', 'Play', 'Team', 'More']);
 
 // Shared screenOptions factory for every tab stack — receives current theme colors
 const makeTabStackScreenOptions = (colors) => ({ navigation, route }) => ({
@@ -652,11 +670,16 @@ function AppContent() {
         </Stack.Navigator>
       </NavigationContainer>
 
-      {/* Global hamburger + menu overlay — available on every screen */}
+      {/* Slide-out menu overlay. The hamburger trigger lives inline in each
+          screen's header (CustomHeader) so it aligns with the title and never
+          floats over the header edge. */}
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 100 }]}>
-        <HamburgerButton />
         <GlobalMenu />
       </View>
+
+      {/* Blocking force-update gate — overlays everything when the installed
+          build is below app_releases.min_version. Renders null otherwise. */}
+      <ForceUpdateGate />
     </View>
   );
 }

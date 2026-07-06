@@ -583,6 +583,30 @@ Per-player notification settings.
 **Functions:**
 - `get_notification_preferences(p_player_id)`: Returns preferences (creates default if not exists)
 
+### match_absence_notices
+
+Advance absence notices: a player can declare ahead of time that they'll miss an upcoming match. This does **not** affect scoring — `player_matches.player_absent`/`opponent_absent` are still set at scoring time. A notice only notifies the opponent (push + in-app notification) and surfaces in the apps.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_match_id | uuid | NO | | Foreign key to player_matches.id (ON DELETE CASCADE) |
+| player_id | uuid | NO | | The declaring player (FK players.id, ON DELETE CASCADE) |
+| note | text | YES | | Optional note to the opponent |
+| created_at | timestamptz | NO | now() | When the notice was declared/last updated |
+
+**Constraints:**
+- UNIQUE (player_match_id, player_id) — one notice per player per pairing
+
+**Row Level Security:**
+- Enabled
+- SELECT: all authenticated users (opponents and admins need visibility)
+- No INSERT/UPDATE/DELETE policies — all writes go through the RPCs below
+
+**RPCs (SECURITY DEFINER, granted to authenticated):**
+- `declare_match_absence(p_player_match_id, p_note DEFAULT NULL)` — Upserts the calling player's notice after verifying they're a participant and the match isn't completed. Notifies the other side via the `send-push-notification` edge function (`schedule_change` type, high priority).
+- `cancel_match_absence(p_player_match_id)` — Deletes the calling player's notice and notifies the opponent that plans changed.
+
 ### calendar_events
 
 Tracks calendar events synced to user devices for match/tournament reminders.

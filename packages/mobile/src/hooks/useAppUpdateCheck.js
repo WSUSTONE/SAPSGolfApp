@@ -58,6 +58,7 @@ const getInstalledVersion = () => {
  */
 export function useAppUpdateCheck() {
   const [latestVersion, setLatestVersion] = useState(null);
+  const [minVersion, setMinVersion] = useState(null);
   const [releaseNotes, setReleaseNotes] = useState(null);
   const [loading, setLoading] = useState(true);
   const installedVersion = getInstalledVersion();
@@ -73,7 +74,7 @@ export function useAppUpdateCheck() {
     try {
       const { data, error } = await supabase
         .from('app_releases')
-        .select('latest_version, release_notes')
+        .select('latest_version, min_version, release_notes')
         .eq('platform', Platform.OS)
         .maybeSingle();
       if (error) {
@@ -84,6 +85,7 @@ export function useAppUpdateCheck() {
       }
       if (data) {
         setLatestVersion(data.latest_version ?? null);
+        setMinVersion(data.min_version ?? null);
         setReleaseNotes(data.release_notes ?? null);
       }
     } catch (err) {
@@ -107,10 +109,19 @@ export function useAppUpdateCheck() {
     !!installedVersion &&
     compareSemver(installedVersion, latestVersion) < 0;
 
+  // Hard block: installed is below the minimum supported version. Only true
+  // when an admin has set min_version above the installed build.
+  const forceUpdate =
+    !!minVersion &&
+    !!installedVersion &&
+    compareSemver(installedVersion, minVersion) < 0;
+
   return {
     updateAvailable,
+    forceUpdate,
     installedVersion,
     latestVersion,
+    minVersion,
     releaseNotes,
     storeUrl: getStoreUrl(),
     loading,

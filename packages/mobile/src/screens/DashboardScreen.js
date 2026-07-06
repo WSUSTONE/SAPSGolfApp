@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../contexts/AuthContext';
 import { useMenu } from '../contexts/MenuContext';
+import { navigateToScreen } from '../navigation/navigationRef';
 import { serviceFactory, supabase } from '../config/supabase';
 import { CommonStyles, Spacing, Typography } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
@@ -24,6 +25,8 @@ import StatusBadge, { MATCH_STATUS, getStatusBadgeProps } from '../components/ui
 import DraftCard from '../components/DraftCard';
 import TournamentMatchCard from '../components/golf/TournamentMatchCard';
 import OpponentContactInline from '../components/golf/OpponentContactInline';
+import PlayerAvatar from '../components/ui/PlayerAvatar';
+import usePlayerPhotos from '../hooks/usePlayerPhotos';
 import { formatDateLocal, formatDateWithWeekday, formatTeeTime } from '../utils/dateUtils';
 import { notificationService } from '../services/notificationService';
 import { useChatContext } from '../contexts/ChatContext';
@@ -75,7 +78,84 @@ export default function DashboardScreen({ navigation }) {
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
+  const { getPhotoUrl } = usePlayerPhotos();
+  const [absenceNotices, setAbsenceNotices] = useState([]);
+  const [savingAbsence, setSavingAbsence] = useState(false);
   const appStateRef = useRef(AppState.currentState);
+
+  // The next active (non-completed) upcoming match, if any
+  const nextMatch = useMemo(() => {
+    const list = playerData?.upcomingMatches || [];
+    return list.find(m => m.status !== 'completed' && m.status !== 'Completed') || null;
+  }, [playerData?.upcomingMatches]);
+
+  // Load advance absence notices for the next match (either side may have declared)
+  const refreshAbsenceNotices = useCallback(async () => {
+    if (!nextMatch?.id) {
+      setAbsenceNotices([]);
+      return;
+    }
+    const { data } = await supabase
+      .from('match_absence_notices')
+      .select('player_id, note, created_at')
+      .eq('player_match_id', nextMatch.id);
+    setAbsenceNotices(data || []);
+  }, [nextMatch?.id]);
+
+  useEffect(() => {
+    refreshAbsenceNotices();
+  }, [refreshAbsenceNotices]);
+
+  const declareAbsence = useCallback(() => {
+    if (!nextMatch?.id) return;
+    Alert.alert(
+      "Can't Make This Match?",
+      'This lets your opponent know ahead of time that you won\'t be there. It does not score the match — that still happens on match day.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: "I'll Be Absent",
+          style: 'destructive',
+          onPress: async () => {
+            setSavingAbsence(true);
+            try {
+              const { data, error } = await supabase.rpc('declare_match_absence', {
+                p_player_match_id: nextMatch.id,
+              });
+              if (error || data?.success === false) {
+                Alert.alert('Error', data?.message || 'Failed to send absence notice.');
+              } else {
+                await refreshAbsenceNotices();
+              }
+            } catch {
+              Alert.alert('Error', 'Failed to send absence notice.');
+            } finally {
+              setSavingAbsence(false);
+            }
+          },
+        },
+      ]
+    );
+  }, [nextMatch?.id, refreshAbsenceNotices]);
+
+  const cancelAbsence = useCallback(async () => {
+    if (!nextMatch?.id) return;
+    setSavingAbsence(true);
+    try {
+      const { data, error } = await supabase.rpc('cancel_match_absence', {
+        p_player_match_id: nextMatch.id,
+      });
+      if (error || data?.success === false) {
+        Alert.alert('Error', data?.message || 'Failed to cancel absence notice.');
+      } else {
+        await refreshAbsenceNotices();
+      }
+    } catch {
+      Alert.alert('Error', 'Failed to cancel absence notice.');
+    } finally {
+      setSavingAbsence(false);
+    }
+  }, [nextMatch?.id, refreshAbsenceNotices]);
 
   const refreshUnreadNotificationCount = useCallback(async () => {
     if (!player?.id) {
@@ -313,11 +393,11 @@ export default function DashboardScreen({ navigation }) {
 
   // Function to load and show the full leaderboard
   const showFullLeaderboard = () => {
-    navigation.navigate('Leaderboard');
+    navigateToScreen('Leaderboard');
   };
 
   const showNotifications = () => {
-    navigation.navigate('Notifications');
+    navigateToScreen('Notifications');
   };
 
   const showTeam = () => {
@@ -693,6 +773,7 @@ export default function DashboardScreen({ navigation }) {
           const match = activeMatches[0];
           const { label: statusLabel, variant: statusVariant } = getStatusBadgeProps(match.status);
           const { iAmOpponent, myHandicap: displayPlayerHandicap, myTeamId, myTeamName: myMatchTeamName,
+                  theirId: displayOpponentId,
                   theirName: displayOpponentName, theirHandicap: displayOpponentHandicap,
                   theirTeamName: displayOpponentTeam,
                 } = getMatchPerspective(match, player?.id);
@@ -707,6 +788,12 @@ export default function DashboardScreen({ navigation }) {
                   </Text>
                 )}
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <PlayerAvatar
+                    name={displayOpponentName}
+                    photoUrl={getPhotoUrl(displayOpponentId)}
+                    size={40}
+                    style={{ marginRight: 10 }}
+                  />
                   <Text style={[styles.opponentNameMain, { color: colors.textPrimary, flex: 1, marginRight: 8 }]} numberOfLines={1}>
                     {displayOpponentName || 'TBD'}
                     {displayOpponentHandicap != null && ` (HCP: ${displayOpponentHandicap})`}
@@ -827,6 +914,39 @@ export default function DashboardScreen({ navigation }) {
                     style={{ flex: 1 }}
                   />
                 </View>
+
+                {/* Advance absence notices (does not affect scoring) */}
+                {(() => {
+                  const myNotice = absenceNotices.find(n => n.player_id === player?.id);
+                  const theirNotice = absenceNotices.find(n => n.player_id === displayOpponentId);
+                  return (
+                    <View style={{ marginTop: Spacing.sm }}>
+                      {theirNotice && (
+                        <Text style={{ color: colors.warning || '#b45309', fontSize: 13, fontWeight: '600', marginBottom: 4 }}>
+                          ⚠️ {displayOpponentName || 'Your opponent'} has said they can't make this match.
+                        </Text>
+                      )}
+                      {myNotice ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+                            You've told your opponent you'll be absent.
+                          </Text>
+                          <TouchableOpacity onPress={cancelAbsence} disabled={savingAbsence} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                            <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>
+                              {savingAbsence ? 'Undoing…' : 'Undo'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : (
+                        <TouchableOpacity onPress={declareAbsence} disabled={savingAbsence} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                          <Text style={{ color: colors.textSecondary, fontSize: 13, textDecorationLine: 'underline' }}>
+                            {savingAbsence ? 'Sending…' : "Can't make this match? Let your opponent know"}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  );
+                })()}
               </EnhancedCard>
             </>
           );

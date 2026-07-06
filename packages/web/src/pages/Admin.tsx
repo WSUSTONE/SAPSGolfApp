@@ -10,6 +10,7 @@ import {
   Sports as SportsIcon,
   ScoreboardOutlined as ScoreIcon,
   Tune as TuneIcon,
+  SystemUpdate as SystemUpdateIcon,
   EmojiEvents as EmojiEventsIcon,
   Visibility as VisibilityIcon,
   SupportAgent as SupportAgentIcon,
@@ -44,6 +45,7 @@ import TestDataTools from '../components/admin/TestDataTools';
 import DocumentsManagement from '../components/admin/modules/documents/DocumentsManagement';
 import FlyersManagement from '../components/admin/modules/flyers/FlyersManagement';
 import SystemSettings from '../components/admin/modules/system/SystemSettings';
+import AppReleasesManagement from '../components/admin/modules/system/AppReleasesManagement';
 import AdminTournaments from './admin/Tournaments';
 import ActiveUsersPanel from '../components/admin/ActiveUsersPanel';
 import FeedbackManagement from '../components/admin/modules/feedback/FeedbackManagement';
@@ -152,6 +154,12 @@ const Admin = () => {
       icon: <TuneIcon />,
       component: <SystemSettings />,
       slug: 'system-settings',
+    },
+    {
+      label: 'App Releases',
+      icon: <SystemUpdateIcon />,
+      component: <AppReleasesManagement />,
+      slug: 'app-releases',
     },
     {
       label: 'Active Users',

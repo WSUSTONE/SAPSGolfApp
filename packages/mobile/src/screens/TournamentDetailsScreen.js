@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { formatPlayerName } from '../utils/playerNameUtils';
+import { PlayerAvatar } from '../components/ui/PlayerAvatar';
+import { usePlayerPhotos } from '../hooks/usePlayerPhotos';
 import {
   View,
   Text,
@@ -1581,6 +1583,7 @@ const calculateCourseHandicap = (indexOverride, multiplier, slope, rating, par =
 // Players Tab Component with Course Handicap Projection Table
 function PlayersTab({ players, teams, tournament, schedule }) {
   const { colors } = useTheme();
+  const { getPhotoUrl } = usePlayerPhotos();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [sessionData, setSessionData] = useState([]); // [{ sessionId, courseName, courseId, matchFormat, multiplier }]
   const [playerTeeData, setPlayerTeeData] = useState({}); // { playerId: { courseId: { tee_name, tee_slope, tee_rating, par_total } } }
@@ -1798,15 +1801,18 @@ function PlayersTab({ players, teams, tournament, schedule }) {
                   key={tp.id} 
                   style={[styles.tableRow, idx % 2 === 1 && styles.tableRowAlt]}
                 >
-                  <View style={styles.tableNameCell}>
-                    <Text style={styles.tablePlayerName} numberOfLines={1}>
-                      {tp.player?.name || 'Unknown'}
-                    </Text>
-                    {playerTeam && (
-                      <Text style={styles.tableTeamName} numberOfLines={1}>
-                        {playerTeam.name}
+                  <View style={[styles.tableNameCell, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                    <PlayerAvatar name={tp.player?.name} photoUrl={getPhotoUrl(playerId)} size={22} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.tablePlayerName} numberOfLines={1}>
+                        {tp.player?.name || 'Unknown'}
                       </Text>
-                    )}
+                      {playerTeam && (
+                        <Text style={styles.tableTeamName} numberOfLines={1}>
+                          {playerTeam.name}
+                        </Text>
+                      )}
+                    </View>
                   </View>
                   <View style={styles.tableIndexCell}>
                     <Text style={styles.tableIndexText}>
@@ -1848,6 +1854,12 @@ function PlayersTab({ players, teams, tournament, schedule }) {
             const playerTeam = teams.find(t => t.id === tp.team_id);
             return (
               <View key={tp.id} style={[styles.playerRow, { backgroundColor: colors.cardBackground }]}>
+                <PlayerAvatar
+                  name={tp.player?.name}
+                  photoUrl={getPhotoUrl(tp.player_id || tp.player?.id)}
+                  size={32}
+                  style={{ marginRight: 10 }}
+                />
                 <View style={styles.playerInfo}>
                   <Text style={styles.playerName}>{formatPlayerName(tp.player) || 'Unknown Player'}</Text>
                   <Text style={styles.playerDetail}>

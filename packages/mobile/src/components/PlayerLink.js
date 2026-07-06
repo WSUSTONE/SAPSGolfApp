@@ -5,6 +5,7 @@ import { CommonStyles, Colors } from '../styles/CommonStyles';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { RookieBadge } from './ui/RookieBadge';
+import { PlayerAvatar } from './ui/PlayerAvatar';
 
 /**
  * Universal PlayerLink for mobile.
@@ -24,6 +25,9 @@ export const PlayerLink = ({
   disabled = false,
   isRookie = false,
   suppressSelfLink = true,
+  showAvatar = false,           // render a small profile avatar before the name
+  photoUrl = null,              // player's profile_photo_url (falls back to initials)
+  avatarSize = 24,
 }) => {
   const { colors } = useTheme();
   const { player } = useAuth();
@@ -51,9 +55,14 @@ export const PlayerLink = ({
     textStyle,
   ];
 
+  const avatar = showAvatar ? (
+    <PlayerAvatar name={playerName} photoUrl={photoUrl} size={avatarSize} />
+  ) : null;
+
   if (inactive) {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {avatar}
         <Text style={labelStyle}>{playerName || 'Unknown Player'}</Text>
         {isRookie && <RookieBadge />}
       </View>
@@ -62,6 +71,7 @@ export const PlayerLink = ({
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      {avatar}
       <TouchableOpacity
         onPress={handlePress}
         style={[{ borderRadius: 4, paddingHorizontal: 2, paddingVertical: 1 }, style]}

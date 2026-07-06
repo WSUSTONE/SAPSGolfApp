@@ -3,6 +3,7 @@ import { View, Text, ScrollView, Platform, TouchableOpacity } from 'react-native
 import { CommonStyles, Spacing, Typography, Colors } from '../../styles/CommonStyles';
 import EnhancedCard from '../../components/ui/EnhancedCard';
 import { PlayerLink } from '../../components/PlayerLink';
+import { usePlayerPhotos } from '../../hooks/usePlayerPhotos';
 
 export default function LeaderboardPlayersTab({
   currentSeason,
@@ -21,6 +22,7 @@ export default function LeaderboardPlayersTab({
   rookiePlayerIds,
   halfSeasonView,
 }) {
+  const { getPhotoUrl } = usePlayerPhotos();
   const handleSort = (field) => {
     if (playerSortField === field) {
       onChangePlayerSortDirection(playerSortDirection === 'asc' ? 'desc' : 'asc');
@@ -139,6 +141,8 @@ export default function LeaderboardPlayersTab({
                 </View>
                 <View style={{ flex: 1 }}>
                   <PlayerLink
+                    showAvatar
+                    photoUrl={getPhotoUrl(player.player_id)}
                     playerId={player.player_id}
                     playerName={player.player_name || 'Unknown Player'}
                     navigation={navigation}

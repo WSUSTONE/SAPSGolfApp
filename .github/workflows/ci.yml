@@ -1,0 +1,77 @@
+name: CI
+
+# Runs on every PR into master and on pushes to master. Configure branch
+# protection on master to require the "core", "web", and "mobile" checks so
+# nothing merges unless all three are green.
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+# Cancel superseded runs on the same ref (e.g. new push to a PR branch).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: core (typecheck + build + test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: packages/core/package-lock.json
+      - run: npm ci
+      - run: npm run type-check
+      - run: npm run build
+      - run: npm test
+
+  web:
+    name: web (build + test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            packages/core/package-lock.json
+            packages/web/package-lock.json
+      # web depends on @saps-golf/core via file:../core, so core's dist must
+      # exist before vite build resolves the import.
+      - name: Build @saps-golf/core
+        working-directory: packages/core
+        run: npm ci && npm run build
+      - name: Install web
+        working-directory: packages/web
+        run: npm ci
+      - name: Build web
+        working-directory: packages/web
+        run: npm run build
+      - name: Test web
+        working-directory: packages/web
+        run: npm test
+
+  mobile:
+    name: mobile (test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: packages/mobile/package-lock.json
+      - run: npm ci
+      - run: npm test
