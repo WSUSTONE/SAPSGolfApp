@@ -660,10 +660,26 @@ export default function TournamentDetailsScreen({ route, navigation }) {
   const [myDecline, setMyDecline] = useState(null); // null if not declined
   const [signupLoading, setSignupLoading] = useState(false);
   const [signupError, setSignupError] = useState(null);
+  const [signups, setSignups] = useState([]); // all active signups for this tournament
 
   // Check if this is a Team Cup tournament
   const isTeamCupTournament = tournament?.format_subtype === 'team_cup_play';
   const isHorseRace = tournament?.format_subtype === 'horse_race';
+
+  // The Players tab shows the built roster (tournament_players) once it exists;
+  // before that, signing up only writes to tournament_signups, so fall back to
+  // the signup list so the count reflects who has signed up.
+  const signupParticipants = useMemo(
+    () =>
+      (signups || []).map((s) => ({
+        id: s.signup_id,
+        player_id: s.player_id,
+        player: { id: s.player_id, name: s.player_name },
+        paid_in_full: s.paid_in_full,
+      })),
+    [signups]
+  );
+  const participants = players.length > 0 ? players : signupParticipants;
 
   // Check if registration is open and deadline hasn't passed
   const isRegistrationOpen = tournament?.is_registration_open && 
@@ -697,6 +713,18 @@ export default function TournamentDetailsScreen({ route, navigation }) {
     }
   }, [player?.id]);
 
+  // Fetch the full signup list (excludes withdrawn) so the Players count/list
+  // reflects sign-ups before an admin builds the roster.
+  const fetchSignups = useCallback(async (tId) => {
+    if (!tId) return;
+    try {
+      const { data } = await supabase.rpc('get_tournament_signups', { p_tournament_id: tId });
+      setSignups(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Error fetching tournament signups:', err);
+    }
+  }, []);
+
   // Fetch all tournament data
   const fetchTournamentData = useCallback(async () => {
     try {
@@ -713,9 +741,10 @@ export default function TournamentDetailsScreen({ route, navigation }) {
       }
       setTournament(tournamentData);
 
-      // Fetch players
+      // Fetch players (built roster) and signups (pre-roster participants)
       const { data: playersData } = await tournamentService.getTournamentPlayers(tournamentId);
       setPlayers(playersData || []);
+      await fetchSignups(tournamentId);
 
       // Fetch teams
       const { data: teamsData } = await tournamentService.getTournamentTeams(tournamentId);
@@ -803,7 +832,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [tournamentId, checkSignupStatus, player?.id]);
+  }, [tournamentId, checkSignupStatus, fetchSignups, player?.id]);
 
   // Initial load
   useEffect(() => {
@@ -838,8 +867,9 @@ export default function TournamentDetailsScreen({ route, navigation }) {
       if (error) {
         setSignupError(error.message);
       } else {
-        // Refresh signup status
+        // Refresh signup status + the participants count/list
         await checkSignupStatus(tournament.id);
+        await fetchSignups(tournament.id);
       }
     } catch (err) {
       setSignupError(err.message || 'Failed to sign up');
@@ -864,6 +894,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
         setSignupError(error.message);
       } else {
         setMySignup(null);
+        await fetchSignups(tournament.id);
       }
     } catch (err) {
       setSignupError(err.message || 'Failed to withdraw');
@@ -887,6 +918,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
       } else {
         setMyDecline(data);
         setMySignup(null); // decline clears signup
+        await fetchSignups(tournament.id);
       }
     } catch (err) {
       setSignupError(err.message || 'Failed to decline');
@@ -908,6 +940,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
         setSignupError(error.message);
       } else {
         setMyDecline(null);
+        await fetchSignups(tournament.id);
       }
     } catch (err) {
       setSignupError(err.message || 'Failed to un-decline');
@@ -924,10 +957,10 @@ export default function TournamentDetailsScreen({ route, navigation }) {
       if (teams.length > 0) {
         tabs.push({ key: 'teams', label: `Teams (${teams.length})` });
       }
-      tabs.push({ key: 'players', label: `Players (${players.length})` });
+      tabs.push({ key: 'players', label: `Players (${participants.length})` });
     } else if (isTeamCupTournament) {
       tabs.push({ key: 'leaderboard', label: 'Leaderboard' });
-      tabs.push({ key: 'players', label: `Players (${players.length})` });
+      tabs.push({ key: 'players', label: `Players (${participants.length})` });
       if (teams.length > 0) {
         tabs.push({ key: 'teams', label: `Teams (${teams.length})` });
       }
@@ -937,7 +970,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
         tabs.push({ key: 'leaderboard', label: 'Leaderboard' });
         tabs.push({ key: 'rounds', label: `Rounds (${rounds.length})` });
       }
-      tabs.push({ key: 'players', label: `Players (${players.length})` });
+      tabs.push({ key: 'players', label: `Players (${participants.length})` });
       if (teams.length > 0) {
         tabs.push({ key: 'teams', label: `Teams (${teams.length})` });
       }
@@ -1010,7 +1043,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
         {activeTab === 'overview' && (
           <OverviewTab
             tournament={tournament}
-            players={players}
+            players={participants}
             teams={teams}
             teamPoints={teamPoints}
             rounds={rounds}
@@ -1044,7 +1077,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
           />
         )}
         {activeTab === 'players' && (
-          <PlayersTab players={players} teams={teams} tournament={tournament} schedule={schedule} />
+          <PlayersTab players={participants} teams={teams} tournament={tournament} schedule={schedule} />
         )}
         {activeTab === 'teams' && (
           <TeamsTab teams={teams} players={players} tournament={tournament} teamPoints={teamPoints} hrRoundTeams={hrRoundTeams} rounds={rounds} />
@@ -1361,7 +1394,7 @@ function OverviewTab({
 
       {/* Score-entry shortcut — show once the tournament has started, for any round
           that the signed-in player has been assigned to a playing group for. */}
-      {computedStatus !== 'upcoming' && currentPlayerId && rounds.length > 0 && (
+      {computedStatus !== 'scheduled' && currentPlayerId && rounds.length > 0 && (
         <ScoreEntryCard
           tournament={tournament}
           rounds={rounds}
@@ -1372,7 +1405,7 @@ function OverviewTab({
       )}
 
       {/* Registration / Decline UI — only relevant before the tournament starts. */}
-      {computedStatus === 'upcoming' && (tournament.is_registration_open || mySignup || myDecline) && (
+      {computedStatus === 'scheduled' && (tournament.is_registration_open || mySignup || myDecline) && (
         <View style={[styles.card, {
           backgroundColor: mySignup
             ? Colors.successLight
