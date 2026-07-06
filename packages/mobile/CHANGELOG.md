@@ -1,3 +1,34 @@
+## v1.4.13 — July 6, 2026
+
+_Changes since v1.4.13_
+
+### Features
+- Player profile avatars, index performance constant, regenerated types
+- Profile photo, weekly index trend chart, index performance leaderboard
+- Horse race player-facing views + admin PDF tee sheet export
+
+### Bug Fixes
+- Raise iOS deployment target to 15.0 for Firebase SDK 12.15.0
+
+### Maintenance
+- Add supabase CLI as a dev dependency for type generation
+- Bump version to 1.4.13
+
+### Other Changes
+- ``` chore(mobile): pin Gradle version to 8.13 across all EAS build profiles
+- ``` chore: add GitHub Actions CI workflow and force-update gate for mobile
+- ``` docs(core,web): add agent guidelines, index history schema docs, and index trend chart component
+- adding in double/triple option for tournament scores
+- ``` feat(web): rebrand horse race "sessions" to "waves" and add signups tab + auto-balance tee-time builder
+- updating pdf formating
+- ``` feat(mobile): add column sorting to player, team, and best ball tournament leaderboards
+- added sorting so the user can sort any column
+- ``` feat(web): add rostered player tracking and mismatch alerts to tournament signups tab
+- ``` feat(web): add tee-time-based team builder dialog to horse race admin with wave preview and manual override
+- ``` fix(mobile): patch FIRRecaptchaProvider.m to stub GACRecaptchaProvider symbol missing under static linkage in FirebaseAppCheck 12.15.0
+
+---
+
 ## v1.4.12 — June 26, 2026
 
 _Changes since v1.4.12_
