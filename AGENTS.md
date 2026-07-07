@@ -8,6 +8,8 @@ First, follow all rules from the base AGENTS.md file at `../AGENTS.md`.
 
 ## SAPS Golf App Specific Rules
 
+**Phase: production**
+
 ### Project Structure
 
 This is a monorepo with the following structure:
