@@ -186,9 +186,12 @@ export interface TournamentDaySchedule {
 export interface Tournament {
   /** Unique identifier for the tournament */
   id: string;
-  
+
   /** Flag to mark test tournaments (hidden from regular users) */
   is_test?: boolean;
+
+  /** When true, teams are formed by a captain-driven bucketed draft. */
+  uses_draft?: boolean;
 
   /** Flag for admins to hide a tournament from public listings */
   is_hidden?: boolean;

@@ -37,6 +37,7 @@ import DraftPickerScreen from './src/screens/DraftPickerScreen';
 import DraftResultsScreen from './src/screens/DraftResultsScreen';
 import TournamentsScreen from './src/screens/TournamentsScreen';
 import TournamentDetailsScreen from './src/screens/TournamentDetailsScreen';
+import TournamentDraftScreen from './src/screens/TournamentDraftScreen';
 import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
 import TeamScorecardScreen from './src/screens/TeamScorecardScreen';
 import PlayingGroupScorecardScreen from './src/screens/PlayingGroupScorecardScreen';
@@ -424,6 +425,7 @@ function HomeStack() {
       <Stack.Screen name="WeeklyTeeSheet" component={WeeklyTeeSheetScreen} />
       <Stack.Screen name="Tournaments" component={TournamentsScreen} />
       <Stack.Screen name="TournamentDetails" component={TournamentDetailsScreen} />
+      <Stack.Screen name="TournamentDraft" component={TournamentDraftScreen} />
       <Stack.Screen name="TournamentScorecard" component={TournamentScorecardScreen} />
       <Stack.Screen name="DraftStatus" component={DraftStatusScreen} />
       <Stack.Screen name="DraftPicker" component={DraftPickerScreen} />
@@ -482,6 +484,7 @@ function MoreStack() {
       <Stack.Screen name="More" component={MoreScreen} />
       <Stack.Screen name="Tournaments" component={TournamentsScreen} />
       <Stack.Screen name="TournamentDetails" component={TournamentDetailsScreen} />
+      <Stack.Screen name="TournamentDraft" component={TournamentDraftScreen} />
       <Stack.Screen name="PlayingGroupScorecard" component={PlayingGroupScorecardScreen} />
       <Stack.Screen name="TeamScorecard" component={TeamScorecardScreen} />
       <Stack.Screen name="PlayerDirectory" component={PlayerDirectoryScreen} />

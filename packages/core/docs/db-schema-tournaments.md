@@ -644,3 +644,13 @@ Tracks player signups for upcoming tournaments, including payment status. Modele
 - `admin_remove_tournament_signup(p_signup_id)`: Admin remove player from tournament
 - `get_tournament_registration_status(p_tournament_id)`: Returns registration info (capacity, spots remaining, deadline)
 - `admin_update_tournament(...)`: Admin-only tournament update (SECURITY DEFINER) with registration fields
+
+## Tournament Playing Groups
+
+Playing groups define which players tee off together for individual-format tournament rounds. Stored in `tournament_playing_groups` (header: tee time, starting hole, submitted flag) and `tournament_playing_group_players` (player assignments with denormalized `round_id` and `team_id`).
+
+### Generation RPCs (admin only)
+
+- `admin_generate_playing_groups_from_teams(p_tournament_id, p_round_id, p_overwrite, p_start_time, p_interval_minutes, p_teams_per_group)`: Creates groups by team. For `best_ball_2` with 2-person teams, `p_teams_per_group = 2` produces groups of 4.
+- `admin_generate_playing_groups_individual(p_tournament_id, p_round_id, p_start_time, p_interval_minutes, p_group_size, p_overwrite)`: Packs active players into groups ordered by handicap index.
+- `admin_generate_playing_groups_mixed_teams(p_tournament_id, p_round_id, p_start_time, p_interval_minutes, p_group_size, p_overwrite)`: Distributes players so no group contains more than one player from the same team. Creates enough groups to satisfy the constraint even if a team is large.

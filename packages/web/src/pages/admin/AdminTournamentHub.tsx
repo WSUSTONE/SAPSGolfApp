@@ -38,6 +38,7 @@ import {
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import TournamentSignupsTab from '../../components/tournament/TournamentSignupsTab';
+import TournamentDraftPanel from '../../components/tournament/TournamentDraftPanel';
 import { ScoringTypeLabels, computeTournamentStatus } from '@saps-golf/core';
 import { formatDate, getStatusLabel, getStatusChipColor } from '../tournament-details/utils';
 
@@ -100,7 +101,7 @@ const AdminTournamentHub = () => {
           .select(`
             id, name, start_date, end_date, status, scoring_type, format_subtype,
             is_registration_open, max_participants, entry_fee, registration_deadline,
-            description, exclude_from_index,
+            description, exclude_from_index, uses_draft,
             course:courses(id, name),
             season:seasons(id, name)
           `)
@@ -382,6 +383,7 @@ const AdminTournamentHub = () => {
             <Tab label="Signups" />
             <Tab label="Roster & Teams" />
             <Tab label="Rounds" />
+            {(tournament as any)?.uses_draft && <Tab label="Draft" />}
           </Tabs>
         </Box>
 
@@ -585,6 +587,13 @@ const AdminTournamentHub = () => {
             </Grid>
           </Grid>
         </TabPanel>
+
+        {/* Draft (only for draft-format tournaments) */}
+        {(tournament as any)?.uses_draft && id && (
+          <TabPanel value={tab} index={4}>
+            <TournamentDraftPanel tournamentId={id} />
+          </TabPanel>
+        )}
       </Paper>
 
       {/* Recalculate index contributions confirmation */}
