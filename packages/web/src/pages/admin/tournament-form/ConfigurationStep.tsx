@@ -28,6 +28,8 @@ interface ConfigurationStepProps {
   isNetScoring: boolean;
   onTeamConfigChange: (field: keyof TeamConfigState, value: string | number | boolean) => void;
   onIndividualConfigChange: (field: keyof IndividualConfigState, value: string) => void;
+  usesDraft?: boolean;
+  onUsesDraftChange?: (value: boolean) => void;
 }
 
 const getError = (errors: Record<string, string>, field: string) => errors[field];
@@ -249,9 +251,24 @@ const ConfigurationStep: React.FC<ConfigurationStepProps> = ({
   isNetScoring,
   onTeamConfigChange,
   onIndividualConfigChange,
+  usesDraft,
+  onUsesDraftChange,
 }) => {
   return (
     <Box>
+      {formatCategory === 'team' && onUsesDraftChange && (
+        <Box sx={{ mb: 2 }}>
+          <FormControlLabel
+            control={
+              <Switch
+                checked={!!usesDraft}
+                onChange={(e) => onUsesDraftChange(e.target.checked)}
+              />
+            }
+            label="Draft tournament (captains draft 4-person teams from the signup field)"
+          />
+        </Box>
+      )}
       {formatCategory === 'team' ? (
         <TeamConfiguration
           teamConfig={teamConfig}

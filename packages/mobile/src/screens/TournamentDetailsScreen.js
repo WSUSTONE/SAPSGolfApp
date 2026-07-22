@@ -1006,6 +1006,22 @@ export default function TournamentDetailsScreen({ route, navigation }) {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.backgroundSecondary }]}>
+      {/* Draft entry — only for draft-format tournaments */}
+      {tournament.uses_draft && (
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => navigation.navigate('TournamentDraft', { tournamentId, tournamentName: tournament.name })}
+          style={{
+            flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+            backgroundColor: colors.primary, paddingVertical: 12, marginHorizontal: Spacing.md,
+            marginTop: Spacing.sm, borderRadius: 10,
+          }}
+        >
+          <Text style={{ fontSize: 16 }}>🏌️</Text>
+          <Text style={{ color: colors.white, fontWeight: '700', fontSize: Typography.md }}>Open Draft Board</Text>
+        </TouchableOpacity>
+      )}
+
       {/* Tab Bar */}
       <View style={styles.tabBar}>
         <ScrollView 

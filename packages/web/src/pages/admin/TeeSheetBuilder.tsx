@@ -82,6 +82,7 @@ const TeeSheetBuilder: React.FC = () => {
 
   // Auto-generate dialog
   const [autoGenOpen, setAutoGenOpen] = useState(false);
+  const [autoGenMode, setAutoGenMode] = useState<'teams' | 'individual' | 'mixed'>('teams');
   const [autoGenOverwrite, setAutoGenOverwrite] = useState(false);
   const [autoGenerating, setAutoGenerating] = useState(false);
   const [autoGenStartTime, setAutoGenStartTime] = useState('');
@@ -201,29 +202,44 @@ const TeeSheetBuilder: React.FC = () => {
   };
 
   const isIndividualFormat = scoringType === 'net' || scoringType === 'gross' || scoringType === 'horse_race';
+  const hasTeams = useMemo(() => allPlayers.some(p => p.team_id), [allPlayers]);
 
   const handleAutoGenerate = async () => {
     if (!tournamentId || !roundId) return;
     setAutoGenerating(true);
     try {
-      const rpcName = isIndividualFormat
-        ? 'admin_generate_playing_groups_individual'
-        : 'admin_generate_playing_groups_from_teams';
-      const rpcArgs = isIndividualFormat
-        ? {
-            p_tournament_id: tournamentId,
-            p_round_id: roundId,
-            p_group_size: 4,
-            p_overwrite: autoGenOverwrite,
-            ...(autoGenStartTime ? { p_start_time: autoGenStartTime, p_interval_minutes: autoGenInterval } : {}),
-          }
-        : {
-            p_tournament_id: tournamentId,
-            p_round_id: roundId,
-            p_overwrite: autoGenOverwrite,
-            p_teams_per_group: autoGenTeamsPerGroup,
-            ...(autoGenStartTime ? { p_start_time: autoGenStartTime, p_interval_minutes: autoGenInterval } : {}),
-          };
+      let rpcName: string;
+      let rpcArgs: Record<string, any>;
+
+      if (autoGenMode === 'mixed') {
+        rpcName = 'admin_generate_playing_groups_mixed_teams';
+        rpcArgs = {
+          p_tournament_id: tournamentId,
+          p_round_id: roundId,
+          p_group_size: 4,
+          p_overwrite: autoGenOverwrite,
+          ...(autoGenStartTime ? { p_start_time: autoGenStartTime, p_interval_minutes: autoGenInterval } : {}),
+        };
+      } else if (autoGenMode === 'individual') {
+        rpcName = 'admin_generate_playing_groups_individual';
+        rpcArgs = {
+          p_tournament_id: tournamentId,
+          p_round_id: roundId,
+          p_group_size: 4,
+          p_overwrite: autoGenOverwrite,
+          ...(autoGenStartTime ? { p_start_time: autoGenStartTime, p_interval_minutes: autoGenInterval } : {}),
+        };
+      } else {
+        rpcName = 'admin_generate_playing_groups_from_teams';
+        rpcArgs = {
+          p_tournament_id: tournamentId,
+          p_round_id: roundId,
+          p_overwrite: autoGenOverwrite,
+          p_teams_per_group: autoGenTeamsPerGroup,
+          ...(autoGenStartTime ? { p_start_time: autoGenStartTime, p_interval_minutes: autoGenInterval } : {}),
+        };
+      }
+
       const { data, error } = await (supabase as any).rpc(rpcName, rpcArgs);
       if (error || !data?.success) throw new Error(data?.message ?? error?.message ?? 'Failed to generate groups');
       setSnack({ msg: `Created ${data.groups_created} groups, assigned ${data.players_assigned} players`, sev: 'success' });
@@ -464,10 +480,30 @@ const TeeSheetBuilder: React.FC = () => {
                 variant={scoringType === 'best_ball_2' ? 'contained' : 'outlined'}
                 size="small"
                 startIcon={<AutoIcon />}
-                onClick={() => { setAutoGenOverwrite(false); setAutoGenTeamsPerGroup(scoringType === 'best_ball_2' ? 2 : 1); setAutoGenOpen(true); }}
+                onClick={() => {
+                  setAutoGenMode(isIndividualFormat ? 'individual' : 'teams');
+                  setAutoGenOverwrite(false);
+                  setAutoGenTeamsPerGroup(scoringType === 'best_ball_2' ? 2 : 1);
+                  setAutoGenOpen(true);
+                }}
               >
                 Build from Teams
               </Button>
+              {hasTeams && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<SwapIcon />}
+                  onClick={() => {
+                    setAutoGenMode('mixed');
+                    setAutoGenOverwrite(false);
+                    setAutoGenTeamsPerGroup(1);
+                    setAutoGenOpen(true);
+                  }}
+                >
+                  Mix Teams
+                </Button>
+              )}
               <Button
                 variant={scoringType === 'best_ball_2' ? 'outlined' : 'contained'}
                 size="small"
@@ -882,16 +918,24 @@ const TeeSheetBuilder: React.FC = () => {
 
       {/* Build from Teams dialog */}
       <Dialog open={autoGenOpen} onClose={() => setAutoGenOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Build Groups from Teams</DialogTitle>
+        <DialogTitle>
+          {autoGenMode === 'mixed'
+            ? 'Mix Teams into Groups'
+            : autoGenMode === 'individual'
+            ? 'Build Groups by Handicap'
+            : 'Build Groups from Teams'}
+        </DialogTitle>
         <DialogContent sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Typography variant="body2">
-            {isIndividualFormat
+            {autoGenMode === 'mixed'
+              ? 'Distributes players into groups of 4 with no more than one player from the same team.'
+              : autoGenMode === 'individual'
               ? 'Creates one group per 4 players, ordered by handicap index.'
               : 'Creates one playing group per team. Players are pulled from team rosters.'}
           </Typography>
 
           {/* Teams per group */}
-          {!isIndividualFormat && (
+          {autoGenMode === 'teams' && (
             <Box>
               <Typography variant="subtitle2" sx={{ mb: 1 }}>Group Size</Typography>
               <TextField

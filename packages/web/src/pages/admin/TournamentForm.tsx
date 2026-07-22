@@ -174,6 +174,7 @@ const TournamentForm = () => {
           registration_deadline: (data as any).registration_deadline ?? undefined,
           max_participants: (data as any).max_participants ?? undefined,
           entry_fee: (data as any).entry_fee ?? undefined,
+          uses_draft: (data as any).uses_draft ?? false,
         };
         logger('[fetchTournament] Loaded normalized data:', normalized);
         logger('[fetchTournament] Registration fields:', {
@@ -746,6 +747,13 @@ const TournamentForm = () => {
         console.log('[TournamentForm] Update successful');
 
         await persistExtendedData(id);
+        // uses_draft isn't part of admin_update_tournament; persist it via its
+        // own admin RPC (a raw table update is blocked for the admin role).
+        const { error: draftErr } = await (supabase as any).rpc('admin_set_tournament_uses_draft', {
+          p_tournament_id: id,
+          p_uses_draft: !!tournament.uses_draft,
+        });
+        if (draftErr) throw draftErr;
         showNotification('Tournament updated successfully', 'success');
       } else {
         const payload = {
@@ -773,6 +781,15 @@ const TournamentForm = () => {
         const result = await adminService.createTournament(payload);
         if (!result.success || !result.data) {
           throw result.error || new Error('Failed to create tournament');
+        }
+        // uses_draft isn't part of create_tournament; persist it via its admin RPC.
+        const newTournamentId = (result.data as any)?.id;
+        if (newTournamentId && tournament.uses_draft) {
+          const { error: draftErr } = await (supabase as any).rpc('admin_set_tournament_uses_draft', {
+            p_tournament_id: newTournamentId,
+            p_uses_draft: true,
+          });
+          if (draftErr) throw draftErr;
         }
         showNotification('Tournament created successfully', 'success');
       }
@@ -825,6 +842,8 @@ const TournamentForm = () => {
             individualConfig={individualConfig}
             errors={errors}
             isNetScoring={isNetScoring}
+            usesDraft={!!tournament.uses_draft}
+            onUsesDraftChange={(v) => setTournament((prev) => ({ ...prev, uses_draft: v }))}
             onTeamConfigChange={handleTeamConfigChange}
             onIndividualConfigChange={handleIndividualConfigChange}
           />
