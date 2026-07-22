@@ -306,13 +306,16 @@ export default function TournamentDraftScreen({ route, navigation }) {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
                   {availableBuckets.map((bucket) => {
                     const active = selectedBucket === bucket || (selectedBucket == null && bucket === availableBuckets[0]);
+                    const count = (state.available || []).filter((p) => p.bucket === bucket).length;
                     return (
                       <TouchableOpacity
                         key={bucket}
                         onPress={() => setSelectedBucket(bucket)}
                         style={[styles.bucketTab, active ? styles.bucketTabActive : null]}
                       >
-                        <Text style={[styles.bucketTabText, active ? styles.bucketTabTextActive : null]}>Bucket {bucket}</Text>
+                        <Text style={[styles.bucketTabText, active ? styles.bucketTabTextActive : null]}>
+                          Bucket {bucket} ({count})
+                        </Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -323,7 +326,12 @@ export default function TournamentDraftScreen({ route, navigation }) {
                   return bucketPlayers.length === 0 ? (
                     <Text style={styles.emptyBody}>No available players in Bucket {activeBucket}.</Text>
                   ) : (
-                    <View>
+                    <ScrollView
+                      style={styles.playerListScroll}
+                      contentContainerStyle={{ paddingBottom: 4 }}
+                      showsVerticalScrollIndicator
+                      nestedScrollEnabled
+                    >
                       {bucketPlayers.map((p) => (
                         <TouchableOpacity
                           key={p.draft_player_id}
@@ -342,7 +350,7 @@ export default function TournamentDraftScreen({ route, navigation }) {
                           {!p.is_ghost && p.index != null && <Text style={styles.pickIndex}>{Number(p.index).toFixed(1)}</Text>}
                         </TouchableOpacity>
                       ))}
-                    </View>
+                    </ScrollView>
                   );
                 })()}
               </>
@@ -452,6 +460,9 @@ const makeStyles = (colors) => StyleSheet.create({
   pickRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border,
+  },
+  playerListScroll: {
+    maxHeight: 320,
   },
   pickName: { flex: 1, fontSize: Typography.md, color: colors.textPrimary },
   pickIndex: { fontSize: Typography.sm, color: colors.textSecondary, fontWeight: '600' },

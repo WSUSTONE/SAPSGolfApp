@@ -491,9 +491,12 @@ const TournamentDraftPanel = ({ tournamentId }: Props) => {
                       scrollButtons="auto"
                       sx={{ mb: 1, borderBottom: 1, borderColor: 'divider', minHeight: 36 }}
                     >
-                      {availableBuckets.map((bucket) => (
-                        <Tab key={bucket} value={bucket} label={`Bucket ${bucket}`} sx={{ minHeight: 36 }} />
-                      ))}
+                      {availableBuckets.map((bucket) => {
+                        const count = (state.available || []).filter((p: AvailablePlayer) => p.bucket === bucket).length;
+                        return (
+                          <Tab key={bucket} value={bucket} label={`Bucket ${bucket} (${count})`} sx={{ minHeight: 36 }} />
+                        );
+                      })}
                     </Tabs>
                     {(() => {
                       const activeBucket = availableBuckets.includes(selectedBucket || '') ? (selectedBucket as string) : availableBuckets[0];
