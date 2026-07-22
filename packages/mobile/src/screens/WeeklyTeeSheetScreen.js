@@ -329,26 +329,45 @@ export default function WeeklyTeeSheetScreen({ route }) {
                 const oppSuffix = [oppHcp != null ? String(oppHcp) : null, pm.opponent_tee_name].filter(Boolean).join(' · ');
                 return (
                   <View key={pm.id} style={[styles.row, idx === 0 && styles.rowFirst]}>
-                    <View style={styles.rowMainLine}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4, flex: 1 }}>
-                        <Text style={styles.rowMain}>
-                          {pm.player_name || 'Unknown'}{playerSuffix ? ` (${playerSuffix})` : ''}
-                        </Text>
-                        {pm.player_id && rookiePlayerIds.has(pm.player_id) && <RookieBadge size={16} />}
-                        <Text style={styles.rowMain}>{' vs '}</Text>
-                        <Text style={styles.rowMain}>
-                          {pm.opponent_name || 'TBD'}{oppSuffix ? ` (${oppSuffix})` : ''}
-                        </Text>
-                        {pm.opponent_id && rookiePlayerIds.has(pm.opponent_id) && <RookieBadge size={16} />}
+                    <View style={styles.rowMatchup}>
+                      {/* Player */}
+                      <View style={styles.playerCol}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                          <Text style={styles.playerName} numberOfLines={1} ellipsizeMode="tail">
+                            {pm.player_name || 'Unknown'}
+                          </Text>
+                          {pm.player_id && rookiePlayerIds.has(pm.player_id) && <RookieBadge size={13} />}
+                        </View>
+                        {playerSuffix ? (
+                          <Text style={styles.playerSuffix} numberOfLines={1}>{playerSuffix}</Text>
+                        ) : null}
                       </View>
+
+                      <Text style={styles.vsText}>vs</Text>
+
+                      {/* Opponent */}
+                      <View style={styles.playerCol}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                          <Text style={styles.playerName} numberOfLines={1} ellipsizeMode="tail">
+                            {pm.opponent_name || 'TBD'}
+                          </Text>
+                          {pm.opponent_id && rookiePlayerIds.has(pm.opponent_id) && <RookieBadge size={13} />}
+                        </View>
+                        {oppSuffix ? (
+                          <Text style={styles.playerSuffix} numberOfLines={1}>{oppSuffix}</Text>
+                        ) : null}
+                      </View>
+
+                      {/* Nine badge — fixed width so it never competes with names */}
                       {pm.nine_played ? (
                         <View style={styles.sideBadge}>
                           <Text style={styles.sideBadgeText}>
-                            {pm.nine_played === 'back' ? 'Back 9' : pm.nine_played === 'front' ? 'Front 9' : pm.nine_played}
+                            {pm.nine_played === 'back' ? 'B9' : pm.nine_played === 'front' ? 'F9' : pm.nine_played}
                           </Text>
                         </View>
                       ) : null}
                     </View>
+
                     <Text style={styles.rowSub}>
                       {(pm.home_team_name || 'Team A')} vs {(pm.away_team_name || 'Team B')}
                     </Text>
@@ -484,37 +503,53 @@ const makeStyles = (colors) => StyleSheet.create({
     flexShrink: 1,
   },
   row: {
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderTopWidth: 1,
     borderTopColor: colors.borderLight,
   },
   rowFirst: {
     borderTopWidth: 0,
   },
-  rowMainLine: {
+  // 3-col layout: [playerCol] [vsText] [playerCol] [sideBadge]
+  rowMatchup: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: Spacing.sm,
+    gap: 6,
+    marginBottom: 3,
   },
-  rowMain: {
+  playerCol: {
     flex: 1,
-    color: colors.textPrimary,
+    minWidth: 0, // required for text truncation inside flex
+  },
+  playerName: {
     fontSize: Typography.sm,
     fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  playerSuffix: {
+    fontSize: Typography.xs,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  vsText: {
+    fontSize: Typography.xs,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    flexShrink: 0,
   },
   rowSub: {
     color: colors.textSecondary,
     fontSize: Typography.xs,
-    marginTop: 4,
+    marginTop: 1,
   },
   sideBadge: {
     backgroundColor: Colors.primary + '22',
     borderWidth: 1,
     borderColor: Colors.primary + '66',
     borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    flexShrink: 0,
   },
   sideBadgeText: {
     color: Colors.primary,

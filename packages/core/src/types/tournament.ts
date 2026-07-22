@@ -388,7 +388,10 @@ export interface TournamentTeam {
   
   /** Optional team logo URL */
   logo_url?: string;
-  
+
+  /** Team photo URL stored in the team-photos storage bucket */
+  photo_url?: string | null;
+
   /** Optional team description */
   description?: string;
   

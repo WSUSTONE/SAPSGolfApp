@@ -17,6 +17,8 @@ export default function LeaderboardGamesTab({
   gamesWeeks,
   gamesSelectedWeek,
   onSelectWeek,
+  gamesPositionGroup,
+  onSelectPositionGroup,
   gamesKpWinners,
   grossGamesLeaderboard,
   netGamesLeaderboard,
@@ -46,6 +48,32 @@ export default function LeaderboardGamesTab({
           </ScrollView>
         </View>
       )}
+
+      <View style={styles.positionGroupSelector}>
+        {[
+          { key: 'all', label: 'All' },
+          { key: 'top3', label: '1-2-3' },
+          { key: 'bottom3', label: '4-5-6' },
+        ].map((option) => (
+          <TouchableOpacity
+            key={option.key}
+            style={[
+              styles.positionGroupButton,
+              gamesPositionGroup === option.key && styles.positionGroupButtonActive,
+            ]}
+            onPress={() => onSelectPositionGroup(option.key)}
+          >
+            <Text
+              style={[
+                styles.positionGroupButtonText,
+                gamesPositionGroup === option.key && styles.positionGroupButtonTextActive,
+              ]}
+            >
+              {option.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
 
       {gamesKpWinners.length > 0 && (
         <EnhancedCard style={[styles.kpCard, { marginBottom: Spacing.sm }]}> 

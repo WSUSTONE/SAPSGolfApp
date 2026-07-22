@@ -177,10 +177,11 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const [isLandscape, setIsLandscape] = useState(false);
   const [currentOrientation, setCurrentOrientation] = useState('portrait');
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
-  // Debounce state
+  // Debounce state — one timer and one pending-args slot per hole key so that
+  // editing hole 3 then hole 5 within 400ms doesn't silently drop hole 3.
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
-  const saveTimerRef = React.useRef(null);
-  const lastSaveArgsRef = React.useRef(null);
+  const saveTimersRef = React.useRef(new Map());   // holeKey → timer id
+  const pendingSavesRef = React.useRef(new Map()); // holeKey → {holeNumber,playerId,strokes,isPlayer}
   // Offline queue state
   const [isOnline, setIsOnline] = useState(true);
   const queueRef = React.useRef([]); // in-memory queue
@@ -653,36 +654,39 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         return newScores;
       });
 
-      // Debounced save scheduling (auto-save). If offline or save fails, enqueue.
-      lastSaveArgsRef.current = { holeNumber, playerId, strokes };
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(async () => {
+      // Per-hole debounced save. Each (holeNumber, playerId) pair gets its own
+      // 400ms timer so editing different holes in quick succession doesn't lose
+      // any of them — only repeated edits to the same hole are coalesced.
+      const isPlayer = isDbPlayerSide(playerId);
+      const k = keyFor(holeNumber, playerId);
+      pendingSavesRef.current.set(k, { holeNumber, playerId, strokes, isPlayer });
+      if (saveTimersRef.current.has(k)) clearTimeout(saveTimersRef.current.get(k));
+      saveTimersRef.current.set(k, setTimeout(async () => {
+        saveTimersRef.current.delete(k);
+        const args = pendingSavesRef.current.get(k);
+        pendingSavesRef.current.delete(k);
+        if (!args) return;
         try {
-          const { holeNumber, playerId, strokes } = lastSaveArgsRef.current || {};
-          if (!holeNumber || !playerId) return;
-          const isPlayer = isDbPlayerSide(playerId);
           if (!isOnline) {
-            await enqueueSave({ holeNumber, playerId, strokes, isPlayer });
+            await enqueueSave(args);
             if (Platform.OS === 'android') { ToastAndroid.show('Queued (offline)', ToastAndroid.SHORT); }
             return;
           }
-          const { data, error } = await supabase.rpc('update_player_score', { p_player_match_id: match.id, p_hole_number: toPositionalHole(holeNumber), p_score: strokes, p_is_player: isPlayer });
+          const { error } = await supabase.rpc('update_player_score', {
+            p_player_match_id: match.id,
+            p_hole_number: toPositionalHole(args.holeNumber),
+            p_score: args.strokes,
+            p_is_player: args.isPlayer,
+          });
 
           if (error) {
-            console.error('[ScoringScreen] update_player_score error:', JSON.stringify(error), { p_player_match_id: match.id, holeNumber, isPlayer });
-            // Enqueue on failure
-            await enqueueSave({ holeNumber, playerId, strokes, isPlayer });
+            console.error('[ScoringScreen] update_player_score error:', JSON.stringify(error), { p_player_match_id: match.id, holeNumber: args.holeNumber, isPlayer: args.isPlayer });
+            await enqueueSave(args);
             if (Platform.OS === 'android') { ToastAndroid.show('Queued (will retry)', ToastAndroid.SHORT); }
           } else {
-            // Haptic-like feedback (fallback)
             try { Vibration.vibrate(10); } catch {}
-            if (Platform.OS === 'android') {
-              ToastAndroid.show('Score saved', ToastAndroid.SHORT);
-            }
-            // Mark as saved (transient)
-            const k = keyFor(holeNumber, playerId);
+            if (Platform.OS === 'android') { ToastAndroid.show('Score saved', ToastAndroid.SHORT); }
             setSavedKeys(prev => (prev.includes(k) ? prev : [...prev, k]));
-            // clear after 2s
             if (savedTimeoutsRef.current.has(k)) { clearTimeout(savedTimeoutsRef.current.get(k)); }
             const to = setTimeout(() => {
               setSavedKeys(prev => prev.filter(x => x !== k));
@@ -691,12 +695,9 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             savedTimeoutsRef.current.set(k, to);
           }
         } catch (e) {
-          // Best-effort enqueue in unexpected errors
-          const { holeNumber, playerId, strokes } = lastSaveArgsRef.current || {};
-          const isPlayer = playerId === players[0]?.id;
-          await enqueueSave({ holeNumber, playerId, strokes, isPlayer });
+          await enqueueSave(args);
         }
-      }, 400);
+      }, 400));
     } catch {}
   };
 
@@ -716,26 +717,24 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     try {
       setIsSaving(true);
       
-      // Flush any pending debounced save
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-      if (lastSaveArgsRef.current) {
-        const { holeNumber, playerId, strokes } = lastSaveArgsRef.current;
-        if (holeNumber && playerId) {
-          const isPlayer = isDbPlayerSide(playerId);
-          try {
-            await supabase.rpc('update_player_score', {
-              p_player_match_id: match.id,
-              p_hole_number: toPositionalHole(holeNumber),
-              p_score: strokes,
-              p_is_player: isPlayer,
-            });
-          } catch {}
+      // Cancel all pending debounce timers and immediately save every hole that
+      // was waiting. Failures fall through to the offline queue below.
+      for (const timer of saveTimersRef.current.values()) clearTimeout(timer);
+      saveTimersRef.current.clear();
+      for (const args of pendingSavesRef.current.values()) {
+        if (!args.holeNumber || !args.playerId) continue;
+        try {
+          await supabase.rpc('update_player_score', {
+            p_player_match_id: match.id,
+            p_hole_number: toPositionalHole(args.holeNumber),
+            p_score: args.strokes,
+            p_is_player: args.isPlayer,
+          });
+        } catch {
+          await enqueueSave(args);
         }
-        lastSaveArgsRef.current = null;
       }
+      pendingSavesRef.current.clear();
 
       // Flush offline queue
       await flushQueue();
@@ -766,30 +765,24 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             try {
               setIsSaving(true);
 
-              // Flush all pending scores first
-              if (saveTimerRef.current) {
-                clearTimeout(saveTimerRef.current);
-                saveTimerRef.current = null;
-              }
-              if (lastSaveArgsRef.current) {
-                const { holeNumber, playerId, strokes } = lastSaveArgsRef.current;
-                if (holeNumber && playerId) {
-                  const isPlayer = isDbPlayerSide(playerId);
-                  try {
-                    await supabase.rpc('update_player_score', {
-                      p_player_match_id: match.id,
-                      p_hole_number: toPositionalHole(holeNumber),
-                      p_score: strokes,
-                      p_is_player: isPlayer,
-                    });
-                  } catch (saveErr) {
-                    // Bug fix: log instead of silently swallowing — a lost flush
-                    // means totals would be computed from stale in-memory state.
-                    console.warn('[ScoringScreen] Failed to flush last score before completion:', saveErr);
-                  }
+              // Cancel all pending timers and flush every in-flight score.
+              for (const timer of saveTimersRef.current.values()) clearTimeout(timer);
+              saveTimersRef.current.clear();
+              for (const args of pendingSavesRef.current.values()) {
+                if (!args.holeNumber || !args.playerId) continue;
+                try {
+                  await supabase.rpc('update_player_score', {
+                    p_player_match_id: match.id,
+                    p_hole_number: toPositionalHole(args.holeNumber),
+                    p_score: args.strokes,
+                    p_is_player: args.isPlayer,
+                  });
+                } catch (saveErr) {
+                  console.warn('[ScoringScreen] Failed to flush score before completion:', saveErr);
+                  await enqueueSave(args);
                 }
-                lastSaveArgsRef.current = null;
               }
+              pendingSavesRef.current.clear();
               await flushQueue();
 
               const ninePlayed = match.nine_played || 'front';

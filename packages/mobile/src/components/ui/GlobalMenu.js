@@ -4,42 +4,28 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMenu } from '../../contexts/MenuContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
-import { CommonStyles, Colors, Spacing, Typography } from '../../styles/CommonStyles';
+import { Colors, Spacing, Typography } from '../../styles/CommonStyles';
 import { navigateToScreen } from '../../navigation/navigationRef';
-import { supabase } from '../../config/supabase';
 import { notificationService } from '../../services/notificationService';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
 export default function GlobalMenu() {
   const { isOpen, closeMenu } = useMenu();
-  const { signOut, playerData, player } = useAuth();
+  const { signOut, player } = useAuth();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
   const [anim] = React.useState(new Animated.Value(0));
-  const [activeTournamentCount, setActiveTournamentCount] = useState(0);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
 
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
-  // Fetch active tournament count + unread notification count
+  // Fetch unread notification count for the Notifications menu item
   useEffect(() => {
     const fetchMenuCounts = async () => {
       try {
-        const [tournamentResult, unreadCount] = await Promise.all([
-          supabase
-            .from('tournaments')
-            .select('*', { count: 'exact', head: true })
-            .eq('status', 'in_progress')
-            .eq('is_test', false),
-          notificationService.getUnreadCount(player?.id),
-        ]);
-
-        if (!tournamentResult.error && tournamentResult.count !== null) {
-          setActiveTournamentCount(tournamentResult.count);
-        }
-
+        const unreadCount = await notificationService.getUnreadCount(player?.id);
         setUnreadNotificationCount(unreadCount || 0);
       } catch (err) {
         console.error('Error fetching menu counts:', err);
@@ -111,17 +97,9 @@ export default function GlobalMenu() {
           { paddingTop: insets.top + 12, transform: [{ translateX }] },
         ]}
       >
-        <Text style={styles.menuTitle}>☰ Menu</Text>
+        <Text style={styles.menuTitle}>Account & Settings</Text>
 
-        <TouchableOpacity
-          style={styles.item}
-          onPress={() => {
-            closeMenu();
-            setTimeout(() => navigateToScreen('Dashboard'), 10);
-          }}
-        >
-          <Text style={styles.itemText}>🏠 Dashboard</Text>
-        </TouchableOpacity>
+        <Text style={styles.sectionHeader}>Account</Text>
 
         {player?.id && (
           <TouchableOpacity
@@ -131,33 +109,6 @@ export default function GlobalMenu() {
             <Text style={styles.itemText}>👤 My Profile</Text>
           </TouchableOpacity>
         )}
-
-        <TouchableOpacity style={styles.item} onPress={() => go('PlayerDirectory')}>
-          <Text style={styles.itemText}>📋 Players</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.item} onPress={() => go('Leaderboard')}>
-          <Text style={styles.itemText}>🏆 Leaderboard</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.item} onPress={() => go('Leaderboard')}>
-          <Text style={styles.itemText}>💰 Pot Games</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.item} onPress={() => go('TeamsBrowser')}>
-          <Text style={styles.itemText}>👥 Teams</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.item} onPress={() => go('Tournaments')}>
-          <View style={styles.itemWithBadge}>
-            <Text style={styles.itemText}>🏆 Tournaments</Text>
-            {activeTournamentCount > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{activeTournamentCount}</Text>
-              </View>
-            )}
-          </View>
-        </TouchableOpacity>
 
         <TouchableOpacity style={styles.item} onPress={() => go('Notifications')}>
           <View style={styles.itemWithBadge}>
@@ -170,32 +121,23 @@ export default function GlobalMenu() {
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.item} onPress={() => go('RulesAndBylaws')}>
-          <Text style={styles.itemText}>📚 Rules & Bylaws</Text>
-        </TouchableOpacity>
-
         <TouchableOpacity style={styles.item} onPress={() => go('SeasonSignup')}>
-          <Text style={styles.itemText}>📝 Season Signup</Text>
+          <Text style={styles.itemText}>� Season Signup</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.item} onPress={() => go('Feedback')}>
-          <Text style={styles.itemText}>💬 Send Feedback</Text>
+        <Text style={styles.sectionHeader}>Help & Info</Text>
+
+        <TouchableOpacity style={styles.item} onPress={() => go('RulesAndBylaws')}>
+          <Text style={styles.itemText}>� Rules & Bylaws</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.item} onPress={openSupport}>
           <Text style={styles.itemText}>🆘 Support</Text>
         </TouchableOpacity>
 
-        {playerData?.teamInfo?.team_id ? (
-          <TouchableOpacity
-            style={styles.item}
-            onPress={() => go('Team', { teamId: playerData.teamInfo.team_id, teamName: playerData.teamInfo.team_name })}
-          >
-            <Text style={styles.itemText}>🛡️ My Team</Text>
-          </TouchableOpacity>
-        ) : null}
-
-        <View style={styles.divider} />
+        <TouchableOpacity style={styles.item} onPress={() => go('Feedback')}>
+          <Text style={styles.itemText}>� Send Feedback</Text>
+        </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.item}
@@ -209,6 +151,8 @@ export default function GlobalMenu() {
         >
           <Text style={styles.itemText}>🔒 Privacy Policy</Text>
         </TouchableOpacity>
+
+        <View style={styles.divider} />
 
         <TouchableOpacity style={styles.item} onPress={onSignOut}>
           <Text style={[styles.itemText, { color: Colors.error }]}>🚪 Sign Out</Text>
@@ -238,7 +182,16 @@ const makeStyles = (colors) => StyleSheet.create({
     fontSize: Typography.lg,
     fontWeight: '700',
     color: colors.textPrimary,
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
+  },
+  sectionHeader: {
+    fontSize: Typography.caption,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginTop: Spacing.md,
+    marginBottom: Spacing.xs,
   },
   item: {
     paddingVertical: Spacing.md,

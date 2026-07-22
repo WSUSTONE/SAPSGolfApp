@@ -345,6 +345,14 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams, play
                   color={position === 1 ? 'success' : 'default'}
                   icon={<AdvancedIcon />}
                 />
+                {teamsById.get(teamId)?.photo_url && (
+                  <Box
+                    component="img"
+                    src={teamsById.get(teamId)!.photo_url!}
+                    alt=""
+                    sx={{ width: 24, height: 24, borderRadius: 0.5, objectFit: 'cover' }}
+                  />
+                )}
                 <Typography variant="body2" fontWeight={600}>
                   {teamName(teamId)}
                 </Typography>
@@ -448,9 +456,19 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams, play
                                     }}
                                   >
                                     <TableCell>
-                                      <Typography variant="body2" fontWeight={isMe ? 800 : 600} color={isMe ? 'primary.main' : 'inherit'}>
-                                        {teamName(rt.team_id)}
-                                      </Typography>
+                                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                        {teamsById.get(rt.team_id)?.photo_url && (
+                                          <Box
+                                            component="img"
+                                            src={teamsById.get(rt.team_id)!.photo_url!}
+                                            alt=""
+                                            sx={{ width: 28, height: 28, borderRadius: 0.5, objectFit: 'cover', flexShrink: 0 }}
+                                          />
+                                        )}
+                                        <Typography variant="body2" fontWeight={isMe ? 800 : 600} color={isMe ? 'primary.main' : 'inherit'}>
+                                          {teamName(rt.team_id)}
+                                        </Typography>
+                                      </Box>
                                       {playersByTeam.get(rt.team_id)?.map(name => (
                                         <Typography
                                           key={name}

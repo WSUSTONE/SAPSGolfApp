@@ -3,6 +3,7 @@ import { View, Text, ScrollView, Platform, TouchableOpacity } from 'react-native
 import { CommonStyles, Spacing, Typography, Colors } from '../../styles/CommonStyles';
 import EnhancedCard from '../../components/ui/EnhancedCard';
 import { PlayerLink } from '../../components/PlayerLink';
+import RankedPlayerAvatar from '../../components/ui/RankedPlayerAvatar';
 import { usePlayerPhotos } from '../../hooks/usePlayerPhotos';
 
 export default function LeaderboardPlayersTab({
@@ -17,7 +18,6 @@ export default function LeaderboardPlayersTab({
   playerSortDirection,
   onChangePlayerSort,
   onChangePlayerSortDirection,
-  styles,
   navigation,
   rookiePlayerIds,
   halfSeasonView,
@@ -136,13 +136,17 @@ export default function LeaderboardPlayersTab({
           >
             <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
               <View style={[CommonStyles.row, { flex: 1 }]}>
-                <View style={styles.rankBadge}>
-                  <Text style={styles.rankBadgeText}>#{player.rank != null && player.rank > 0 ? player.rank : index + 1}</Text>
+                <View style={{ marginRight: Spacing.md }}>
+                  <RankedPlayerAvatar
+                    name={player.player_name}
+                    photoUrl={getPhotoUrl(player.player_id)}
+                    rank={player.rank != null && player.rank > 0 ? player.rank : index + 1}
+                    size={44}
+                  />
                 </View>
                 <View style={{ flex: 1 }}>
                   <PlayerLink
-                    showAvatar
-                    photoUrl={getPhotoUrl(player.player_id)}
+                    showAvatar={false}
                     playerId={player.player_id}
                     playerName={player.player_name || 'Unknown Player'}
                     navigation={navigation}

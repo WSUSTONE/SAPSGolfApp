@@ -41,6 +41,7 @@ export default function LeaderboardScreen({ navigation }) {
   const [isLoadingGames, setIsLoadingGames] = useState(false);
   const [gamesWeeks, setGamesWeeks] = useState([]);
   const [gamesSelectedWeek, setGamesSelectedWeek] = useState('');
+  const [gamesPositionGroup, setGamesPositionGroup] = useState('all'); // 'all' | 'top3' | 'bottom3'
 
   // Sorting state (matches web Leaderboard page)
   const [playerSortField, setPlayerSortField] = useState('overall_rank');
@@ -552,48 +553,27 @@ export default function LeaderboardScreen({ navigation }) {
     }
   };
 
-  const rankedGameEntries = useMemo(() => {
-    const eligibleEntries = gamesWeeklyScores.filter(e => !e.is_absent);
-    const withScores = eligibleEntries.filter(e => e.gross_score != null && Number(e.gross_score) > 0);
-    const noScores = eligibleEntries.filter(e => e.gross_score == null || Number(e.gross_score) <= 0);
+  const positionFilteredGameEntries = useMemo(() => {
+    if (gamesPositionGroup === 'all') return gamesWeeklyScores;
+    const allowed = gamesPositionGroup === 'top3' ? [1, 2, 3] : [4, 5, 6];
+    return gamesWeeklyScores.filter(e => allowed.includes(Number(e.team_position)));
+  }, [gamesWeeklyScores, gamesPositionGroup]);
 
-    const grossSorted = [...withScores].sort((a, b) => (a.gross_score ?? 999) - (b.gross_score ?? 999));
-    const netSorted = [...withScores]
-      .filter(e => e.net_score != null && Number(e.net_score) > 0)
-      .sort((a, b) => (a.net_score ?? 999) - (b.net_score ?? 999));
+  const grossGamesLeaderboard = useMemo(() => {
+    const eligible = positionFilteredGameEntries.filter(
+      e => !e.is_absent && e.gross_score != null && Number(e.gross_score) > 0
+    );
+    const sorted = [...eligible].sort((a, b) => (a.gross_score ?? 999) - (b.gross_score ?? 999));
+    return sorted.map((e, i) => ({ ...e, gross_position: i + 1 }));
+  }, [positionFilteredGameEntries]);
 
-    const tieRank = (sorted, idx, scoreKey) => {
-      const score = sorted[idx][scoreKey];
-      const firstIdx = sorted.findIndex(s => s[scoreKey] === score);
-      return firstIdx + 1;
-    };
-
-    const ranked = grossSorted.map((e, i) => {
-      const netIdx = netSorted.findIndex(n => n.player_id === e.player_id);
-      return {
-        ...e,
-        gross_position: tieRank(grossSorted, i, 'gross_score'),
-        net_position: netIdx >= 0 ? tieRank(netSorted, netIdx, 'net_score') : null,
-      };
-    });
-
-    const unranked = noScores.map(e => ({ ...e, gross_position: null, net_position: null }));
-    return [...ranked, ...unranked];
-  }, [gamesWeeklyScores]);
-
-  const grossGamesLeaderboard = useMemo(() =>
-    [...rankedGameEntries]
-      .filter(e => e.gross_score != null && Number(e.gross_score) > 0)
-      .sort((a, b) => (a.gross_position ?? 999) - (b.gross_position ?? 999)),
-    [rankedGameEntries]
-  );
-
-  const netGamesLeaderboard = useMemo(() =>
-    [...rankedGameEntries]
-      .filter(e => e.net_score != null && Number(e.net_score) > 0)
-      .sort((a, b) => (a.net_position ?? 999) - (b.net_position ?? 999)),
-    [rankedGameEntries]
-  );
+  const netGamesLeaderboard = useMemo(() => {
+    const eligible = positionFilteredGameEntries.filter(
+      e => !e.is_absent && e.net_score != null && Number(e.net_score) > 0
+    );
+    const sorted = [...eligible].sort((a, b) => (a.net_score ?? 999) - (b.net_score ?? 999));
+    return sorted.map((e, i) => ({ ...e, net_position: i + 1 }));
+  }, [positionFilteredGameEntries]);
 
   // Handle season change
   const handleSeasonChange = (seasonId) => {
@@ -764,6 +744,8 @@ export default function LeaderboardScreen({ navigation }) {
               gamesWeeks={gamesWeeks}
               gamesSelectedWeek={gamesSelectedWeek}
               onSelectWeek={setGamesSelectedWeek}
+              gamesPositionGroup={gamesPositionGroup}
+              onSelectPositionGroup={setGamesPositionGroup}
               gamesKpWinners={gamesKpWinners}
               grossGamesLeaderboard={grossGamesLeaderboard}
               netGamesLeaderboard={netGamesLeaderboard}
@@ -1127,5 +1109,35 @@ const makeStyles = (colors) => StyleSheet.create({
     fontSize: Typography.body,
     color: colors.textPrimary,
     textAlign: 'center',
+  },
+  positionGroupSelector: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  positionGroupButton: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs + 2,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.backgroundSecondary,
+    minWidth: 64,
+    alignItems: 'center',
+  },
+  positionGroupButtonActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  positionGroupButtonText: {
+    fontSize: Typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  positionGroupButtonTextActive: {
+    color: Colors.textOnPrimary,
+    fontWeight: '700',
   },
 });

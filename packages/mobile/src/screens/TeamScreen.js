@@ -17,7 +17,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import EnhancedListItem from '../components/ui/EnhancedListItem';
-import PositionBadge from '../components/golf/PositionBadge';
+import RankedPlayerAvatar from '../components/ui/RankedPlayerAvatar';
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import { PlayerLink } from '../components/PlayerLink';
 import { usePlayerPhotos } from '../hooks/usePlayerPhotos';
@@ -228,8 +228,7 @@ export default function TeamScreen({ navigation, route }) {
         ) : (
           // For current players, use PlayerLink for navigation
           <PlayerLink
-            showAvatar
-            photoUrl={getPhotoUrl(player.id)}
+            showAvatar={false}
             playerId={player.id}
             playerName={formatPlayerName(player)}
             navigation={navigation}
@@ -275,7 +274,14 @@ export default function TeamScreen({ navigation, route }) {
         fontSize: Typography.sm, // Increased back to sm for better readability
         lineHeight: 18, // Increased line height for better readability
       }}
-      leftIcon={<PositionBadge position={player.position} size="medium" />}
+      leftIcon={
+        <RankedPlayerAvatar
+          name={formatPlayerName(player)}
+          photoUrl={player.isHistorical ? null : getPhotoUrl(player.id)}
+          rank={player.position}
+          size={44}
+        />
+      }
       />
     );
   };

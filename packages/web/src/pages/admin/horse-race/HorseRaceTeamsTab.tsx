@@ -34,6 +34,7 @@ import {
   AccessTime as AccessTimeIcon,
   ArrowForward as ArrowForwardIcon,
   ArrowBack as ArrowBackIcon,
+  AddAPhoto as AddAPhotoIcon,
 } from '@mui/icons-material';
 import { Tournament, TournamentPlayer, TournamentTeam } from '@saps-golf/core';
 import { useSupabase } from '../../../contexts/SupabaseContext';
@@ -67,6 +68,10 @@ const HorseRaceTeamsTab: React.FC<Props> = ({ tournament, players, teams, onChan
 
   const [renamingTeamId, setRenamingTeamId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+
+  const [uploadingPhotoTeamId, setUploadingPhotoTeamId] = useState<string | null>(null);
+  const photoInputRef = React.useRef<HTMLInputElement>(null);
+  const photoTargetTeamId = React.useRef<string | null>(null);
 
   const [assignMenu, setAssignMenu] = useState<{
     anchor: HTMLElement;
@@ -150,6 +155,43 @@ const HorseRaceTeamsTab: React.FC<Props> = ({ tournament, players, teams, onChan
       setError(e instanceof Error ? e.message : 'Failed to rename team');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePhotoFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const teamId = photoTargetTeamId.current;
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!teamId || !file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Image must be 5 MB or smaller.');
+      return;
+    }
+
+    setUploadingPhotoTeamId(teamId);
+    try {
+      const path = `${teamId}.jpg`;
+      const { error: uploadErr } = await supabase.storage
+        .from('team-photos')
+        .upload(path, file, { upsert: true, contentType: file.type });
+      if (uploadErr) throw uploadErr;
+
+      const { data: pub } = supabase.storage.from('team-photos').getPublicUrl(path);
+      const photoUrl = `${pub.publicUrl}?v=${Date.now()}`;
+
+      const { error: rpcErr } = await (supabase as any).rpc('hr_set_team_photo', {
+        p_team_id: teamId,
+        p_photo_url: photoUrl,
+      });
+      if (rpcErr) throw rpcErr;
+
+      onChange();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to upload photo');
+    } finally {
+      setUploadingPhotoTeamId(null);
+      photoTargetTeamId.current = null;
     }
   };
 
@@ -417,6 +459,15 @@ const HorseRaceTeamsTab: React.FC<Props> = ({ tournament, players, teams, onChan
           </Card>
         </Grid>
 
+        {/* Hidden file input shared across all team photo uploads */}
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={handlePhotoFileSelected}
+        />
+
         {/* Teams column */}
         <Grid item xs={12} md={8}>
           {sortedTeams.length === 0 ? (
@@ -456,6 +507,23 @@ const HorseRaceTeamsTab: React.FC<Props> = ({ tournament, players, teams, onChan
                             </>
                           ) : (
                             <>
+                              {/* Team photo thumbnail */}
+                              {team.photo_url && (
+                                <Box
+                                  component="img"
+                                  src={team.photo_url}
+                                  alt={team.name}
+                                  sx={{
+                                    width: 40,
+                                    height: 40,
+                                    borderRadius: 1,
+                                    objectFit: 'cover',
+                                    flexShrink: 0,
+                                    border: '1px solid',
+                                    borderColor: 'divider',
+                                  }}
+                                />
+                              )}
                               <Typography variant="subtitle1" sx={{ flex: 1 }}>
                                 {team.name}
                               </Typography>
@@ -464,6 +532,18 @@ const HorseRaceTeamsTab: React.FC<Props> = ({ tournament, players, teams, onChan
                                 label={`${members.length}/${teamSize}`}
                                 color={isOver ? 'error' : isFull ? 'success' : 'default'}
                               />
+                              <Tooltip title={team.photo_url ? 'Change photo' : 'Add team photo'}>
+                                <IconButton
+                                  size="small"
+                                  disabled={uploadingPhotoTeamId === team.id}
+                                  onClick={() => {
+                                    photoTargetTeamId.current = team.id;
+                                    photoInputRef.current?.click();
+                                  }}
+                                >
+                                  <AddAPhotoIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
                               <Tooltip title="Rename">
                                 <IconButton
                                   size="small"
