@@ -18,6 +18,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 
 const POLL_MS = 4000;
+const BUCKET_ORDER = ['A', 'B', 'C'];
 
 // Live captain-driven draft board. Polls get_tournament_draft_state; when it's
 // the signed-in captain's turn, shows the available players in the current
@@ -222,6 +223,18 @@ export default function TournamentDraftScreen({ route, navigation }) {
     return (a.position ?? 0) - (b.position ?? 0);
   });
 
+  // The player's own team (captain or drafted onto it) — mirrors the web
+  // board's "your roster" highlighting.
+  const myTeam = (state.teams || []).find((t) =>
+    t.captain_player_id === myPlayerId
+    || (picksByTeam[t.team_id] || []).some((p) => p.player_id === myPlayerId)
+  );
+  const picksUntilMyTurn = (myTeam && !myTurn && myTeam.captain_player_id === myPlayerId && !isComplete && nextPickByTeam.has(myTeam.team_id))
+    ? nextPickByTeam.get(myTeam.team_id) - currentPickNumber
+    : null;
+
+  const bucketColor = (bucket) => (bucket === 'A' ? colors.primary : bucket === 'B' ? (colors.accent || colors.primary) : (colors.warning || '#FF9800'));
+
   return (
     <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
@@ -265,11 +278,26 @@ export default function TournamentDraftScreen({ route, navigation }) {
           )}
         </View>
 
+        {/* Your next pick — shown to a captain not currently on the clock */}
+        {!isComplete && !myTurn && myTeam && picksUntilMyTurn != null && (
+          <View style={[styles.turnBanner, { backgroundColor: colors.backgroundSecondary || colors.background, borderColor: colors.primary }]}>
+            <Text style={[styles.turnBannerLabel, { color: colors.primary }]}>YOUR NEXT PICK</Text>
+            <Text style={[styles.turnBannerValue, { color: colors.textPrimary }]}>
+              {picksUntilMyTurn} pick{picksUntilMyTurn !== 1 ? 's' : ''} away
+            </Text>
+          </View>
+        )}
+
         {/* Your pick */}
         {(myTurn || canPickAsAdmin) && (
           <View style={[styles.pickCard, myTurn ? styles.pickCardMine : null]}>
+            {myTurn && (
+              <View style={[styles.turnPill, { backgroundColor: colors.success || '#4CAF50' }]}>
+                <Text style={styles.turnPillText}>🔥 YOUR TURN</Text>
+              </View>
+            )}
             <Text style={styles.pickTitle}>
-              {myTurn ? "You're on the clock — pick from any unused bucket" : 'Admin: pick for the team on the clock (any unused bucket)'}
+              {myTurn ? 'Pick from any unused bucket' : 'Admin: pick for the team on the clock (any unused bucket)'}
             </Text>
             {availableBuckets.length === 0 ? (
               <Text style={styles.emptyBody}>No remaining buckets for this team.</Text>
@@ -326,41 +354,69 @@ export default function TournamentDraftScreen({ route, navigation }) {
           <Text style={styles.waitingText}>Waiting for the captain on the clock to pick…</Text>
         )}
 
-        {/* Team rosters — ordered by who picks next */}
-        {orderedTeams.map((team) => {
-          const picks = (picksByTeam[team.team_id] || []).slice().sort((a, b) => a.round_number - b.round_number);
-          const onClock = otc?.team_id === team.team_id && !isComplete;
-          const hasUpcomingPick = nextPickByTeam.has(team.team_id);
-          const nextPickNumber = nextPickByTeam.get(team.team_id);
-          const pickOrderLabel = !isComplete && hasUpcomingPick && !onClock && nextPickNumber != null
-            ? `PICK #${nextPickNumber}`
-            : null;
-          return (
-            <View key={team.team_id} style={[styles.teamCard, onClock ? styles.teamCardOnClock : null]}>
-              <View style={styles.teamHeader}>
-                <Text style={styles.teamName}>{team.team_name}</Text>
-                {onClock && <Text style={styles.onClockBadge}>ON THE CLOCK</Text>}
-                {pickOrderLabel && <Text style={styles.pickOrderBadge}>{pickOrderLabel}</Text>}
-              </View>
-              <View style={styles.rosterRow}>
-                <PlayerAvatar name={team.captain_name} photoUrl={getPhotoUrl(team.captain_player_id)} size={24} />
-                <Text style={styles.rosterName}>★ {team.captain_name || 'Captain'}</Text>
-              </View>
-              {picks.map((p) => (
-                <View key={p.pick_number} style={styles.rosterRow}>
-                  {p.player_name ? (
-                    <>
-                      <PlayerAvatar name={p.player_name} photoUrl={getPhotoUrl(p.player_id)} size={24} />
-                      <Text style={styles.rosterName}>{p.player_name}</Text>
-                    </>
-                  ) : (
-                    <Text style={styles.rosterPending}>— bucket {p.bucket}, pending —</Text>
-                  )}
+        {/* Draft board — team columns with fixed Captain + A/B/C roster slots
+            (bucket choice is free, so slots are keyed by bucket rather than
+            pick order). Scrolls horizontally like a physical draft board. */}
+        <Text style={styles.boardTitle}>Draft Board</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 4 }}>
+          {orderedTeams.map((team) => {
+            const picks = picksByTeam[team.team_id] || [];
+            const onClock = otc?.team_id === team.team_id && !isComplete;
+            const isMyTeamColumn = myTeam?.team_id === team.team_id;
+            const hasUpcomingPick = nextPickByTeam.has(team.team_id);
+            const nextPickNumber = nextPickByTeam.get(team.team_id);
+            const pickOrderLabel = !isComplete && hasUpcomingPick && !onClock && nextPickNumber != null
+              ? `PICK #${nextPickNumber}`
+              : null;
+            const columnBorderColor = isMyTeamColumn ? (colors.success || '#4CAF50') : onClock ? colors.primary : colors.border;
+            return (
+              <View key={team.team_id} style={[styles.teamColumn, { borderColor: columnBorderColor, borderWidth: isMyTeamColumn || onClock ? 2 : 1 }]}>
+                <View style={[
+                  styles.teamColumnHeader,
+                  { backgroundColor: isMyTeamColumn ? (colors.success || '#4CAF50') : onClock ? colors.primary : (colors.backgroundSecondary || colors.background) },
+                ]}>
+                  <Text
+                    style={[styles.teamName, (isMyTeamColumn || onClock) ? { color: '#fff' } : null]}
+                    numberOfLines={1}
+                  >
+                    {team.team_name}{isMyTeamColumn ? ' (You)' : ''}
+                  </Text>
+                  {onClock && <Text style={styles.onClockBadge}>ON THE CLOCK</Text>}
+                  {pickOrderLabel && <Text style={[styles.pickOrderBadge, (isMyTeamColumn || onClock) ? { color: 'rgba(255,255,255,0.85)' } : null]}>{pickOrderLabel}</Text>}
                 </View>
-              ))}
-            </View>
-          );
-        })}
+
+                {/* Captain slot */}
+                <View style={styles.slotCard}>
+                  <Text style={styles.slotLabel}>CAPTAIN</Text>
+                  <View style={styles.rosterRow}>
+                    <PlayerAvatar name={team.captain_name} photoUrl={getPhotoUrl(team.captain_player_id)} size={22} />
+                    <Text style={styles.rosterName} numberOfLines={1}>★ {team.captain_name || 'Captain'}</Text>
+                  </View>
+                </View>
+
+                {/* Bucket A/B/C slots */}
+                {BUCKET_ORDER.map((bucket) => {
+                  const pick = picks.find((p) => p.bucket === bucket);
+                  return (
+                    <View key={bucket} style={styles.slotCard}>
+                      <View style={[styles.bucketPill, { borderColor: bucketColor(bucket) }]}>
+                        <Text style={[styles.bucketPillText, { color: bucketColor(bucket) }]}>BUCKET {bucket}</Text>
+                      </View>
+                      {pick?.player_name ? (
+                        <View style={styles.rosterRow}>
+                          <PlayerAvatar name={pick.player_name} photoUrl={getPhotoUrl(pick.player_id)} size={22} />
+                          <Text style={styles.rosterName} numberOfLines={1}>{pick.player_name}</Text>
+                        </View>
+                      ) : (
+                        <Text style={styles.rosterPending}>Not picked yet</Text>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            );
+          })}
+        </ScrollView>
       </ScrollView>
     </View>
   );
@@ -410,12 +466,37 @@ const makeStyles = (colors) => StyleSheet.create({
     borderRadius: 12, padding: Spacing.md, marginBottom: Spacing.sm,
     borderWidth: 1, borderColor: colors.border,
   },
-  teamCardOnClock: { borderColor: colors.primary, borderWidth: 2 },
-  teamHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  boardTitle: { fontSize: Typography.md, fontWeight: '800', color: colors.textPrimary, marginBottom: Spacing.sm, marginTop: Spacing.xs },
+  teamColumn: {
+    width: 200,
+    backgroundColor: colors.cardBackground || colors.card,
+    borderRadius: 12, overflow: 'hidden', borderColor: colors.border,
+  },
+  teamColumnHeader: { paddingVertical: 8, paddingHorizontal: 10 },
   teamName: { fontSize: Typography.md, fontWeight: '700', color: colors.textPrimary },
-  onClockBadge: { fontSize: 10, fontWeight: '800', color: colors.primary },
-  pickOrderBadge: { fontSize: 10, fontWeight: '700', color: colors.textSecondary },
-  rosterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
-  rosterName: { fontSize: Typography.sm, color: colors.textPrimary },
-  rosterPending: { fontSize: Typography.sm, color: colors.textSecondary, fontStyle: 'italic', paddingLeft: 32 },
+  onClockBadge: { fontSize: 10, fontWeight: '800', color: '#fff', marginTop: 2 },
+  pickOrderBadge: { fontSize: 10, fontWeight: '700', color: colors.textSecondary, marginTop: 2 },
+  slotCard: {
+    margin: 8, marginTop: 0, marginBottom: 8, padding: 8,
+    backgroundColor: colors.backgroundSecondary || colors.background,
+    borderRadius: 8, borderWidth: 1, borderColor: colors.border, minHeight: 48,
+  },
+  slotLabel: { fontSize: 10, fontWeight: '800', color: colors.textSecondary, marginBottom: 4, letterSpacing: 0.5 },
+  bucketPill: {
+    alignSelf: 'flex-start', borderWidth: 1, borderRadius: 10,
+    paddingHorizontal: 6, paddingVertical: 1, marginBottom: 4,
+  },
+  bucketPillText: { fontSize: 10, fontWeight: '800' },
+  rosterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 },
+  rosterName: { fontSize: Typography.sm, color: colors.textPrimary, flexShrink: 1 },
+  rosterPending: { fontSize: Typography.sm, color: colors.textSecondary, fontStyle: 'italic' },
+  turnBanner: {
+    borderRadius: 12, borderWidth: 1, padding: Spacing.md, marginBottom: Spacing.md, alignItems: 'center',
+  },
+  turnBannerLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
+  turnBannerValue: { fontSize: Typography.lg, fontWeight: '800', marginTop: 2 },
+  turnPill: {
+    alignSelf: 'flex-start', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4, marginBottom: Spacing.sm,
+  },
+  turnPillText: { color: '#fff', fontWeight: '800', fontSize: Typography.sm },
 });

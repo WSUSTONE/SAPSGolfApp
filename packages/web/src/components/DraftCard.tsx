@@ -1,43 +1,77 @@
 import React, { useState, useEffect } from 'react';
 import { Paper, Typography, Box, Button, Chip, IconButton } from '@mui/material';
 import { Gavel as DraftIcon, CalendarToday as CalendarIcon, EmojiEvents as TrophyIcon, Timer as TimerIcon, Close as CloseIcon } from '@mui/icons-material';
-import { useNavigate } from 'react-router-dom';
 
-interface DraftCardProps {
-  draft: {
-    id: string;
-    season_id: string;
-    season_name: string;
-    draft_date?: string;
-    status: string;
-    current_round: number;
-    team_count: number;
-  };
+// Normalized status shared by league and tournament drafts. Tournament drafts
+// (status 'active'/'complete') are mapped to this vocabulary by the caller so a
+// single card renders both identically.
+export type DraftCardStatus = 'setup' | 'scheduled' | 'in_progress' | 'completed';
+
+export interface DraftCardData {
+  id: string;
+  kind: 'league' | 'tournament';
+  /** e.g. "2026 Spring Season" or "Club Championship" — the card appends " Draft". */
+  name: string;
+  draftDate?: string;
+  status: DraftCardStatus;
+  /** Right-hand detail line, e.g. "10 Teams • Round 3 of 6" or "10 teams • buckets A/B/C". */
+  detailLine: string;
   playerInDraft: boolean;
   isPlayersTurn?: boolean;
-  playerTeamName?: string;
-  playerPositionBucket?: number;
+  /** Shown when the player is in an active/upcoming draft. */
+  participationText?: string;
+  /** Shown when the player is in a completed draft. */
+  completedParticipationText?: string;
+  /** Caller owns navigation so the same card works for both draft kinds. */
+  onOpen: () => void;
   onDismiss?: () => void;
+  /** Optional override for the action button label. */
+  openLabel?: string;
 }
 
-export const DraftCard: React.FC<DraftCardProps> = ({
-  draft,
-  playerInDraft,
-  isPlayersTurn,
-  playerTeamName,
-  playerPositionBucket,
-  onDismiss,
-}) => {
-  const navigate = useNavigate();
+interface DraftCardProps {
+  data: DraftCardData;
+}
+
+const STATUS_LABEL: Record<DraftCardStatus, string> = {
+  setup: 'Scheduled',
+  scheduled: 'Scheduled',
+  in_progress: 'In Progress',
+  completed: 'Completed',
+};
+
+const STATUS_COLOR: Record<DraftCardStatus, 'info' | 'warning' | 'success' | 'default'> = {
+  setup: 'info',
+  scheduled: 'info',
+  in_progress: 'warning',
+  completed: 'success',
+};
+
+export const DraftCard: React.FC<DraftCardProps> = ({ data }) => {
+  const {
+    kind,
+    name,
+    draftDate,
+    status,
+    detailLine,
+    playerInDraft,
+    isPlayersTurn,
+    participationText,
+    completedParticipationText,
+    onOpen,
+    onDismiss,
+    openLabel,
+  } = data;
+
   const [countdown, setCountdown] = useState<string>('');
 
-  // Calculate countdown
+  // Countdown to the scheduled draft time (if any).
   useEffect(() => {
-    if (!draft.draft_date || draft.status === 'completed') return;
+    if (!draftDate || status === 'completed') return;
 
     const updateCountdown = () => {
       const now = new Date().getTime();
-      const draftTime = new Date(draft.draft_date!).getTime();
+      const draftTime = new Date(draftDate).getTime();
       const distance = draftTime - now;
 
       if (distance < 0) {
@@ -50,72 +84,38 @@ export const DraftCard: React.FC<DraftCardProps> = ({
       const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
       const seconds = Math.floor((distance % (1000 * 60)) / 1000);
 
-      let countdownText = '';
-      if (days > 0) {
-        countdownText = `${days}d ${hours}h ${minutes}m`;
-      } else if (hours > 0) {
-        countdownText = `${hours}h ${minutes}m ${seconds}s`;
-      } else if (minutes > 0) {
-        countdownText = `${minutes}m ${seconds}s`;
-      } else {
-        countdownText = `${seconds}s`;
-      }
-
-      setCountdown(countdownText);
+      if (days > 0) setCountdown(`${days}d ${hours}h ${minutes}m`);
+      else if (hours > 0) setCountdown(`${hours}h ${minutes}m ${seconds}s`);
+      else if (minutes > 0) setCountdown(`${minutes}m ${seconds}s`);
+      else setCountdown(`${seconds}s`);
     };
 
-    // Update immediately and then every second
     updateCountdown();
     const interval = setInterval(updateCountdown, 1000);
-
     return () => clearInterval(interval);
-  }, [draft.draft_date, draft.status]);
+  }, [draftDate, status]);
 
   const formatDraftDate = (dateString?: string) => {
     if (!dateString) return 'Date TBD';
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
+    return new Date(dateString).toLocaleDateString('en-US', {
       weekday: 'long',
       month: 'long',
       day: 'numeric',
       year: 'numeric',
       hour: 'numeric',
-      minute: '2-digit'
+      minute: '2-digit',
     });
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'setup': return 'info';
-      case 'in_progress': return 'warning';
-      case 'completed': return 'success';
-      default: return 'default';
-    }
-  };
-
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case 'setup': return 'Scheduled';
-      case 'in_progress': return 'In Progress';
-      case 'completed': return 'Completed';
-      default: return status;
-    }
-  };
-
-  const participationText = playerPositionBucket === 1
-    ? "You're drafting!"
-    : playerPositionBucket
-      ? `You're in position ${playerPositionBucket}, waiting your turn to get picked.`
-      : "You're participating in this draft";
-
-  const completedParticipationText = playerPositionBucket
-    ? `Position ${playerPositionBucket}`
-    : playerTeamName
-      ? `You're on ${playerTeamName}`
-      : 'You participated in this draft';
+  const resolvedOpenLabel = openLabel
+    ?? (status === 'in_progress'
+      ? 'View Live Draft'
+      : status === 'scheduled' || status === 'setup'
+        ? 'View Draft Details'
+        : 'View Draft');
 
   // Compact row for completed drafts
-  if (draft.status === 'completed') {
+  if (status === 'completed') {
     return (
       <Paper sx={{ p: 1.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -123,9 +123,9 @@ export const DraftCard: React.FC<DraftCardProps> = ({
             <TrophyIcon sx={{ fontSize: 18, color: 'success.main' }} />
             <Box>
               <Typography variant="body2" fontWeight="bold" sx={{ lineHeight: 1.2 }}>
-                {draft.season_name} Draft Complete
+                {name} Draft Complete
               </Typography>
-              {playerInDraft && (
+              {playerInDraft && completedParticipationText && (
                 <Typography variant="caption" color="text.secondary">
                   {completedParticipationText}
                 </Typography>
@@ -136,7 +136,7 @@ export const DraftCard: React.FC<DraftCardProps> = ({
             <Button
               variant="outlined"
               size="small"
-              onClick={() => navigate(`/draft/${draft.id}`)}
+              onClick={onOpen}
               sx={{ minWidth: 'auto', px: 1.5, whiteSpace: 'nowrap' }}
             >
               View Results
@@ -154,61 +154,63 @@ export const DraftCard: React.FC<DraftCardProps> = ({
 
   // Full layout for active/upcoming drafts
   return (
-    <Paper 
-      sx={{ 
-        p: 3, 
-        background: draft.status === 'in_progress' 
-          ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' 
+    <Paper
+      sx={{
+        p: 3,
+        background: status === 'in_progress'
+          ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'
           : undefined,
-        color: draft.status === 'in_progress' ? 'white' : undefined
+        color: status === 'in_progress' ? 'white' : undefined,
       }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <DraftIcon sx={{ fontSize: 32 }} />
           <Typography variant="h6">
-            {draft.season_name} Draft
+            {name} Draft
           </Typography>
+          {kind === 'tournament' && (
+            <Chip label="Tournament" size="small" variant="outlined" sx={{ color: 'inherit', borderColor: 'currentColor' }} />
+          )}
         </Box>
-        <Chip 
-          label={getStatusLabel(draft.status)} 
-          color={getStatusColor(draft.status)}
+        <Chip
+          label={STATUS_LABEL[status]}
+          color={STATUS_COLOR[status]}
           size="small"
         />
       </Box>
 
-      {/* Draft Date */}
-      {draft.draft_date && (
+      {/* Draft Date + countdown */}
+      {draftDate && (
         <Box sx={{ mb: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
             <CalendarIcon fontSize="small" />
             <Typography variant="body2">
-              {formatDraftDate(draft.draft_date)}
+              {formatDraftDate(draftDate)}
             </Typography>
           </Box>
-          
-          {/* Countdown Timer */}
-          {draft.status !== 'completed' && countdown && (
-            <Box 
-              sx={{ 
-                display: 'flex', 
-                alignItems: 'center', 
+
+          {countdown && (
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
                 gap: 1,
                 p: 1.5,
-                bgcolor: draft.status === 'in_progress' 
-                  ? 'rgba(255, 255, 255, 0.2)' 
+                bgcolor: status === 'in_progress'
+                  ? 'rgba(255, 255, 255, 0.2)'
                   : 'rgba(33, 150, 243, 0.1)',
                 borderRadius: 1,
                 border: '1px solid',
-                borderColor: draft.status === 'in_progress'
+                borderColor: status === 'in_progress'
                   ? 'rgba(255, 255, 255, 0.3)'
-                  : 'primary.main'
+                  : 'primary.main',
               }}
             >
               <TimerIcon fontSize="small" />
               <Box>
                 <Typography variant="caption" display="block" sx={{ lineHeight: 1.2, fontWeight: 'bold' }}>
-                  {draft.status === 'in_progress' ? 'Draft Started' : 'Starts In'}
+                  {status === 'in_progress' ? 'Draft Started' : 'Starts In'}
                 </Typography>
                 <Typography variant="h6" sx={{ lineHeight: 1.2, fontWeight: 'bold' }}>
                   {countdown}
@@ -219,13 +221,13 @@ export const DraftCard: React.FC<DraftCardProps> = ({
         </Box>
       )}
 
-      {/* Draft Details */}
+      {/* Details */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="body2" sx={{ mb: 0.5 }}>
-          {draft.team_count} Teams • Round {draft.current_round} of 6
+          {detailLine}
         </Typography>
-        
-        {playerInDraft && (
+
+        {playerInDraft && participationText && (
           <Box sx={{ mt: 1, p: 1.5, bgcolor: 'rgba(255, 255, 255, 0.1)', borderRadius: 1 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
               <TrophyIcon fontSize="small" />
@@ -233,10 +235,10 @@ export const DraftCard: React.FC<DraftCardProps> = ({
                 {participationText}
               </Typography>
             </Box>
-            {isPlayersTurn && draft.status === 'in_progress' && (
-              <Chip 
-                label="🔥 Your Team's Turn to Pick!" 
-                color="error" 
+            {isPlayersTurn && status === 'in_progress' && (
+              <Chip
+                label="🔥 Your Team's Turn to Pick!"
+                color="error"
                 size="small"
                 sx={{ mt: 0.5 }}
               />
@@ -244,32 +246,28 @@ export const DraftCard: React.FC<DraftCardProps> = ({
           </Box>
         )}
 
-        {!playerInDraft && draft.status !== 'completed' && (
+        {!playerInDraft && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1, fontStyle: 'italic' }}>
             You're not participating in this draft
           </Typography>
         )}
       </Box>
 
-      {/* Action Button */}
-      {draft.status !== 'completed' && (
-        <Button
-          variant={draft.status === 'in_progress' ? 'contained' : 'outlined'}
-          color={draft.status === 'in_progress' ? 'secondary' : 'primary'}
-          fullWidth
-          onClick={() => navigate(`/draft/${draft.id}`)}
-          sx={{
-            color: draft.status === 'in_progress' ? 'white' : undefined,
-            borderColor: draft.status === 'in_progress' ? 'white' : undefined
-          }}
-        >
-          {draft.status === 'in_progress'
-            ? 'View Live Draft'
-            : draft.status === 'scheduled' || draft.status === 'setup'
-              ? 'View Draft Details'
-              : 'View Draft'}
-        </Button>
-      )}
+      {/* Action */}
+      <Button
+        variant={status === 'in_progress' ? 'contained' : 'outlined'}
+        color={status === 'in_progress' ? 'secondary' : 'primary'}
+        fullWidth
+        onClick={onOpen}
+        sx={{
+          color: status === 'in_progress' ? 'white' : undefined,
+          borderColor: status === 'in_progress' ? 'white' : undefined,
+        }}
+      >
+        {resolvedOpenLabel}
+      </Button>
     </Paper>
   );
 };
+
+export default DraftCard;

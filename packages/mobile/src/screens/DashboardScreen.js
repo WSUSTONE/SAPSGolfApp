@@ -23,6 +23,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge, { MATCH_STATUS, getStatusBadgeProps } from '../components/ui/StatusBadge';
 import DraftCard from '../components/DraftCard';
+import TournamentDraftCard from '../components/TournamentDraftCard';
 import TournamentMatchCard from '../components/golf/TournamentMatchCard';
 import OpponentContactInline from '../components/golf/OpponentContactInline';
 import PlayerAvatar from '../components/ui/PlayerAvatar';
@@ -574,6 +575,9 @@ export default function DashboardScreen({ navigation }) {
 
         {/* Draft Card - shown for active and completed drafts */}
         <DraftCard navigation={navigation} />
+
+        {/* Tournament (Calcutta) Draft Card */}
+        <TournamentDraftCard navigation={navigation} />
 
         {/* My Tournaments Section - registered but no matches yet */}
         {registeredTournaments.length > 0 && tournamentMatches.length === 0 && !loadingTournamentMatches && (() => {

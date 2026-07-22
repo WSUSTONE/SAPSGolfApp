@@ -50,6 +50,7 @@ const SessionMatchScorecard = React.lazy(() => import('./pages/admin/SessionMatc
 const TeeSheetBuilder = React.lazy(() => import('./pages/admin/TeeSheetBuilder'));
 const PlayingGroupScorecard = React.lazy(() => import('./pages/PlayingGroupScorecard'));
 const DraftView = React.lazy(() => import('./pages/admin/DraftView'));
+const TournamentDraftView = React.lazy(() => import('./pages/TournamentDraftView'));
 const PlayerMerge = React.lazy(() => import('./pages/admin/PlayerMerge'));
 const Season = React.lazy(() => import('./pages/Season'));
 const TournamentSignup = React.lazy(() => import('./pages/TournamentSignup'));
@@ -187,6 +188,7 @@ function App() {
           {features.teamDraft && <Route path="/admin/draft/:draftId" element={<DraftView />} />}
           {pages.seasonSignup && <Route path="/season" element={<Season />} />}
           <Route path="/tournament-signup" element={<TournamentSignup />} />
+          <Route path="/tournament-draft/:tournamentId" element={<TournamentDraftView />} />
           <Route path="/tournaments/:id/best-ball-leaderboard" element={<BestBallLeaderboard />} />
         </Route>
         

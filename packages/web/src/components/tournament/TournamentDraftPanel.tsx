@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
+  Paper,
   Card,
   CardContent,
   Typography,
@@ -8,7 +9,6 @@ import {
   Alert,
   Chip,
   Stack,
-  Divider,
   CircularProgress,
   Grid,
   Select,
@@ -18,9 +18,24 @@ import {
   Tabs,
   Tab,
 } from '@mui/material';
+import {
+  CheckCircle as CheckIcon,
+  RadioButtonUnchecked as EmptyIcon,
+  Person as PlayerIcon,
+  EmojiEvents as TrophyIcon,
+} from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
+import { useAuth } from '../../contexts/AuthContext';
 
 const BUCKET_OPTIONS = ['A', 'B', 'C'];
+
+// Bucket color mirrors the league draft's PositionBadge concept, applied to
+// the A/B/C tiers instead of numeric round positions.
+const BUCKET_COLOR: Record<string, 'primary' | 'secondary' | 'warning'> = {
+  A: 'primary',
+  B: 'secondary',
+  C: 'warning',
+};
 
 type Props = { tournamentId: string };
 
@@ -78,6 +93,9 @@ type DraftState = {
 // clock); captains can also pick live from mobile.
 const TournamentDraftPanel = ({ tournamentId }: Props) => {
   const supabase = useSupabase();
+  const { player, isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
+  const canAdmin = !!hasAdminRole && !!adminModeEnabled;
+  const myPlayerId = player?.id ?? null;
   const [loading, setLoading] = useState(true);
   const [state, setState] = useState<DraftState | null>(null);
   const [signupCount, setSignupCount] = useState<number>(0);
@@ -195,7 +213,7 @@ const TournamentDraftPanel = ({ tournamentId }: Props) => {
 
   // Ghost-resolve card (assign the real player whose score each ghost uses).
   // Shown in setup and on the board so it can be set before, during, or after.
-  const ghostCard = state?.exists && (state.ghosts?.length ?? 0) > 0 ? (
+  const ghostCard = canAdmin && state?.exists && (state.ghosts?.length ?? 0) > 0 ? (
     <Card sx={{ mb: 2 }}>
       <CardContent>
         <Typography variant="subtitle1" gutterBottom>Ghosts</Typography>
@@ -245,6 +263,18 @@ const TournamentDraftPanel = ({ tournamentId }: Props) => {
 
   // ── No draft yet: finalize + start ──────────────────────────────────────────
   if (!state?.exists) {
+    if (!canAdmin) {
+      return (
+        <Card>
+          <CardContent>
+            <Typography variant="h6" gutterBottom>Draft not started</Typography>
+            <Typography variant="body2" color="text.secondary">
+              The admin hasn't started the draft yet. Once it begins, captains pick here in turn.
+            </Typography>
+          </CardContent>
+        </Card>
+      );
+    }
     return (
       <Box>
         {alert && <Alert severity={alert.severity} sx={{ mb: 2 }} onClose={() => setAlert(null)}>{alert.message}</Alert>}
@@ -319,17 +349,21 @@ const TournamentDraftPanel = ({ tournamentId }: Props) => {
                 </Typography>
               ))}
             </Stack>
-            <Stack direction="row" spacing={1}>
-              <Button variant="outlined" disabled={busy} onClick={handleRandomize}>
-                {busy ? '…' : 'Randomize Order'}
-              </Button>
-              <Button variant="contained" disabled={busy} onClick={handleStartPicking}>
-                {busy ? 'Starting…' : 'Start Draft'}
-              </Button>
-              <Button color="error" disabled={busy} onClick={handleReset} sx={{ ml: 'auto' }}>
-                Reset
-              </Button>
-            </Stack>
+            {canAdmin ? (
+              <Stack direction="row" spacing={1}>
+                <Button variant="outlined" disabled={busy} onClick={handleRandomize}>
+                  {busy ? '…' : 'Randomize Order'}
+                </Button>
+                <Button variant="contained" disabled={busy} onClick={handleStartPicking}>
+                  {busy ? 'Starting…' : 'Start Draft'}
+                </Button>
+                <Button color="error" disabled={busy} onClick={handleReset} sx={{ ml: 'auto' }}>
+                  Reset
+                </Button>
+              </Stack>
+            ) : (
+              <Typography variant="body2" color="text.secondary">Waiting for the admin to start the draft…</Typography>
+            )}
           </CardContent>
         </Card>
         {ghostCard}
@@ -342,6 +376,10 @@ const TournamentDraftPanel = ({ tournamentId }: Props) => {
   const otcAvailableBuckets = otc?.available_buckets ?? [];
   const unpickedBuckets = [...new Set((state.available || []).map((p) => p.bucket))].sort();
   const availableBuckets = otcAvailableBuckets.length > 0 ? otcAvailableBuckets : unpickedBuckets;
+
+  // Who can pick: an admin (drives any team) or the captain currently on the clock.
+  const myTurn = state.status === 'active' && !!otc && otc.captain_player_id === myPlayerId;
+  const canPick = canAdmin || myTurn;
 
   // Group picks by team for a roster view.
   const teamRosters = new Map<string, Pick[]>();
@@ -367,6 +405,23 @@ const TournamentDraftPanel = ({ tournamentId }: Props) => {
     return a.position - b.position;
   });
 
+  const isCompleted = state.status === 'complete';
+
+  // The player's own team (captain or drafted onto it), for "your roster"
+  // highlighting — mirrors the league board's myTeam/isTeamCaptain concept.
+  const myTeam = (state.teams || []).find((t) =>
+    t.captain_player_id === myPlayerId
+    || (teamRosters.get(t.team_id) || []).some((p) => p.player_id === myPlayerId)
+  );
+  const isTeamCaptain = myTeam?.captain_player_id === myPlayerId;
+
+  // Picks (across all teams) until my team's next turn — same idea as the
+  // league board's "picks until my turn", but computed directly from pick
+  // numbers since free-bucket choice doesn't follow a fixed snake slot.
+  const picksUntilMyTurn = (myTeam && isTeamCaptain && state.status === 'active' && !isCompleted && nextPickByTeam.has(myTeam.team_id))
+    ? nextPickByTeam.get(myTeam.team_id)! - currentPickNumber
+    : null;
+
   return (
     <Box>
       {alert && <Alert severity={alert.severity} sx={{ mb: 2 }} onClose={() => setAlert(null)}>{alert.message}</Alert>}
@@ -377,12 +432,14 @@ const TournamentDraftPanel = ({ tournamentId }: Props) => {
             <Typography variant="h6">Draft Board</Typography>
             <Chip
               size="small"
-              label={state.status === 'complete' ? 'Complete' : 'Active'}
-              color={state.status === 'complete' ? 'default' : 'success'}
+              label={isCompleted ? 'Complete' : 'Active'}
+              color={isCompleted ? 'default' : 'success'}
             />
-            <Button size="small" color="error" disabled={busy} onClick={handleReset} sx={{ ml: 'auto' }}>
-              Reset
-            </Button>
+            {canAdmin && (
+              <Button size="small" color="error" disabled={busy} onClick={handleReset} sx={{ ml: 'auto' }}>
+                Reset
+              </Button>
+            )}
             {state.status === 'active' && otc && (
               <Typography variant="body2" color="text.secondary">
                 Round {otc.round_number} · Pick #{otc.pick_number} · Buckets left: {availableBuckets.join(', ') || '—'}
@@ -392,92 +449,234 @@ const TournamentDraftPanel = ({ tournamentId }: Props) => {
         </CardContent>
       </Card>
 
-      {state.status === 'active' && otc && (
-        <Card sx={{ mb: 2 }}>
-          <CardContent>
-            <Typography variant="subtitle1" gutterBottom>
-              On the clock — pick from any unused bucket (admin can pick for this team)
-            </Typography>
-            {availableBuckets.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">No remaining buckets for this team.</Typography>
-            ) : (
-              <>
-                <Tabs
-                  value={selectedBucket}
-                  onChange={(_, v) => setSelectedBucket(v)}
-                  variant="scrollable"
-                  scrollButtons="auto"
-                  sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
-                >
-                  {availableBuckets.map((bucket) => (
-                    <Tab key={bucket} value={bucket} label={`Bucket ${bucket}`} />
-                  ))}
-                </Tabs>
-                {(() => {
-                  const activeBucket = availableBuckets.includes(selectedBucket || '') ? (selectedBucket as string) : availableBuckets[0];
-                  const bucketPlayers = (state.available || []).filter((p: AvailablePlayer) => p.bucket === activeBucket);
-                  return bucketPlayers.length === 0 ? (
-                    <Typography variant="body2" color="text.secondary">No available players in Bucket {activeBucket}.</Typography>
-                  ) : (
-                    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                      {bucketPlayers.map((p: AvailablePlayer) => (
-                        <Button
-                          key={p.draft_player_id}
-                          size="small"
-                          variant={p.is_ghost ? 'contained' : 'outlined'}
-                          color={p.is_ghost ? 'warning' : 'primary'}
-                          disabled={busy}
-                          onClick={() => handlePick(p.draft_player_id)}
-                        >
-                          {p.name}{!p.is_ghost && p.index != null ? ` (${p.index})` : ''}
-                        </Button>
+      {/* Turn status + pick panel + your roster — mirrors the league board's
+          three-up status row. Only shown for the captain-on-the-clock or an
+          admin (observers get a plain status line further down). */}
+      {((myTeam && isTeamCaptain) || canAdmin) && !isCompleted && (
+        <Grid container spacing={2} sx={{ mb: 3 }}>
+          <Grid item xs={12} md={3}>
+            <Paper sx={{ p: 2, bgcolor: canAdmin && !myTeam ? 'secondary.main' : (myTurn ? 'success.main' : 'info.light'), color: 'white' }}>
+              <Typography variant="overline" sx={{ opacity: 0.9 }}>
+                {canAdmin && !myTeam ? 'ADMIN MODE' : (myTurn ? 'YOUR TURN!' : picksUntilMyTurn == null && isTeamCaptain ? 'Your Team' : 'Your Next Pick')}
+              </Typography>
+              <Typography variant="h4" fontWeight="bold">
+                {canAdmin && !myTeam
+                  ? 'ANY'
+                  : myTurn
+                    ? 'NOW'
+                    : picksUntilMyTurn == null
+                      ? 'Done'
+                      : `${picksUntilMyTurn} pick${picksUntilMyTurn !== 1 ? 's' : ''}`}
+              </Typography>
+              <Typography variant="caption" sx={{ opacity: 0.9 }}>
+                {canAdmin && !myTeam ? 'Can make picks for any team' : `Pick ${otc?.pick_number ?? '—'} of ${(state.picks || []).length}`}
+              </Typography>
+            </Paper>
+          </Grid>
+
+          <Grid item xs={12} md={5}>
+            {state.status === 'active' && otc && canPick ? (
+              <Paper sx={{ p: 2 }}>
+                <Typography variant="subtitle2" gutterBottom>
+                  {myTurn ? 'Pick from any unused bucket' : 'Pick for the team on the clock (any unused bucket)'}
+                </Typography>
+                {availableBuckets.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">No remaining buckets for this team.</Typography>
+                ) : (
+                  <>
+                    <Tabs
+                      value={availableBuckets.includes(selectedBucket || '') ? selectedBucket : availableBuckets[0]}
+                      onChange={(_, v) => setSelectedBucket(v)}
+                      variant="scrollable"
+                      scrollButtons="auto"
+                      sx={{ mb: 1, borderBottom: 1, borderColor: 'divider', minHeight: 36 }}
+                    >
+                      {availableBuckets.map((bucket) => (
+                        <Tab key={bucket} value={bucket} label={`Bucket ${bucket}`} sx={{ minHeight: 36 }} />
                       ))}
-                    </Stack>
-                  );
-                })()}
-              </>
+                    </Tabs>
+                    {(() => {
+                      const activeBucket = availableBuckets.includes(selectedBucket || '') ? (selectedBucket as string) : availableBuckets[0];
+                      const bucketPlayers = (state.available || []).filter((p: AvailablePlayer) => p.bucket === activeBucket);
+                      return bucketPlayers.length === 0 ? (
+                        <Typography variant="body2" color="text.secondary">No available players in Bucket {activeBucket}.</Typography>
+                      ) : (
+                        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ maxHeight: 180, overflowY: 'auto' }}>
+                          {bucketPlayers.map((p: AvailablePlayer) => (
+                            <Button
+                              key={p.draft_player_id}
+                              size="small"
+                              variant={p.is_ghost ? 'contained' : 'outlined'}
+                              color={p.is_ghost ? 'warning' : 'primary'}
+                              disabled={busy}
+                              onClick={() => handlePick(p.draft_player_id)}
+                              startIcon={<PlayerIcon fontSize="small" />}
+                            >
+                              {p.name}{!p.is_ghost && p.index != null ? ` (${p.index})` : ''}
+                            </Button>
+                          ))}
+                        </Stack>
+                      );
+                    })()}
+                  </>
+                )}
+              </Paper>
+            ) : (
+              <Paper sx={{ p: 2, bgcolor: 'grey.100' }}>
+                <Typography variant="overline" color="text.secondary">Pick</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 2, fontStyle: 'italic' }}>
+                  Waiting for your turn...
+                </Typography>
+              </Paper>
             )}
-          </CardContent>
-        </Card>
+          </Grid>
+
+          <Grid item xs={12} md={4}>
+            {myTeam ? (
+              <Paper sx={{ p: 2 }}>
+                <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+                  {myTeam.team_name} - Your Roster
+                </Typography>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                  {BUCKET_OPTIONS.map((bucket) => {
+                    const pick = (teamRosters.get(myTeam.team_id) || []).find((p) => p.bucket === bucket);
+                    return (
+                      <Chip
+                        key={bucket}
+                        icon={<PlayerIcon />}
+                        label={`${bucket}: ${pick?.player_name || 'TBD'}`}
+                        size="small"
+                        color={pick ? BUCKET_COLOR[bucket] : 'default'}
+                        variant={pick ? 'filled' : 'outlined'}
+                      />
+                    );
+                  })}
+                </Box>
+              </Paper>
+            ) : otc && (
+              <Paper sx={{ p: 2, bgcolor: 'secondary.light' }}>
+                <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+                  Current Pick: {(state.teams || []).find((t) => t.team_id === otc.team_id)?.team_name || 'Team'}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                  Admin: select a player to make the pick for this team
+                </Typography>
+              </Paper>
+            )}
+          </Grid>
+        </Grid>
+      )}
+
+      {/* Status line for observers (not a captain, not admin) */}
+      {!myTeam && !canAdmin && !isCompleted && otc && (
+        <Alert severity="info" icon={<TrophyIcon />} sx={{ mb: 3 }}>
+          <Typography variant="subtitle1" fontWeight="bold">
+            Current Pick: {(state.teams || []).find((t) => t.team_id === otc.team_id)?.team_name || 'Team'}
+          </Typography>
+          <Typography variant="body2">
+            Pick {otc.pick_number} of {(state.picks || []).length}
+          </Typography>
+        </Alert>
+      )}
+
+      {isCompleted && (
+        <Alert severity="success" sx={{ mb: 3 }}>
+          <Typography variant="subtitle1" fontWeight="bold">Draft Complete! 🎉</Typography>
+          <Typography variant="body2">All teams have been filled. Good luck in the tournament!</Typography>
+        </Alert>
       )}
 
       {ghostCard}
 
-      <Grid container spacing={2}>
-        {orderedTeams.map((team) => {
-          const picks = [...(teamRosters.get(team.team_id) || [])].sort((a, b) => a.round_number - b.round_number);
-          const isOnClock = otc?.team_id === team.team_id && state.status === 'active';
-          const hasUpcomingPick = nextPickByTeam.has(team.team_id);
-          const nextPickNumber = nextPickByTeam.get(team.team_id);
-          const pickOrderLabel = state.status === 'active' && hasUpcomingPick && !isOnClock && nextPickNumber != null
-            ? `Pick #${nextPickNumber}`
-            : null;
-          return (
-            <Grid item xs={12} sm={6} md={4} key={team.team_id}>
-              <Card variant="outlined" sx={isOnClock ? { borderColor: 'primary.main', borderWidth: 2 } : undefined}>
-                <CardContent>
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    <Typography variant="subtitle2">{team.team_name}</Typography>
-                    {isOnClock && <Chip size="small" color="primary" label="On the clock" />}
-                    {pickOrderLabel && <Chip size="small" variant="outlined" label={pickOrderLabel} />}
-                  </Stack>
-                  <Divider sx={{ my: 1 }} />
-                  <Stack spacing={0.5}>
-                    <Typography variant="body2">
-                      ★ {team.captain_name || 'Captain'} <Typography component="span" variant="caption" color="text.secondary">(captain)</Typography>
-                    </Typography>
-                    {picks.map((p) => (
-                      <Typography key={p.pick_number} variant="body2" color={p.player_name ? 'text.primary' : 'text.secondary'}>
-                        {p.player_name || `— bucket ${p.bucket}, pending —`}
-                      </Typography>
-                    ))}
-                  </Stack>
-                </CardContent>
-              </Card>
-            </Grid>
-          );
-        })}
-      </Grid>
+      {/* Draft board — team columns, one per team, with a fixed A/B/C roster
+          slot layout (bucket choice is free, so slots are keyed by bucket
+          rather than round number). */}
+      <Paper sx={{ p: 2, overflowX: 'auto' }}>
+        <Typography variant="h6" gutterBottom>Draft Board</Typography>
+        <Box sx={{ display: 'flex', gap: 2, minWidth: 'max-content' }}>
+          {orderedTeams.map((team) => {
+            const picks = teamRosters.get(team.team_id) || [];
+            const isCurrentTeam = otc?.team_id === team.team_id && state.status === 'active';
+            const isMyTeamColumn = myTeam?.team_id === team.team_id;
+            const hasUpcomingPick = nextPickByTeam.has(team.team_id);
+            const nextPickNumber = nextPickByTeam.get(team.team_id);
+            const pickOrderLabel = state.status === 'active' && hasUpcomingPick && !isCurrentTeam && nextPickNumber != null
+              ? `Pick #${nextPickNumber}`
+              : null;
+
+            return (
+              <Box
+                key={team.team_id}
+                sx={{
+                  minWidth: 220,
+                  border: '2px solid',
+                  borderColor: isMyTeamColumn ? 'success.main' : (isCurrentTeam ? 'primary.main' : 'divider'),
+                  borderRadius: 1,
+                  bgcolor: isMyTeamColumn ? 'success.light' : (isCurrentTeam ? 'primary.light' : 'background.paper'),
+                  p: 1,
+                }}
+              >
+                <Box sx={{
+                  display: 'flex', alignItems: 'center', gap: 1, mb: 1, p: 1,
+                  bgcolor: isMyTeamColumn ? 'success.main' : (isCurrentTeam ? 'primary.main' : 'grey.100'),
+                  borderRadius: 1,
+                }}>
+                  <Typography
+                    variant="subtitle2"
+                    fontWeight="bold"
+                    color={(isMyTeamColumn || isCurrentTeam) ? 'white' : 'text.primary'}
+                    sx={{ flex: 1 }}
+                  >
+                    {team.team_name}{isMyTeamColumn && ' (You)'}
+                  </Typography>
+                  {(isCurrentTeam || isMyTeamColumn) && <TrophyIcon fontSize="small" sx={{ color: 'white' }} />}
+                </Box>
+
+                {pickOrderLabel && <Chip size="small" variant="outlined" label={pickOrderLabel} sx={{ mb: 1 }} />}
+
+                {/* Captain slot */}
+                <Box sx={{ p: 1.5, mb: 1, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
+                    <CheckIcon fontSize="small" color="success" />
+                    <Typography variant="caption" color="text.secondary">Captain</Typography>
+                  </Box>
+                  <Typography variant="body2" fontWeight="bold">★ {team.captain_name || 'Captain'}</Typography>
+                </Box>
+
+                {/* Bucket A/B/C slots */}
+                {BUCKET_OPTIONS.map((bucket) => {
+                  const pick = picks.find((p) => p.bucket === bucket);
+                  return (
+                    <Box
+                      key={bucket}
+                      sx={{
+                        p: 1.5, mb: 1,
+                        bgcolor: pick ? 'background.paper' : 'action.hover',
+                        border: '1px solid', borderColor: 'divider', borderRadius: 1,
+                        minHeight: 60, display: 'flex', flexDirection: 'column', justifyContent: 'center',
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
+                        {pick ? <CheckIcon fontSize="small" color="success" /> : <EmptyIcon fontSize="small" />}
+                        <Chip label={`Bucket ${bucket}`} size="small" color={BUCKET_COLOR[bucket]} variant="outlined" sx={{ height: 18, fontSize: 11 }} />
+                      </Box>
+                      {pick ? (
+                        <Typography variant="body2" fontWeight="bold">
+                          {pick.player_name || 'Unknown'}
+                        </Typography>
+                      ) : (
+                        <Typography variant="caption" color="text.disabled" fontStyle="italic">
+                          Not picked yet
+                        </Typography>
+                      )}
+                    </Box>
+                  );
+                })}
+              </Box>
+            );
+          })}
+        </Box>
+      </Paper>
     </Box>
   );
 };

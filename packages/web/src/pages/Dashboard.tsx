@@ -5,7 +5,7 @@ import { useServiceFactory } from '../contexts/ServiceContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { Typography, Box, Paper, Grid, Button, Skeleton, Chip } from '@mui/material';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import PhoneIphoneIcon from '@mui/icons-material/PhoneIphone';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import type { PlayerInfo, LeaderboardStats } from '@saps-golf/core/services/dashboardService';
@@ -29,6 +29,8 @@ const Dashboard = () => {
   const [leaderboardStats, setLeaderboardStats] = useState<(LeaderboardStats & { avg_points?: number; matches_won?: number }) | null>(null);
   const [lastCompletedMatch, setLastCompletedMatch] = useState<any>(null);
   const [draftInfo, setDraftInfo] = useState<any>(null);
+  const [tournamentDraftInfo, setTournamentDraftInfo] = useState<any>(null);
+  const navigate = useNavigate();
   const [draftDismissed, setDraftDismissed] = useState(() => {
     try {
       const dismissed = JSON.parse(localStorage.getItem('dismissedDrafts') || '[]');
@@ -205,6 +207,16 @@ const Dashboard = () => {
         if (draftResult.success && draftResult.data) {
           setDraftInfo(draftResult.data);
         }
+
+        // Tournament (Calcutta) draft the player is in — mirrors the league card.
+        if (supabase) {
+          try {
+            const { data: tDraft } = await (supabase as any).rpc('get_player_active_tournament_draft');
+            if (tDraft?.exists) setTournamentDraftInfo(tDraft);
+          } catch (error) {
+            logDashboard('Failed to load tournament draft info', error);
+          }
+        }
       } catch (err: any) {
         logDashboard('Error loading dashboard data', err);
         setError(err.message || 'Failed to load dashboard data');
@@ -329,22 +341,72 @@ const Dashboard = () => {
       </Paper>
 
       {/* Draft Card — full width */}
-      {draftInfo && !draftDismissed.includes(draftInfo.draft?.id) && (
-        <Box sx={{ mb: { xs: 1.5, sm: 2, md: 3 } }}>
-          <DraftCard
-            draft={draftInfo.draft}
-            playerInDraft={draftInfo.playerInDraft}
-            isPlayersTurn={draftInfo.isPlayersTurn}
-            playerTeamName={draftInfo.playerTeamName}
-            playerPositionBucket={draftInfo.playerPositionBucket}
-            onDismiss={draftInfo.draft?.status === 'completed' ? () => {
-              const next = [...draftDismissed, draftInfo.draft.id];
-              setDraftDismissed(next);
-              localStorage.setItem('dismissedDrafts', JSON.stringify(next));
-            } : undefined}
-          />
-        </Box>
-      )}
+      {draftInfo && !draftDismissed.includes(draftInfo.draft?.id) && (() => {
+        const d = draftInfo.draft;
+        const bucket = draftInfo.playerPositionBucket;
+        return (
+          <Box sx={{ mb: { xs: 1.5, sm: 2, md: 3 } }}>
+            <DraftCard
+              data={{
+                id: d.id,
+                kind: 'league',
+                name: d.season_name,
+                draftDate: d.draft_date,
+                status: d.status,
+                detailLine: `${d.team_count} Teams • Round ${d.current_round} of 6`,
+                playerInDraft: draftInfo.playerInDraft,
+                isPlayersTurn: draftInfo.isPlayersTurn,
+                participationText: bucket === 1
+                  ? "You're drafting!"
+                  : bucket
+                    ? `You're in position ${bucket}, waiting your turn to get picked.`
+                    : "You're participating in this draft",
+                completedParticipationText: bucket
+                  ? `Position ${bucket}`
+                  : draftInfo.playerTeamName
+                    ? `You're on ${draftInfo.playerTeamName}`
+                    : 'You participated in this draft',
+                onOpen: () => navigate(`/draft/${d.id}`),
+                onDismiss: d.status === 'completed' ? () => {
+                  const next = [...draftDismissed, d.id];
+                  setDraftDismissed(next);
+                  localStorage.setItem('dismissedDrafts', JSON.stringify(next));
+                } : undefined,
+              }}
+            />
+          </Box>
+        );
+      })()}
+
+      {/* Tournament (Calcutta) Draft Card — full width */}
+      {tournamentDraftInfo?.exists && (() => {
+        const normalizedStatus = tournamentDraftInfo.status === 'active'
+          ? 'in_progress'
+          : tournamentDraftInfo.status === 'complete'
+            ? 'completed'
+            : 'setup';
+        return (
+          <Box sx={{ mb: { xs: 1.5, sm: 2, md: 3 } }}>
+            <DraftCard
+              data={{
+                id: tournamentDraftInfo.draft_id,
+                kind: 'tournament',
+                name: tournamentDraftInfo.tournament_name,
+                status: normalizedStatus as 'setup' | 'in_progress' | 'completed',
+                detailLine: `${tournamentDraftInfo.team_count} teams of 4 • buckets A/B/C`,
+                playerInDraft: !!tournamentDraftInfo.player_in_draft,
+                isPlayersTurn: !!tournamentDraftInfo.is_players_turn,
+                participationText: tournamentDraftInfo.is_players_turn
+                  ? "You're on the clock!"
+                  : tournamentDraftInfo.player_in_draft
+                    ? "You're in this draft"
+                    : "You're signed up for this tournament",
+                onOpen: () => navigate(`/tournament-draft/${tournamentDraftInfo.tournament_id}`),
+              }}
+            />
+          </Box>
+        );
+      })()}
 
       {/* Tournament Matches — full width */}
       <Box sx={{ mb: { xs: 1.5, sm: 2, md: 3 } }}>
