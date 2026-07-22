@@ -82,6 +82,7 @@ export default function Layout() {
     ...(features.headToHeadMatchPlay ? [{ text: 'Schedule', icon: <SportsGolfIcon />, path: '/schedule' }] : []),
     { text: 'Tournaments', icon: <EventIcon />, path: '/tournaments' },
     { text: 'Leaderboard', icon: <EmojiEventsIcon />, path: '/leaderboard' },
+    ...(features.teams ? [{ text: 'Playoffs', icon: <EmojiEventsIcon />, path: '/playoffs' }] : []),
     { text: 'Index History', icon: <TrendingUpIcon />, path: '/index-history' },
     { text: 'Historical Stats', icon: <HistoryIcon />, path: '/historical-stats' },
     { text: 'Features', icon: <DescriptionIcon />, path: '/features' },
