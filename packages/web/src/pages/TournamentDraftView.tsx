@@ -1,7 +1,7 @@
 import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Box, Button, Typography } from '@mui/material';
-import { ArrowBack as BackIcon } from '@mui/icons-material';
+import { Box, Typography, Button } from '@mui/material';
+import MainHero from '../components/common/MainHero';
 import TournamentDraftPanel from '../components/tournament/TournamentDraftPanel';
 
 // Player-facing tournament (Calcutta) draft. Mirrors the league draft's
@@ -21,11 +21,14 @@ export const TournamentDraftView: React.FC = () => {
   }
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Button startIcon={<BackIcon />} onClick={() => navigate('/')} sx={{ mb: 2 }}>
-        Back to Dashboard
-      </Button>
-      <Typography variant="h4" sx={{ mb: 2 }}>Tournament Draft</Typography>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <MainHero
+        title="Tournament Draft"
+        subtitle="Calcutta draft — captains pick live, everyone else observes"
+        showBackButton
+        backHref="/tournaments"
+        backButtonText="Back to Tournaments"
+      />
       <TournamentDraftPanel tournamentId={tournamentId} />
     </Box>
   );

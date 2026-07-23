@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Box, Card, CardContent, Typography, Chip, Stack, Alert, CircularProgress,
-  Select, MenuItem, FormControl, InputLabel, Button, Divider,
+  Select, MenuItem, FormControl, InputLabel, Button, Divider, TextField,
 } from '@mui/material';
 import { EmojiEvents as TrophyIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -93,7 +93,11 @@ const PlayoffBracket = ({ seasonId }: Props) => {
   const [loading, setLoading] = useState(true);
   const [bracket, setBracket] = useState<Bracket | null>(null);
   const [teams, setTeams] = useState<TeamOption[]>([]);
+  const [courses, setCourses] = useState<{ id: string; name: string }[]>([]);
+  const [genCourse, setGenCourse] = useState('');
+  const [genDate, setGenDate] = useState('');
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (silent = false) => {
@@ -103,11 +107,19 @@ const PlayoffBracket = ({ seasonId }: Props) => {
       const b = (data as Bracket) ?? { exists: false };
       setBracket(b);
       if (b.exists && b.season_id) {
-        const { data: t } = await (supabase as any)
-          .from('team_leaderboard_view')
-          .select('team_id, team_name, first_half_rank, second_half_rank')
-          .eq('season_id', b.season_id);
+        const [{ data: t }, { data: c }, { data: maps }] = await Promise.all([
+          (supabase as any).from('team_leaderboard_view')
+            .select('team_id, team_name, first_half_rank, second_half_rank')
+            .eq('season_id', b.season_id),
+          (supabase as any).from('courses').select('id, name').order('name'),
+          (supabase as any).from('season_tee_mappings').select('course_id').eq('season_id', b.season_id),
+        ]);
         setTeams(Array.isArray(t) ? t : []);
+        // Only courses with season tee mappings can resolve tees/handicaps, so
+        // offer just those (falling back to all if none are mapped).
+        const mappedIds = new Set((Array.isArray(maps) ? maps : []).map((m: any) => m.course_id));
+        const allCourses = Array.isArray(c) ? c : [];
+        setCourses(mappedIds.size ? allCourses.filter((x: any) => mappedIds.has(x.id)) : allCourses);
       }
     } catch (err: any) {
       if (!silent) setError(err.message || 'Failed to load bracket');
@@ -115,6 +127,24 @@ const PlayoffBracket = ({ seasonId }: Props) => {
       if (!silent) setLoading(false);
     }
   }, [supabase, seasonId]);
+
+  const generateMatches = async (round: 1 | 2) => {
+    if (!bracket?.season_id || !genCourse || !genDate) {
+      setError('Pick a course and date first.');
+      return;
+    }
+    setBusy(true); setError(null); setInfo(null);
+    try {
+      const { data, error: e } = await (supabase as any).rpc('admin_generate_playoff_matches', {
+        p_season_id: bracket.season_id, p_round: round, p_course_id: genCourse, p_match_date: genDate,
+      });
+      if (e) throw e;
+      setInfo(`Week ${data?.week}: created ${data?.created} match(es)${data?.skipped ? `, skipped ${data.skipped} already existing` : ''}. Now set tee times / True Up in Match Schedule.`);
+      await load(true);
+    } catch (err: any) {
+      setError(err.message || 'Failed to generate matches');
+    } finally { setBusy(false); }
+  };
 
   useEffect(() => { load(); }, [load]);
 
@@ -162,6 +192,41 @@ const PlayoffBracket = ({ seasonId }: Props) => {
   return (
     <Box>
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>{error}</Alert>}
+      {info && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setInfo(null)}>{info}</Alert>}
+
+      {/* Admin: generate the bracket's team matches */}
+      {canAdmin && (
+        <Card sx={{ mb: 3 }}>
+          <CardContent>
+            <Typography variant="h6" gutterBottom>Generate Bracket Matches</Typography>
+            <Typography variant="body2" color="text.secondary" paragraph>
+              Creates a team match for each bracket pairing (marked playoff) and builds the player pairings + tee times.
+              Do the semis now; generate the finals after the semis are scored (their teams resolve from the winners).
+            </Typography>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} flexWrap="wrap" useFlexGap>
+              <FormControl size="small" sx={{ minWidth: 180 }}>
+                <InputLabel>Course</InputLabel>
+                <Select label="Course" value={genCourse} onChange={(e) => setGenCourse(e.target.value)}>
+                  {courses.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
+                </Select>
+              </FormControl>
+              <TextField
+                size="small" type="date" label="Date" InputLabelProps={{ shrink: true }}
+                value={genDate} onChange={(e) => setGenDate(e.target.value)}
+              />
+              <Button variant="contained" disabled={busy || !genCourse || !genDate} onClick={() => generateMatches(1)}>
+                Generate Week {bracket.week_one} semis
+              </Button>
+              <Button variant="outlined" disabled={busy || !genCourse || !genDate} onClick={() => generateMatches(2)}>
+                Generate Week {bracket.week_two} finals
+              </Button>
+            </Stack>
+            <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+              Only courses with season tee mappings are listed — required to resolve tees and handicaps.
+            </Typography>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Admin seed editor */}
       {canAdmin && (

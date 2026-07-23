@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Box, Card, CardContent, Typography, Chip, Stack, Alert, CircularProgress,
-  Select, MenuItem, FormControl, InputLabel, Button, ToggleButtonGroup, ToggleButton, IconButton, Divider,
+  Select, MenuItem, FormControl, InputLabel, Button, ToggleButtonGroup, ToggleButton, IconButton, Divider, TextField,
 } from '@mui/material';
 import { Delete as DeleteIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -42,7 +42,11 @@ const BestBallMatchups = ({ seasonId }: Props) => {
   const [week, setWeek] = useState<number | null>(null);
   const [home, setHome] = useState('');
   const [away, setAway] = useState('');
+  const [courses, setCourses] = useState<{ id: string; name: string }[]>([]);
+  const [genCourse, setGenCourse] = useState('');
+  const [genDate, setGenDate] = useState('');
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (wk: number | null, silent = false) => {
@@ -61,6 +65,37 @@ const BestBallMatchups = ({ seasonId }: Props) => {
   }, [supabase, seasonId]);
 
   useEffect(() => { load(week); }, [load, week]);
+
+  // Mapped courses (season tee mappings) for generating real matches.
+  useEffect(() => {
+    if (!data?.season_id) return;
+    (async () => {
+      const [{ data: c }, { data: maps }] = await Promise.all([
+        (supabase as any).from('courses').select('id, name').order('name'),
+        (supabase as any).from('season_tee_mappings').select('course_id').eq('season_id', data.season_id),
+      ]);
+      const mappedIds = new Set((Array.isArray(maps) ? maps : []).map((m: any) => m.course_id));
+      const all = Array.isArray(c) ? c : [];
+      setCourses(mappedIds.size ? all.filter((x: any) => mappedIds.has(x.id)) : all);
+    })();
+  }, [supabase, data?.season_id]);
+
+  const generateMatches = async () => {
+    if (!data?.season_id || data.week == null || !genCourse || !genDate) {
+      setError('Pick a course and date first.');
+      return;
+    }
+    setBusy(true); setError(null); setInfo(null);
+    try {
+      const { data: res, error: e } = await (supabase as any).rpc('admin_generate_best_ball_matches', {
+        p_season_id: data.season_id, p_week: data.week, p_course_id: genCourse, p_match_date: genDate,
+      });
+      if (e) throw e;
+      setInfo(`Week ${res?.week}: created ${res?.created} match(es)${res?.skipped ? `, skipped ${res.skipped} existing` : ''}. They're now in the Schedule — players score via their normal scorecard.`);
+    } catch (err: any) {
+      setError(err.message || 'Failed to generate matches');
+    } finally { setBusy(false); }
+  };
 
   const addMatchup = async () => {
     if (!data?.season_id || !home || !away || data.week == null) return;
@@ -97,6 +132,7 @@ const BestBallMatchups = ({ seasonId }: Props) => {
   return (
     <Box>
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>{error}</Alert>}
+      {info && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setInfo(null)}>{info}</Alert>}
 
       <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }} flexWrap="wrap">
         <ToggleButtonGroup
@@ -142,6 +178,37 @@ const BestBallMatchups = ({ seasonId }: Props) => {
                 <Button variant="contained" disabled={busy || !home || !away} onClick={addMatchup}>Add</Button>
               </Stack>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Admin: turn the schedule into real matches (schedule + scorecards) */}
+      {canAdmin && matchups.length > 0 && (
+        <Card sx={{ mb: 2 }}>
+          <CardContent>
+            <Typography variant="subtitle1" gutterBottom>Create matches — Week {data.week}</Typography>
+            <Typography variant="body2" color="text.secondary" paragraph>
+              Turns the matchups below into real team matches (flagged best-ball, single nine) so they appear in the
+              Schedule and on dashboards, and players score through the normal scorecard. Scored as 3 best-ball pairs.
+            </Typography>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} flexWrap="wrap" useFlexGap>
+              <FormControl size="small" sx={{ minWidth: 180 }}>
+                <InputLabel>Course</InputLabel>
+                <Select label="Course" value={genCourse} onChange={(e) => setGenCourse(e.target.value)}>
+                  {courses.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
+                </Select>
+              </FormControl>
+              <TextField
+                size="small" type="date" label="Date" InputLabelProps={{ shrink: true }}
+                value={genDate} onChange={(e) => setGenDate(e.target.value)}
+              />
+              <Button variant="contained" disabled={busy || !genCourse || !genDate} onClick={generateMatches}>
+                Create Week {data.week} matches
+              </Button>
+            </Stack>
+            <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+              Only courses with season tee mappings are listed. Re-running skips matchups that already have a match.
+            </Typography>
           </CardContent>
         </Card>
       )}
