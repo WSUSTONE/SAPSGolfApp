@@ -150,8 +150,8 @@ function buildMarkdown(version, date, grouped, from) {
 
 // ─── Main ────────────────────────────────────────────────────────────────────
 
-function main() {
-  const opts = parseArgs();
+function main(overrides = {}) {
+  const opts = { ...parseArgs(), ...overrides };
 
   const lastTag = opts.from || getLastTag();
   const version = opts.version || getVersion();

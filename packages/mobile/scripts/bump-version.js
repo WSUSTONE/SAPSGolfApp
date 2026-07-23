@@ -30,9 +30,10 @@ function bumpVersion(type = 'patch') {
       break;
   }
 
-  // Generate release notes first (staged into the same commit below)
+  // Generate release notes first (staged into the same commit below).
+  // Pass the new version explicitly — package.json still holds the old one here.
   console.log('\n📝 Generating release notes...');
-  generateReleaseNotes();
+  generateReleaseNotes({ version: newVersion });
 
   // Update package.json
   packageJson.version = newVersion;
