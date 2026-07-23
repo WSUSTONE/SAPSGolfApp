@@ -32,6 +32,7 @@ import {
   HelpOutline as HelpOutlineIcon,
   AccessTime as AccessTimeIcon,
   TrendingUp as TrendingUpIcon,
+  ListAlt as ListAltIcon,
 } from '@mui/icons-material';
 import { Link, useNavigate, Outlet, useLocation } from 'react-router-dom';
 import { useTheme } from '@mui/material/styles';
@@ -85,6 +86,7 @@ export default function Layout() {
     ...(features.teams ? [{ text: 'Playoffs', icon: <EmojiEventsIcon />, path: '/playoffs' }] : []),
     { text: 'Index History', icon: <TrendingUpIcon />, path: '/index-history' },
     { text: 'Historical Stats', icon: <HistoryIcon />, path: '/historical-stats' },
+    { text: 'Draft Guide', icon: <ListAltIcon />, path: '/draft-guide' },
     { text: 'Features', icon: <DescriptionIcon />, path: '/features' },
     { text: 'How-Tos', icon: <MenuBookIcon />, path: '/how-tos' },
     { text: 'Documents', icon: <DescriptionIcon />, path: '/flyers' },

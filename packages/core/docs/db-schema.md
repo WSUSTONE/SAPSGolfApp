@@ -836,6 +836,15 @@ Stores a season-end snapshot of player results, rankings, and last-20 details.
 | high_points_in_match | numeric(6,3) | YES | | Highest points in a single match |
 | last20 | jsonb | YES | | Recent 20 rounds snapshot (date, gross, net, points) |
 | best_differentials | jsonb | YES | | Optional differential details |
+| forfeits | int | NO | 0 | Number of matches where player was marked absent (forfeit) |
+| tournament_rounds_played | int | NO | 0 | Number of tournament rounds with a computed differential in this season |
+| tournament_avg_gross | numeric(6,3) | YES | | Average gross score across tournament rounds in this season |
+| tournament_low_gross | int | YES | | Lowest gross score from tournament rounds in this season |
+| tournament_avg_net | numeric(6,3) | YES | | Average net score across tournament rounds in this season |
+| tournament_low_net | int | YES | | Lowest net score from tournament rounds in this season |
+| tournament_best_diff | numeric(6,2) | YES | | Best (lowest) differential from tournament rounds in this season |
+| tournament_index | numeric(5,2) | YES | | Tournament-only index computed by `compute_player_tournament_index` for this season |
+| last_tournament_scores | jsonb | YES | | JSON array of recent tournament rounds (last 3 seasons) with date, name, gross, net, diff |
 | notes | text | YES | | Additional notes |
 | created_at | timestamptz | NO | now() | Created timestamp |
 | updated_at | timestamptz | NO | now() | Updated timestamp |
@@ -2277,6 +2286,8 @@ Tracks a player's handicap index **per league week per season** — one row per 
 - `get_player_last_20_gross_as_of(p_player_id, p_as_of_date)`, `get_player_9h_differentials_as_of(...)`, `compute_player_index_from_gross_as_of(...)`, `get_player_tournament_differentials_as_of(...)`, `compute_player_tournament_index_as_of(...)`, `compute_player_combined_index_as_of(...)` — parallel, date-bounded mirrors of the live index-calculation pipeline, used by the backfill above and by `finalize_season_recap` (to compute `player_season_recap.starting_index`). Kept fully separate from the live functions so this tooling can't affect real-time index calculation.
 
 Note: the older `record_player_starting_index` RPC (single starting-index-per-season model) was **dropped** — that concept moved to `player_season_recap.starting_index`, computed by `finalize_season_recap`.
+
+**`refresh_player_season_recap(p_season_id uuid)`** — Upserts `player_season_recap` rows from live `player_matches` data using `INSERT ... ON CONFLICT (season_id, player_id) DO UPDATE`. Safe to run mid-season or at season end without losing existing rows (unlike `finalize_season_recap` which deletes + reinserts). Computes all existing fields plus `forfeits` (count of `player_absent = true` rows), `tournament_rounds_played`, `tournament_avg_gross`, `tournament_best_diff` (from `tournament_round_results`), and `tournament_index` (via `compute_player_tournament_index`). Also recomputes `final_rank_overall`, `final_rank_by_position`, and `index_performance_ratio`. Granted to `authenticated`.
 
 ### index_change_leaderboard
 

@@ -1298,6 +1298,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           opponentAbsent={opponentAbsent}
           onShowHoleByHole={() => setIsLandscape(false)}
           isBestBall={isBestBall}
+          bestBallLive={bestBallLive}
         />
       ) : (
         <VerticalHoleView

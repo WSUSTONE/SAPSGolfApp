@@ -228,6 +228,9 @@ interface HorizontalScorecardViewProps {
   opponentAbsent?: boolean;
   onShowHoleByHole?: () => void;
   isBestBall?: boolean;
+  bestBallLive?: {
+    strokesByPlayer: Record<string, Record<number, number>>;
+  } | null;
 }
 
 export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
@@ -248,6 +251,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   opponentAbsent = false,
   onShowHoleByHole,
   isBestBall = false,
+  bestBallLive = null,
 }) => {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -317,7 +321,21 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
     holeNumbers,
     match?.nine_played // Pass which nine is being played for correct odd/even logic
   );
-  
+
+  // Best ball: each player gets their FULL course-handicap strokes, computed
+  // locally from their handicap + the holes' stroke indexes (so it's correct for
+  // every player independently). Normal match uses the head-to-head differential.
+  const strokesForPlayerHole = (player: Player, holeNumber: number): number => {
+    if (isBestBall) {
+      const hcp = player?.handicap || 0;
+      if (hcp <= 0) return 0;
+      const order = holes.map(h => ({ n: h.number, si: h.strokeIndex })).sort((a, b) => a.si - b.si);
+      const rank = order.findIndex(o => o.n === holeNumber); // 0 = hardest hole
+      if (rank < 0) return 0;
+      return (rank < hcp ? 1 : 0) + (rank < hcp - 9 ? 1 : 0);
+    }
+    return higherId && player?.id === higherId ? (strokeCounts.get(holeNumber) || 0) : 0;
+  };
 
   const calculateTotal = (playerId: string, type: 'gross' | 'net') => {
     let total = 0;
@@ -508,9 +526,9 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                   <View style={styles.holesRow}>
                     {holes.map(hole => {
                       const score = getScore(hole.number, player.id);
-                      const holeStrokes = strokeCounts.get(hole.number) || 0;
-                      const getsStroke = higherId && player.id === higherId && holeStrokes > 0;
-                      const net = score ? calculateNetScore(score, getsStroke ? holeStrokes : 0) : null;
+                      const holeStrokes = strokesForPlayerHole(player, hole.number);
+                      const getsStroke = holeStrokes > 0;
+                      const net = score ? calculateNetScore(score, holeStrokes) : null;
                       const isCapped = score != null && score > 0 && score > getMaxScore(hole, player.handicap, match?.nine_played);
                       const key = `${hole.number}-${player.id}`;
                       const isQueued = queuedKeys.includes(key);
