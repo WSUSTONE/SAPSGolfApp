@@ -157,6 +157,24 @@ const makeStyles = (colors) => StyleSheet.create({
   },
 });
 
+// Full-handicap per-hole stroke allocation (net best ball uses each player's
+// full course handicap, not the head-to-head differential). strokeIndexes is in
+// hole order; returns { positionalHole(1-based) → strokes }.
+const fullHandicapStrokes = (hcp, strokeIndexes) => {
+  const counts = {};
+  if (!hcp || hcp <= 0) return counts;
+  const order = strokeIndexes
+    .map((si, idx) => ({ hole: idx + 1, si: si || 99 }))
+    .sort((a, b) => a.si - b.si);
+  for (let i = 0; i < Math.min(9, hcp) && i < order.length; i++) counts[order[i].hole] = 1;
+  if (hcp > 9) {
+    for (let i = 0; i < Math.min(9, hcp - 9) && i < order.length; i++) {
+      counts[order[i].hole] = (counts[order[i].hole] || 0) + 1;
+    }
+  }
+  return counts;
+};
+
 const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -167,6 +185,14 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const [players, setPlayers] = useState([]);
   const [matchInfo, setMatchInfo] = useState(match);
   const [isLoading, setIsLoading] = useState(true);
+  // Resolved in loadMatchData from the DB so continuing a best-ball match from
+  // the normal match flow (which doesn't pass is_best_ball) still loads 4 players.
+  const [isBestBall, setIsBestBall] = useState(!!(match?.is_best_ball));
+  // Map playerId → player_match row id, and playerId → home-side? (p_hole vs o_hole)
+  // for best-ball save routing (6-row model: player_id=home, opponent_id=away).
+  const playerMatchIdMapRef = React.useRef(new Map());
+  const playerSideMapRef = React.useRef(new Map());
+  const bestBallMatchIdRef = React.useRef(null); // real matches.id for best-ball finalize
   const [isSaving, setIsSaving] = useState(false);
   // Confirm scorecard state — mirrors web playerConfirmed / opponentConfirmed
   const [playerConfirmed, setPlayerConfirmed] = useState(false);
@@ -219,8 +245,20 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   };
 
   const isDbPlayerSide = (playerId) => {
+    // Best-ball (6-row model): a home-side player saves to p_hole (true), an
+    // away-side player saves to o_hole (false) of their position row.
+    if (isBestBall) return playerSideMapRef.current.get(playerId) ?? true;
     const rowPlayerId = rowPlayerIdRef.current || match?.player_id || null;
     return !!playerId && !!rowPlayerId && playerId === rowPlayerId;
+  };
+
+  // Best-ball pair partner lookup: given a position and pairing set, return the
+  // partner position. Set 1: (1&6)(2&5)(3&4). Set 2: (1&4)(2&5)(3&6).
+  const bestBallPartnerPosition = (position, pairingSet) => {
+    const pairs = pairingSet === 2
+      ? { 1: 4, 4: 1, 2: 5, 5: 2, 3: 6, 6: 3 }
+      : { 1: 6, 6: 1, 2: 5, 5: 2, 3: 4, 4: 3 };
+    return pairs[position] || null;
   };
 
   // scores table always uses positional columns 1-9; back nine course holes 10-18 must be offset.
@@ -348,7 +386,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             p_is_player: item.isPlayer,
           };
           const { error } = await supabase.rpc('update_player_score', {
-            p_player_match_id: match.id,
+            p_player_match_id: item.pmId || match.id,
             p_hole_number,
             p_score,
             p_is_player,
@@ -387,6 +425,37 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
 
       // Ensure we have full match data with course_id
       let effectiveMatch = match;
+
+      // Resolve best-ball + the real match id + pairing set from the DB. The
+      // route only carries is_best_ball/pairing_set when opened from BestBallCard;
+      // continuing from the normal match flow doesn't, so resolve it here.
+      let resolvedBestBall = !!(match?.is_best_ball);
+      let realMatchId = match?.match_id || null;
+      let resolvedPairingSet = match?.pairing_set || null;
+      try {
+        if (match?.id) {
+          const { data: pmMeta } = await supabase
+            .from('player_matches').select('match_id').eq('id', match.id).single();
+          if (pmMeta?.match_id) {
+            realMatchId = pmMeta.match_id;
+            const { data: mMeta } = await supabase
+              .from('matches').select('is_best_ball, week_number, season_id').eq('id', pmMeta.match_id).single();
+            if (mMeta?.is_best_ball) {
+              resolvedBestBall = true;
+              if (!resolvedPairingSet) {
+                const { data: seasonRow } = await supabase
+                  .from('seasons').select('playoff_start_week').eq('id', mMeta.season_id).single();
+                resolvedPairingSet = (seasonRow?.playoff_start_week != null && mMeta.week_number > seasonRow.playoff_start_week) ? 2 : 1;
+              }
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('[ScoringScreen] best-ball meta resolve failed:', e);
+      }
+      bestBallMatchIdRef.current = realMatchId;
+      if (resolvedBestBall !== isBestBall) setIsBestBall(resolvedBestBall);
+
       if (!match.course_id && match.id) {
         console.log('[ScoringScreen] Fetching full match data for:', match.id);
         const { data: fullMatch, error: matchError } = await supabase
@@ -453,6 +522,129 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         strokeIndex: hole.stroke_index || hole.handicap || 1,
         distance: resolveDistanceYards(hole)
       }));
+
+      // ── Best-ball mode: load 4 players (you + partner vs opponent 1 + opponent 2) ──
+      if (resolvedBestBall) {
+        // Fetch all player_matches rows for this match (12 rows: 6 positions × 2 sides)
+        const { data: allPM, error: pmError } = await supabase
+          .from('player_matches')
+          .select(`
+            id, player_id, opponent_id, position, nine_played, status,
+            player_handicap, opponent_handicap,
+            player_tee_id, opponent_tee_id,
+            player:players!player_matches_player_id_fkey(id, name, first_name, last_name),
+            opponent:players!player_matches_opponent_id_fkey(id, name, first_name, last_name)
+          `)
+          .eq('match_id', realMatchId || match.match_id || effectiveMatch.id);
+
+        if (pmError) throw pmError;
+        if (!allPM || allPM.length === 0) throw new Error('No player_matches found for best-ball match');
+
+        // Determine nine_played from any row (they should all be the same)
+        const ninePlayed = allPM[0]?.nine_played || match?.nine_played || 'front';
+        effectiveMatch.nine_played = ninePlayed;
+        setMatchInfo(effectiveMatch);
+
+        // Fetch tee names
+        const teeIds = [...new Set(allPM.flatMap(r => [r.player_tee_id, r.opponent_tee_id]).filter(Boolean))];
+        let teeNameMap = {};
+        if (teeIds.length > 0) {
+          const { data: teeRows } = await supabase.from('tees').select('id, name').in('id', teeIds);
+          for (const t of teeRows || []) teeNameMap[t.id] = t.name;
+        }
+
+        // 6-row model: one row per position (player_id = HOME → p_hole,
+        // opponent_id = AWAY → o_hole). Find the caller's position row; the caller
+        // may be on either side.
+        const myRow = allPM.find(r => r.player_id === player?.id || r.opponent_id === player?.id);
+        if (!myRow) throw new Error('Your player_match row not found in this best-ball match');
+        const callerIsHome = myRow.player_id === player?.id;
+        const myPosition = myRow.position;
+        const pairingSet = resolvedPairingSet || match?.pairing_set || 1;
+        const partnerPosition = bestBallPartnerPosition(myPosition, pairingSet);
+
+        // One row per position — the partner's row is simply that position's row.
+        const partnerRow = allPM.find(r => r.position === partnerPosition);
+
+        const bbPlayers = [];
+        const pmIdMap = new Map();   // playerId → position row id
+        const sideMap = new Map();   // playerId → true if home side (p_hole)
+
+        // Add one side (home/away) of a position row as a player.
+        const addSide = (row, isHome, fallbackName) => {
+          if (!row) return;
+          const id = isHome ? row.player_id : row.opponent_id;
+          if (!id) return;
+          const person = isHome ? row.player : row.opponent;
+          const teeId = isHome ? row.player_tee_id : row.opponent_tee_id;
+          bbPlayers.push({
+            id,
+            name: formatPlayerName(person) || fallbackName,
+            firstName: person?.first_name ?? null,
+            lastName: person?.last_name ?? null,
+            handicap: (isHome ? row.player_handicap : row.opponent_handicap) ?? 0,
+            teeName: teeId ? (teeNameMap[teeId] ?? null) : null,
+          });
+          pmIdMap.set(id, row.id);
+          sideMap.set(id, isHome);
+        };
+
+        // Order: [you, partner, your opponent, partner's opponent].
+        addSide(myRow, callerIsHome, 'You');
+        addSide(partnerRow, callerIsHome, 'Partner');
+        addSide(myRow, !callerIsHome, 'Opponent');
+        addSide(partnerRow, !callerIsHome, 'Opponent 2');
+
+        playerMatchIdMapRef.current = pmIdMap;
+        playerSideMapRef.current = sideMap;
+
+        // Load existing scores: each position row holds home (p_hole) + away (o_hole).
+        const bbExistingScores = [];
+        const rowsToLoad = [...new Set([myRow.id, partnerRow?.id].filter(Boolean))];
+        for (const pmId of rowsToLoad) {
+          try {
+            const { data: matchScores, error: scoresError } = await supabase
+              .rpc('get_player_match_scores', { p_player_match_id: pmId });
+            if (!scoresError && matchScores && matchScores.length > 0) {
+              const scoreRecord = matchScores[0];
+              const rowObj = allPM.find(r => r.id === pmId);
+              const homeId = rowObj?.player_id;
+              const awayId = rowObj?.opponent_id;
+              for (let dbHoleNum = 1; dbHoleNum <= 9; dbHoleNum++) {
+                const pScore = scoreRecord[`p_hole${dbHoleNum}`];
+                const oScore = scoreRecord[`o_hole${dbHoleNum}`];
+                const actualHoleNum = ninePlayed === 'back' ? (dbHoleNum + 9) : dbHoleNum;
+                if (pScore && pScore > 0 && homeId) bbExistingScores.push({ hole_number: actualHoleNum, player_id: homeId, gross_score: pScore });
+                if (oScore && oScore > 0 && awayId) bbExistingScores.push({ hole_number: actualHoleNum, player_id: awayId, gross_score: oScore });
+              }
+            }
+          } catch (e) {
+            console.warn('[ScoringScreen] Best-ball score load failed for pmId:', pmId, e);
+          }
+        }
+
+        // Initialize scores array
+        const bbInitialScores = [];
+        holes.forEach(hole => {
+          if (!hole) return;
+          bbPlayers.forEach(p => {
+            const existing = bbExistingScores.find(s => s.hole_number === hole.number && s.player_id === p.id);
+            bbInitialScores.push({
+              holeNumber: hole.number,
+              playerId: p.id,
+              strokes: existing?.gross_score || 0,
+            });
+          });
+        });
+
+        setHoles(holes);
+        setPlayers(bbPlayers);
+        setScores(bbInitialScores);
+        setIsLoading(false);
+        return; // Skip the normal 2-player flow below
+      }
+
+      // ── Normal 2-player mode ──────────────────────────────────────────────────
 
       // Resolve raw DB row orientation for this player_match row.
       // UI data may be perspective-normalized (player/opponent flipped),
@@ -658,8 +850,12 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       // 400ms timer so editing different holes in quick succession doesn't lose
       // any of them — only repeated edits to the same hole are coalesced.
       const isPlayer = isDbPlayerSide(playerId);
+      // In best-ball mode, each player saves to their own player_match row
+      const savePmId = isBestBall
+        ? (playerMatchIdMapRef.current.get(playerId) || match.id)
+        : match.id;
       const k = keyFor(holeNumber, playerId);
-      pendingSavesRef.current.set(k, { holeNumber, playerId, strokes, isPlayer });
+      pendingSavesRef.current.set(k, { holeNumber, playerId, strokes, isPlayer, pmId: savePmId });
       if (saveTimersRef.current.has(k)) clearTimeout(saveTimersRef.current.get(k));
       saveTimersRef.current.set(k, setTimeout(async () => {
         saveTimersRef.current.delete(k);
@@ -673,14 +869,14 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             return;
           }
           const { error } = await supabase.rpc('update_player_score', {
-            p_player_match_id: match.id,
+            p_player_match_id: args.pmId,
             p_hole_number: toPositionalHole(args.holeNumber),
             p_score: args.strokes,
             p_is_player: args.isPlayer,
           });
 
           if (error) {
-            console.error('[ScoringScreen] update_player_score error:', JSON.stringify(error), { p_player_match_id: match.id, holeNumber: args.holeNumber, isPlayer: args.isPlayer });
+            console.error('[ScoringScreen] update_player_score error:', JSON.stringify(error), { p_player_match_id: args.pmId, holeNumber: args.holeNumber, isPlayer: args.isPlayer });
             await enqueueSave(args);
             if (Platform.OS === 'android') { ToastAndroid.show('Queued (will retry)', ToastAndroid.SHORT); }
           } else {
@@ -725,7 +921,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         if (!args.holeNumber || !args.playerId) continue;
         try {
           await supabase.rpc('update_player_score', {
-            p_player_match_id: match.id,
+            p_player_match_id: args.pmId || match.id,
             p_hole_number: toPositionalHole(args.holeNumber),
             p_score: args.strokes,
             p_is_player: args.isPlayer,
@@ -754,6 +950,65 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     }
   };
 
+  // Finish a best-ball match: require every player to have all holes scored,
+  // confirm, flush any in-flight saves, then lock in the team result.
+  const handleFinishBestBall = () => {
+    const playedHoles = holes.filter(h => h);
+    const missing = players
+      .filter(p => !playedHoles.every(h => {
+        const s = scores.find(sc => sc.holeNumber === h.number && sc.playerId === p.id);
+        return (s?.strokes || 0) > 0;
+      }))
+      .map(p => p.name);
+    if (missing.length > 0) {
+      Alert.alert('Scores incomplete', `Every player needs a score on all ${playedHoles.length} holes. Still missing: ${missing.join(', ')}.`);
+      return;
+    }
+    Alert.alert(
+      'Finalize round?',
+      'Are you sure you want to finalize this round? This locks in the best-ball result.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Finalize', style: 'destructive', onPress: doFinishBestBall },
+      ],
+    );
+  };
+
+  const doFinishBestBall = async () => {
+    try {
+      setIsSaving(true);
+      // Flush any in-flight debounced saves first.
+      for (const timer of saveTimersRef.current.values()) clearTimeout(timer);
+      saveTimersRef.current.clear();
+      for (const args of pendingSavesRef.current.values()) {
+        if (!args.holeNumber || !args.playerId) continue;
+        try {
+          await supabase.rpc('update_player_score', {
+            p_player_match_id: args.pmId || match.id,
+            p_hole_number: toPositionalHole(args.holeNumber),
+            p_score: args.strokes,
+            p_is_player: args.isPlayer,
+          });
+        } catch {
+          await enqueueSave(args);
+        }
+      }
+      pendingSavesRef.current.clear();
+      await flushQueue();
+
+      const realMatchId = bestBallMatchIdRef.current || match?.match_id;
+      const { error } = await supabase.rpc('finalize_best_ball_match', { p_match_id: realMatchId });
+      if (error) throw error;
+
+      try { Vibration.vibrate(20); } catch {}
+      Alert.alert('Round finalized', 'Best-ball scores are locked in.', [{ text: 'OK', onPress: onClose }]);
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to finalize the round. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   // Returns a Map<positionalHole (1-9), strokeCount> for the player with the higher handicap.
   // Mirrors the web getStrokeCountsPerHole utility from @saps-golf/core.
   // skipDialog = true when triggered automatically after both players confirm —
@@ -772,7 +1027,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
                 if (!args.holeNumber || !args.playerId) continue;
                 try {
                   await supabase.rpc('update_player_score', {
-                    p_player_match_id: match.id,
+                    p_player_match_id: args.pmId || match.id,
                     p_hole_number: toPositionalHole(args.holeNumber),
                     p_score: args.strokes,
                     p_is_player: args.isPlayer,
@@ -929,6 +1184,66 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     }
   };
 
+  // Live best-ball scoring for the pair-match on screen: players[0,1] = your pair,
+  // players[2,3] = the opposing pair. Each hole, the lower pair BEST net wins the
+  // point (½ tie); +3 to the lower total net once every comparable hole is in.
+  // Mirrors get_best_ball_match_result so the running total matches the final.
+  // (Declared before the early returns so the hook runs on every render.)
+  const bestBallLive = useMemo(() => {
+    if (!isBestBall || players.length < 4) return null;
+    const vHoles = holes.filter(h => h);
+    if (vHoles.length === 0) return null;
+    const strokeIndexes = vHoles.map(h => h.strokeIndex);
+    const cache = {};
+    const strokesFor = (hcp) => (cache[hcp] || (cache[hcp] = fullHandicapStrokes(hcp, strokeIndexes)));
+    const netOf = (p, i) => {
+      const s = scores.find(sc => sc.holeNumber === vHoles[i].number && sc.playerId === p.id);
+      const g = s?.strokes || 0;
+      if (g <= 0) return null;
+      return g - (strokesFor(p.handicap ?? 0)[i + 1] || 0);
+    };
+    let yourHolePts = 0, theirHolePts = 0, yourNetTot = 0, theirNetTot = 0, compared = 0;
+    const perHole = [];
+    vHoles.forEach((h, i) => {
+      const ys = [netOf(players[0], i), netOf(players[1], i)].filter(n => n != null);
+      const ts = [netOf(players[2], i), netOf(players[3], i)].filter(n => n != null);
+      const yBest = ys.length ? Math.min(...ys) : null;
+      const tBest = ts.length ? Math.min(...ts) : null;
+      let yp = 0, tp = 0;
+      if (yBest != null && tBest != null) {
+        compared += 1; yourNetTot += yBest; theirNetTot += tBest;
+        if (yBest < tBest) yp = 1; else if (tBest < yBest) tp = 1; else { yp = 0.5; tp = 0.5; }
+        yourHolePts += yp; theirHolePts += tp;
+      }
+      perHole.push({ holeNumber: h.number, yBest, tBest, yourPoints: yp, theirPoints: tp });
+    });
+    const roundComplete = compared > 0 && compared === vHoles.length;
+    let bonusY = 0, bonusT = 0;
+    if (roundComplete) {
+      if (yourNetTot < theirNetTot) bonusY = 3;
+      else if (theirNetTot < yourNetTot) bonusT = 3;
+      else { bonusY = 1.5; bonusT = 1.5; }
+    }
+    // Per-player full-handicap strokes keyed by course hole number, for the
+    // stroke badges (+1/+2) and net on each player row.
+    const strokesByPlayer = {};
+    players.slice(0, 4).forEach(p => {
+      const sm = strokesFor(p.handicap ?? 0);
+      const byHole = {};
+      vHoles.forEach((h, i) => { byHole[h.number] = sm[i + 1] || 0; });
+      strokesByPlayer[p.id] = byHole;
+    });
+    return {
+      yourPoints: yourHolePts + bonusY,
+      theirPoints: theirHolePts + bonusT,
+      yourHolePoints: yourHolePts,
+      theirHolePoints: theirHolePts,
+      perHole,
+      roundComplete,
+      strokesByPlayer,
+    };
+  }, [isBestBall, players, scores, holes]);
+
   if (isLoading) {
     return (
       <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
@@ -951,6 +1266,16 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   // Use permission-based read-only instead of just match completion
   const isReadOnlyMode = !canEditScores || isMatchCompleted;
 
+  // Best-ball: the round can only be finished once every player has a score on
+  // every hole (mirrors the normal match's "confirm appears after the 9th hole").
+  const bestBallPlayedHoles = holes.filter(h => h);
+  const bestBallIncompletePlayers = !isBestBall ? [] : players.filter(p => !bestBallPlayedHoles.every(h => {
+    const s = scores.find(sc => sc.holeNumber === h.number && sc.playerId === p.id);
+    return (s?.strokes || 0) > 0;
+  })).map(p => p.name);
+  const bestBallComplete = isBestBall && bestBallPlayedHoles.length > 0 && players.length === 4 && bestBallIncompletePlayers.length === 0;
+  const bestBallOnLastHole = holes.length > 0 && currentHoleIndex === holes.length - 1;
+
   return (
     <View style={styles.container}>
       {/* Conditional scoring view based on orientation */}
@@ -972,6 +1297,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           playerAbsent={playerAbsent}
           opponentAbsent={opponentAbsent}
           onShowHoleByHole={() => setIsLandscape(false)}
+          isBestBall={isBestBall}
         />
       ) : (
         <VerticalHoleView
@@ -990,6 +1316,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           playerAbsent={playerAbsent}
           opponentAbsent={opponentAbsent}
           onShowFullScorecard={() => setIsLandscape(true)}
+          isBestBall={isBestBall}
+          bestBallLive={bestBallLive}
         />
       )}
 
@@ -1012,7 +1340,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           unlocks. The flag persists at finish time via update_player_match_totals;
           we don't write it eagerly so a misclick can be undone by entering
           a score for that side. */}
-      {!isLandscape && !isMatchCompleted && canEditScores && !playerAbsent && !opponentAbsent && (() => {
+      {!isLandscape && !isMatchCompleted && canEditScores && !isBestBall && !playerAbsent && !opponentAbsent && (() => {
         const p1 = players[0];
         const p2 = players[1];
         if (!p1 || !p2 || holes.length === 0) return null;
@@ -1071,8 +1399,9 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           absent and the other has all 9 scores. Per-side confirm buttons
           only make sense when both players are present (the both-confirmed
           gate in confirm_scorecard can't be reached otherwise); when one
-          side is absent the present player completes via "Finish Round". */}
-      {!isLandscape && !isMatchCompleted && canEditScores && (() => {
+          side is absent the present player completes via "Finish Round".
+          Best-ball matches skip this — pair points are computed server-side. */}
+      {!isLandscape && !isMatchCompleted && canEditScores && !isBestBall && (() => {
         const p1 = players[0];
         const p2 = players[1];
         const p1Scored = holes.length > 0 && holes.every(h =>
@@ -1163,6 +1492,35 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
               {playerAbsent || opponentAbsent ? '🏁 Finish Round' : '🏁 Finish Round Directly'}
             </Text>
           </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Best-ball Finish — portrait only. Scores auto-save as you enter them;
+          Finish verifies every player is complete, then locks in the result. */}
+      {!isLandscape && !isMatchCompleted && canEditScores && isBestBall && bestBallComplete && (
+        <View style={styles.bottomActions}>
+          <Text style={styles.confirmTitle}>Best Ball Scores</Text>
+          <Text style={[CommonStyles.caption, { textAlign: 'center', marginBottom: Spacing.sm, color: colors.textSecondary }]}>
+            All scores are in and saved. Finish to lock in the result — pair points are calculated for you.
+          </Text>
+          <TouchableOpacity
+            style={styles.finishButton}
+            onPress={handleFinishBestBall}
+            disabled={isSaving}
+          >
+            <Text style={styles.finishButtonText}>
+              {isSaving ? 'Finalizing...' : '🏁 Finish Match'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {!isLandscape && !isMatchCompleted && canEditScores && isBestBall && !bestBallComplete && bestBallOnLastHole && (
+        <View style={styles.bottomActions}>
+          <Text style={[CommonStyles.caption, { textAlign: 'center', color: colors.textSecondary }]}>
+            Scores save automatically. Finish appears once all 4 players have every hole in
+            {bestBallIncompletePlayers.length > 0 ? ` — still need: ${bestBallIncompletePlayers.join(', ')}` : ''}.
+          </Text>
         </View>
       )}
 

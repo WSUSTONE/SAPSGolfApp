@@ -55,6 +55,14 @@ interface VerticalHoleViewProps {
   playerAbsent?: boolean;
   opponentAbsent?: boolean;
   onShowFullScorecard?: () => void;
+  isBestBall?: boolean;
+  bestBallLive?: {
+    yourPoints: number;
+    theirPoints: number;
+    perHole: Array<{ holeNumber: number; yBest: number | null; tBest: number | null; yourPoints: number; theirPoints: number }>;
+    roundComplete: boolean;
+    strokesByPlayer: Record<string, Record<number, number>>;
+  } | null;
 }
 
 export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
@@ -74,6 +82,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   playerAbsent = false,
   opponentAbsent = false,
   onShowFullScorecard,
+  isBestBall = false,
+  bestBallLive = null,
 }) => {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -411,16 +421,17 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
       {holes.filter(h => h).length > 1 && (
         <View style={styles.holeProgress}>
           {holes.filter(h => h).map(h => {
-            const p1Done = scores.some(s => s.holeNumber === h?.number && s.playerId === (player1?.id || '') && (s.strokes ?? 0) > 0);
-            const p2Done = scores.some(s => s.holeNumber === h?.number && s.playerId === (player2?.id || '') && (s.strokes ?? 0) > 0);
-            const complete = p1Done && p2Done;
+            const allDone = isBestBall
+              ? players.every(p => scores.some(s => s.holeNumber === h?.number && s.playerId === p.id && (s.strokes ?? 0) > 0))
+              : scores.some(s => s.holeNumber === h?.number && s.playerId === (player1?.id || '') && (s.strokes ?? 0) > 0) &&
+                scores.some(s => s.holeNumber === h?.number && s.playerId === (player2?.id || '') && (s.strokes ?? 0) > 0);
             const isCurrent = h?.number === currentHole?.number;
             return (
               <View
                 key={h?.number ?? 'unknown'}
                 style={[
                   styles.holeDot,
-                  complete && styles.holeDotComplete,
+                  allDone && styles.holeDotComplete,
                   isCurrent && styles.holeDotCurrent,
                 ]}
               />
@@ -440,10 +451,21 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         </TouchableOpacity>
 
         <View style={styles.navPointsContainer}>
-          <Text style={styles.navPointsText}>
-            {formatPoints(finalTotal.p1)} – {formatPoints(finalTotal.p2)}
-          </Text>
-          <Text style={styles.navPointsLabel}>Points</Text>
+          {isBestBall && bestBallLive ? (
+            <>
+              <Text style={styles.navPointsText}>
+                {formatPoints(bestBallLive.yourPoints)} – {formatPoints(bestBallLive.theirPoints)}
+              </Text>
+              <Text style={styles.navPointsLabel}>Points</Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.navPointsText}>
+                {formatPoints(finalTotal.p1)} – {formatPoints(finalTotal.p2)}
+              </Text>
+              <Text style={styles.navPointsLabel}>Points</Text>
+            </>
+          )}
         </View>
 
         <TouchableOpacity
@@ -456,8 +478,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
       </View>
 
       {/* Player Scores */}
-      {/* Absent banner */}
-      {(playerAbsent || opponentAbsent) && (
+      {/* Absent banner — 2-player mode only */}
+      {!isBestBall && (playerAbsent || opponentAbsent) && (
         <View style={styles.absentBanner}>
           <MaterialCommunityIcons name="account-off" size={16} color="#fff" />
           <Text style={styles.absentBannerText}>
@@ -472,17 +494,18 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
 
       <View style={styles.playersContainer}>
         {players.map((player, idx) => {
-          const isAbsent = idx === 0 ? playerAbsent : opponentAbsent;
+          const isAbsent = !isBestBall && (idx === 0 ? playerAbsent : opponentAbsent);
           const score = getScore(player.id);
-          const strokeCount = higherId && player.id === higherId
-            ? (strokeCounts.get(currentHole.number) || 0)
-            : 0;
+          // Best-ball: use per-player full-handicap strokes; normal: head-to-head differential
+          const strokeCount = isBestBall && bestBallLive
+            ? (bestBallLive.strokesByPlayer[player.id]?.[currentHole.number] || 0)
+            : (higherId && player.id === higherId ? (strokeCounts.get(currentHole.number) || 0) : 0);
           const net = score ? calculateNetScore(score, strokeCount) : null;
           const getsStroke = strokeCount > 0;
           const maxScore = getMaxScore(currentHole, player.handicap, match?.nine_played);
           const isCapped = score != null && score > 0 && score > maxScore;
           
-          const holePoints = formatPoints(currentHolePoints[player.id === player1?.id ? 'p1' : 'p2']);
+          const holePoints = isBestBall ? '' : formatPoints(currentHolePoints[player.id === player1?.id ? 'p1' : 'p2']);
 
           return (
             <View
@@ -502,7 +525,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
                   )}
                   {!isAbsent && getsStroke && (
                     <View style={styles.strokeBadge}>
-                      <Text style={styles.strokeText}>+1</Text>
+                      <Text style={styles.strokeText}>+{strokeCount}</Text>
                     </View>
                   )}
                 </View>
@@ -570,8 +593,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         })}
       </View>
 
-      {/* Result Section for Completed Matches */}
-      {isReadOnly && (
+      {/* Result Section for Completed Matches — 2-player mode only */}
+      {isReadOnly && !isBestBall && (
         <View style={styles.resultSection}>
           <Text style={styles.resultText}>
             {(() => {

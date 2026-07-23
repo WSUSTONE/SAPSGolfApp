@@ -227,6 +227,7 @@ interface HorizontalScorecardViewProps {
   playerAbsent?: boolean;
   opponentAbsent?: boolean;
   onShowHoleByHole?: () => void;
+  isBestBall?: boolean;
 }
 
 export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
@@ -246,6 +247,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   playerAbsent = false,
   opponentAbsent = false,
   onShowHoleByHole,
+  isBestBall = false,
 }) => {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -457,6 +459,114 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
         </View>
       )}
 
+      {isBestBall ? (
+        <ScrollView style={styles.scorecard} showsVerticalScrollIndicator={false}>
+          {/* Header with sticky Player/Total and scrollable holes */}
+          <View style={styles.stickyRow}>
+            <View style={[styles.playerColumn, styles.headerCell, { width: playerColumnWidth }]}><Text style={styles.headerText}>Player</Text></View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.holesScroll}>
+              <View style={styles.holesRow}>
+                {holes.map(hole => {
+                  const player1Strokes = higherId && higherId === (player1?.id || '') ? (strokeCounts.get(hole.number) || 0) : 0;
+                  const player2Strokes = higherId && higherId === (player2?.id || '') ? (strokeCounts.get(hole.number) || 0) : 0;
+                  return (
+                    <View key={hole.number} style={[styles.holeColumn, styles.holeHeaderColumn, { width: holeColumnWidth }]}>
+                      <View style={styles.holeNumberContainer}>
+                        <Text style={styles.holeNumber}>{hole.number}</Text>
+                      </View>
+                      <Text style={styles.holePar}>Par {hole.par}</Text>
+                      <Text style={styles.holeDistance}>{hole.distance}y</Text>
+                      <Text style={styles.strokeIndex}>SI {hole.strokeIndex}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </ScrollView>
+            <View style={[styles.totalColumn, styles.headerCell, { width: totalColumnWidth }]}><Text style={styles.headerText}>Total</Text></View>
+          </View>
+
+          {/* Player rows */}
+          {players.map((player, idx) => {
+            const isAbsent = !isBestBall && (idx === 0 ? playerAbsent : opponentAbsent);
+            return (
+            <React.Fragment key={player.id}>
+              {/* Scores row */}
+              <View style={[styles.stickyRow, isAbsent && { opacity: 0.4 }, isBestBall && styles.bestBallScoreRow]}>
+                <View style={[styles.playerColumn, { width: playerColumnWidth }]}>
+                  <View style={styles.playerNameRow}>
+                    <TeeBadge teeName={player.teeName} size="small" />
+                    <Text style={[styles.playerName, isAbsent && { textDecorationLine: 'line-through' }]} numberOfLines={1} ellipsizeMode="tail">
+                      {formatPlayerNameShort({ name: player.name, first_name: player.firstName, last_name: player.lastName })}
+                    </Text>
+                    {isAbsent && (
+                      <View style={styles.absentBadge}><Text style={styles.absentBadgeText}>Absent</Text></View>
+                    )}
+                  </View>
+                  <Text style={styles.playerHandicap}>HCP: {player.handicap}</Text>
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.holesScroll}>
+                  <View style={styles.holesRow}>
+                    {holes.map(hole => {
+                      const score = getScore(hole.number, player.id);
+                      const holeStrokes = strokeCounts.get(hole.number) || 0;
+                      const getsStroke = higherId && player.id === higherId && holeStrokes > 0;
+                      const net = score ? calculateNetScore(score, getsStroke ? holeStrokes : 0) : null;
+                      const isCapped = score != null && score > 0 && score > getMaxScore(hole, player.handicap, match?.nine_played);
+                      const key = `${hole.number}-${player.id}`;
+                      const isQueued = queuedKeys.includes(key);
+                      const isSaved = savedKeys.includes(key);
+                      return (
+                        <TouchableOpacity
+                          key={hole.number}
+                          style={[
+                            styles.scoreCell,
+                            { width: holeColumnWidth },
+                            (isReadOnly || isAbsent) && styles.readOnlyCell
+                          ]}
+                          onPress={(isReadOnly || isAbsent) ? undefined : () => openPad(hole.number, player.id)}
+                          disabled={isReadOnly}
+                        >
+                          {score ? (
+                            <>
+                              {isCapped ? (
+                                <Text style={[styles.scoreText, { color: Colors.warning }]}>{score}</Text>
+                              ) : (
+                                <GrossScore score={score} par={hole.par} size={20} textStyle={styles.scoreText} />
+                              )}
+                              {net !== null && net < score && (
+                                <Text style={styles.netScoreText}>{net}</Text>
+                              )}
+                            </>
+                          ) : (
+                            <Text style={styles.emptyScore}>-</Text>
+                          )}
+                          {getsStroke && (
+                            <View style={styles.cellStrokeDot} />
+                          )}
+                          {(isQueued || isSaved) && (
+                            <View style={[styles.statusDot, isQueued ? styles.statusQueued : styles.statusSaved]} />
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+                <View style={[styles.totalColumn, { width: totalColumnWidth }]}>
+                  {(() => {
+                    const gross = calculateTotal(player.id, 'gross');
+                    return (
+                      <Text style={[styles.totalText, { color: getTotalColor(gross) }]}>
+                        {gross}
+                      </Text>
+                    );
+                  })()}
+                </View>
+              </View>
+            </React.Fragment>
+            );
+          })}
+        </ScrollView>
+      ) : (
       <View style={styles.scorecard}>
         {/* Header with sticky Player/Total and scrollable holes */}
         <View style={styles.stickyRow}>
@@ -482,8 +592,8 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
           <View style={[styles.totalColumn, styles.headerCell, { width: totalColumnWidth }]}><Text style={styles.headerText}>Total</Text></View>
         </View>
 
-        {/* Absent banner */}
-        {(playerAbsent || opponentAbsent) && (
+        {/* Absent banner — 2-player mode only */}
+        {!isBestBall && (playerAbsent || opponentAbsent) && (
           <View style={styles.absentBanner}>
             <Text style={styles.absentBannerText}>
               {playerAbsent && opponentAbsent
@@ -497,11 +607,11 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
 
         {/* Player rows */}
         {players.map((player, idx) => {
-          const isAbsent = idx === 0 ? playerAbsent : opponentAbsent;
+          const isAbsent = !isBestBall && (idx === 0 ? playerAbsent : opponentAbsent);
           return (
           <React.Fragment key={player.id}>
             {/* Scores row */}
-            <View style={[styles.stickyRow, isAbsent && { opacity: 0.4 }]}>
+            <View style={[styles.stickyRow, isAbsent && { opacity: 0.4 }, isBestBall && styles.bestBallScoreRow]}>
               <View style={[styles.playerColumn, { width: playerColumnWidth }]}>
                 <View style={styles.playerNameRow}>
                   <TeeBadge teeName={player.teeName} size="small" />
@@ -574,7 +684,8 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
               </View>
             </View>
 
-            {/* Points row */}
+            {/* Points row — 2-player mode only */}
+            {!isBestBall && (
             <View style={[styles.stickyRow, styles.pointsRow]}>
               <View style={[styles.playerColumn, { width: playerColumnWidth }]}><Text style={styles.pointsLabel}>Points</Text></View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.holesScroll}>
@@ -603,11 +714,13 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                 <Text style={styles.pointsTotalText}>{calculatePoints(player.id)}</Text>
               </View>
             </View>
+            )}
           </React.Fragment>
           );
         })}
 
-        {/* Result Row */}
+        {/* Result Row — 2-player mode only */}
+        {!isBestBall && (
         <View style={[styles.stickyRow, styles.resultRow]}>
           <View style={[styles.playerColumn, { width: playerColumnWidth }]}>
             <Text style={styles.resultLabel}>Result</Text>
@@ -646,7 +759,9 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
           </ScrollView>
           <View style={[styles.totalColumn, { width: totalColumnWidth }]} />
         </View>
+        )}
       </View>
+      )}
 
       {/* ScorePad Modal */}
       <ScorePad
@@ -956,6 +1071,10 @@ const makeStyles = (colors: any) => StyleSheet.create({
     borderBottomColor: colors.borderLight,
     minHeight: 30,
     backgroundColor: colors.backgroundSecondary,
+  },
+  bestBallScoreRow: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
   },
   pointsLabel: {
     fontSize: 11,

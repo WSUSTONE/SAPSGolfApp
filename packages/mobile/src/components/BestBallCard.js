@@ -36,6 +36,10 @@ const BestBallCard = ({ navigation }) => {
         week_number: m.week,
         team_name: m.my_team_name,
         opponent_team_name: m.opponent_team_name,
+        course_id: m.course_id,
+        nine_played: m.nine_played,
+        is_best_ball: true,
+        pairing_set: m.pairing_set,
       },
     });
   };

@@ -26,6 +26,7 @@ AS $$
 DECLARE
   v_pid    uuid;
   v_season uuid;
+  v_w1     integer;
   v_result jsonb;
 BEGIN
   SELECT player_id INTO v_pid FROM public.player_auth_mappings WHERE auth_user_id = auth.uid() LIMIT 1;
@@ -33,6 +34,7 @@ BEGIN
 
   v_season := (SELECT id FROM public.seasons WHERE is_active = true LIMIT 1);
   IF v_season IS NULL THEN RETURN jsonb_build_object('exists', false); END IF;
+  SELECT playoff_start_week INTO v_w1 FROM public.seasons WHERE id = v_season;
 
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
            'match_id', m.id,
@@ -43,7 +45,9 @@ BEGIN
            'my_team_name', mt.name,
            'opponent_team_name', ot.name,
            'course_id', m.course_id,
-           'date', m.date
+           'date', m.date,
+           'nine_played', pm.nine_played,
+           'pairing_set', CASE WHEN m.week_number <= COALESCE(v_w1, m.week_number) THEN 1 ELSE 2 END
          ) ORDER BY m.week_number), '[]'::jsonb)
     INTO v_result
     FROM public.matches m
