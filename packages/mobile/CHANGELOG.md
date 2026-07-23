@@ -1,3 +1,27 @@
+## v1.5.0 — July 23, 2026
+
+_Changes since v1.4.14_
+
+### Features
+- Add best-ball scoring support to ScoringScreen
+
+### Bug Fixes
+- Stamp correct new version in release notes
+
+### Other Changes
+- Add tournament stats to player_season_recap and draft guide page
+- cleaned up match creation for 2 man net best ball side of the schedule.
+- adding scroll bar and count to draft buckets
+- adding playoff and consilation matches
+- tournament draft finishing
+- various cleanup items
+- adding draft for calcutta
+- ``` docs: add production phase marker to AGENTS.md
+- updated eas.json
+- updated player signups for tournaments and player view
+
+---
+
 ## v1.4.13 — July 6, 2026
 
 _Changes since v1.4.13_
