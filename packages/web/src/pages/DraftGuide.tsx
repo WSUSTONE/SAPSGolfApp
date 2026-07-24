@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { useAuth } from '../contexts/AuthContext';
 import {
   Box,
   CircularProgress,
@@ -22,12 +23,14 @@ import {
   Grid,
   Collapse,
   IconButton,
+  Chip,
 } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import jsPDF from 'jspdf';
+import MainHero from '../components/common/MainHero';
 
 interface PlayerRecap {
   id: string;
@@ -54,6 +57,7 @@ interface PlayerRecap {
   tournament_best_diff: number | null;
   tournament_index: number | null;
   last_tournament_scores: { date: string | null; name: string; gross: number; net: number | null; diff: number }[] | null;
+  tournament_season_scores: { date: string | null; name: string; gross: number | null; diff: number | null; mult: number }[] | null;
   index_performance_ratio: number | null;
 }
 
@@ -63,11 +67,29 @@ interface Season {
   year: number;
 }
 
+interface DraftTournament {
+  id: string;
+  name: string;
+}
+
+type Bucket = 'captain' | 'A' | 'B' | 'C';
+const BUCKET_ORDER: Record<Bucket, number> = { captain: 0, A: 1, B: 2, C: 3 };
+const BUCKET_LABEL: Record<Bucket, string> = { captain: 'Cap', A: 'A', B: 'B', C: 'C' };
+
+interface DraftSlot {
+  bucket: Bucket | null; // null = came from signups fallback (no draft buckets)
+  index: number | null;
+}
+
 type SortField = keyof PlayerRecap;
 type SortDir = 'asc' | 'desc';
 
 const DraftGuide: React.FC = () => {
   const supabase = useSupabase();
+  const { isAdmin: hasAdminRole, adminModeEnabled, isImpersonating } = useAuth();
+  // Generating data is admin-only; must be a real admin with admin mode ON and
+  // not previewing another player via impersonation.
+  const canRefresh = hasAdminRole && adminModeEnabled && !isImpersonating;
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState<string>('');
   const [players, setPlayers] = useState<PlayerRecap[]>([]);
@@ -78,6 +100,12 @@ const DraftGuide: React.FC = () => {
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [search, setSearch] = useState('');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  const [tournaments, setTournaments] = useState<DraftTournament[]>([]);
+  const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
+  // player_id -> draft slot (bucket + index) for the selected tournament's draft.
+  const [draftSlots, setDraftSlots] = useState<Map<string, DraftSlot>>(new Map());
+  // Explains what the tournament filter did (drafted field, signups fallback, or why nothing loaded).
+  const [draftNote, setDraftNote] = useState<string | null>(null);
 
   // Load seasons
   useEffect(() => {
@@ -128,6 +156,83 @@ const DraftGuide: React.FC = () => {
     if (selectedSeasonId) loadData();
   }, [selectedSeasonId, loadData]);
 
+  // Load draft tournaments for the selected season (for the participant + bucket filter)
+  useEffect(() => {
+    setSelectedTournamentId('');
+    setDraftSlots(new Map());
+    if (!selectedSeasonId) { setTournaments([]); return; }
+    (async () => {
+      try {
+        const { data, error: err } = await (supabase as any)
+          .from('tournaments')
+          .select('id, name, start_date')
+          .eq('season_id', selectedSeasonId)
+          .eq('uses_draft', true)
+          .order('start_date', { ascending: false });
+        if (err) throw err;
+        setTournaments((data || []).map((t: any) => ({ id: t.id, name: t.name })));
+      } catch {
+        setTournaments([]);
+      }
+    })();
+  }, [supabase, selectedSeasonId]);
+
+  // Load the drafted field + buckets for the selected tournament. If the draft
+  // hasn't been scheduled (no tournament_drafts row / no draft players), fall
+  // back to tournament_signups so the participant filter still works (no buckets).
+  useEffect(() => {
+    setDraftNote(null);
+    if (!selectedTournamentId) { setDraftSlots(new Map()); return; }
+    (async () => {
+      const map = new Map<string, DraftSlot>();
+      try {
+        const { data: draft, error: dErr } = await (supabase as any)
+          .from('tournament_drafts')
+          .select('id')
+          .eq('tournament_id', selectedTournamentId)
+          .maybeSingle();
+        if (dErr) throw dErr;
+
+        if (draft?.id) {
+          const { data: rows, error: pErr } = await (supabase as any)
+            .from('tournament_draft_players')
+            .select('player_id, bucket, player_index')
+            .eq('draft_id', draft.id);
+          if (pErr) throw pErr;
+          (rows || []).forEach((r: any) => {
+            map.set(r.player_id, { bucket: r.bucket as Bucket, index: r.player_index });
+          });
+        }
+
+        if (map.size === 0) {
+          // Fallback: tournament signups (participants only, no buckets).
+          // Exclude withdrawn signups (withdrawn_at IS NULL) to match the admin
+          // signups view (get_tournament_signups), which filters them out.
+          const { data: signups, error: sErr } = await (supabase as any)
+            .from('tournament_signups')
+            .select('player_id')
+            .eq('tournament_id', selectedTournamentId)
+            .is('withdrawn_at', null);
+          if (sErr) throw sErr;
+          (signups || []).forEach((s: any) => {
+            if (s.player_id) map.set(s.player_id, { bucket: null, index: null });
+          });
+          setDraftNote(
+            map.size > 0
+              ? `No scheduled draft yet — filtered to ${map.size} signed-up players (no buckets).`
+              : 'No drafted field or signups found for this tournament — showing all players.'
+          );
+        } else {
+          setDraftNote(`Filtered to ${map.size} drafted players, grouped by bucket.`);
+        }
+        setDraftSlots(map);
+      } catch (e: any) {
+        setDraftNote(`Couldn't load the draft field: ${e?.message || e}`);
+        setDraftSlots(new Map());
+      }
+    })();
+  }, [supabase, selectedTournamentId]);
+
   // Refresh recap data via RPC
   const handleRefresh = async () => {
     if (!selectedSeasonId) return;
@@ -146,6 +251,8 @@ const DraftGuide: React.FC = () => {
     }
   };
 
+  const tournamentSelected = selectedTournamentId !== '' && draftSlots.size > 0;
+
   // Sorted + filtered players
   const sortedPlayers = useMemo(() => {
     let result = [...players];
@@ -156,7 +263,22 @@ const DraftGuide: React.FC = () => {
         p.team_name?.toLowerCase().includes(q)
       );
     }
+    // When a tournament is selected, keep only its drafted field.
+    if (tournamentSelected) {
+      result = result.filter(p => draftSlots.has(p.player_id));
+    }
     result.sort((a, b) => {
+      // Primary grouping: draft bucket (captain -> A -> B -> C), then draft index.
+      if (tournamentSelected) {
+        const sa = draftSlots.get(a.player_id);
+        const sb = draftSlots.get(b.player_id);
+        const ba = sa?.bucket ? BUCKET_ORDER[sa.bucket] : 99;
+        const bb = sb?.bucket ? BUCKET_ORDER[sb.bucket] : 99;
+        if (ba !== bb) return ba - bb;
+        const ia = sa?.index ?? Number.POSITIVE_INFINITY;
+        const ib = sb?.index ?? Number.POSITIVE_INFINITY;
+        if (ia !== ib) return ia - ib;
+      }
       const aVal = a[sortField];
       const bVal = b[sortField];
       if (aVal == null && bVal == null) return 0;
@@ -170,7 +292,7 @@ const DraftGuide: React.FC = () => {
         : String(bVal).localeCompare(String(aVal));
     });
     return result;
-  }, [players, sortField, sortDir, search]);
+  }, [players, sortField, sortDir, search, tournamentSelected, draftSlots]);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -185,37 +307,41 @@ const DraftGuide: React.FC = () => {
   const handleDownloadPDF = () => {
     const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
     const seasonName = seasons.find(s => s.id === selectedSeasonId)?.name || 'Season';
+    const tournamentName = tournaments.find(t => t.id === selectedTournamentId)?.name;
     const pageHeight = doc.internal.pageSize.getHeight();
 
     // Title
     doc.setFontSize(16);
-    doc.text(`SAPS Golf Draft Guide — ${seasonName}`, 40, 30);
+    doc.text(
+      `SAPS Golf Draft Guide — ${seasonName}${tournamentSelected && tournamentName ? ` · ${tournamentName}` : ''}`,
+      40, 30
+    );
     doc.setFontSize(9);
     doc.setTextColor(120);
-    doc.text(`Generated ${new Date().toLocaleDateString()} · ${sortedPlayers.length} players`, 40, 44);
+    doc.text(
+      `Generated ${new Date().toLocaleDateString()} · ${sortedPlayers.length} players${tournamentSelected ? ' · drafted field, by bucket' : ''}`,
+      40, 44
+    );
     doc.setTextColor(0);
 
     // Column definitions
     const cols = [
-      { header: 'Player', width: 120, align: 'left' as const },
-      { header: 'Pos', width: 35, align: 'center' as const },
-      { header: 'Start Idx', width: 50, align: 'right' as const },
-      { header: 'Curr Idx', width: 50, align: 'right' as const },
-      { header: 'Matches', width: 45, align: 'center' as const },
-      { header: 'W', width: 25, align: 'center' as const },
-      { header: 'L', width: 25, align: 'center' as const },
-      { header: 'T', width: 25, align: 'center' as const },
-      { header: 'Forfeits', width: 40, align: 'center' as const },
-      { header: 'Avg Gross', width: 50, align: 'right' as const },
-      { header: 'Avg Net', width: 50, align: 'right' as const },
-      { header: 'Total Pts', width: 50, align: 'right' as const },
-      { header: 'Pts/Match', width: 50, align: 'right' as const },
-      { header: 'Tourn Rd', width: 40, align: 'center' as const },
-      { header: 'Tourn Avg Gr', width: 45, align: 'right' as const },
-      { header: 'Tourn Low Gr', width: 45, align: 'right' as const },
-      { header: 'Tourn Avg Net', width: 45, align: 'right' as const },
-      { header: 'Tourn Low Net', width: 45, align: 'right' as const },
-      { header: 'Tourn Diff', width: 45, align: 'right' as const },
+      { header: 'Player', width: 108, align: 'left' as const },
+      { header: 'Pos', width: 32, align: 'center' as const },
+      { header: 'Start Idx', width: 46, align: 'right' as const },
+      { header: 'Curr Idx', width: 46, align: 'right' as const },
+      { header: 'Matches', width: 42, align: 'center' as const },
+      { header: 'W', width: 22, align: 'center' as const },
+      { header: 'L', width: 22, align: 'center' as const },
+      { header: 'T', width: 22, align: 'center' as const },
+      { header: 'Forfeits', width: 38, align: 'center' as const },
+      { header: 'Avg Gross', width: 46, align: 'right' as const },
+      { header: 'Avg Net', width: 46, align: 'right' as const },
+      { header: 'Total Pts', width: 46, align: 'right' as const },
+      { header: 'Pts/Match', width: 46, align: 'right' as const },
+      { header: 'Tourn Rd', width: 38, align: 'center' as const },
+      { header: 'Tourn Scores (HCP)', width: 92, align: 'right' as const },
+      { header: 'Tourn Diff', width: 42, align: 'right' as const },
       { header: 'Tourn Idx', width: 45, align: 'right' as const },
     ];
 
@@ -249,8 +375,9 @@ const DraftGuide: React.FC = () => {
         doc.rect(40, y - 10, colX[colX.length - 1] - 40, rowHeight, 'F');
       }
 
+      const bucketSlot = tournamentSelected ? draftSlots.get(p.player_id) : undefined;
       const values = [
-        p.player_name || '',
+        `${bucketSlot?.bucket ? `[${BUCKET_LABEL[bucketSlot.bucket]}] ` : ''}${p.player_name || ''}`,
         p.position != null ? String(p.position) : '-',
         numFmt(p.starting_index),
         numFmt(p.ending_index),
@@ -264,10 +391,9 @@ const DraftGuide: React.FC = () => {
         numFmt(p.total_points, 1),
         numFmt(p.points_per_match, 3),
         String(p.tournament_rounds_played),
-        numFmt(p.tournament_avg_gross),
-        p.tournament_low_gross != null ? String(p.tournament_low_gross) : '-',
-        numFmt(p.tournament_avg_net),
-        p.tournament_low_net != null ? String(p.tournament_low_net) : '-',
+        (p.tournament_season_scores && p.tournament_season_scores.length > 0)
+          ? p.tournament_season_scores.map(r => `${r.gross ?? '-'} (${numFmt(r.diff, 1)})`).join(', ')
+          : '-',
         numFmt(p.tournament_best_diff),
         numFmt(p.tournament_index),
       ];
@@ -303,7 +429,7 @@ const DraftGuide: React.FC = () => {
 
   const numFmt = (v: number | null, digits = 2) => v == null ? '-' : v.toFixed(digits);
 
-  const sortableColumns: { key: SortField; label: string; align?: 'left' | 'center' | 'right' }[] = [
+  const sortableColumns: { key: SortField; label: string; align?: 'left' | 'center' | 'right'; sortable?: boolean }[] = [
     { key: 'player_name', label: 'Player' },
     { key: 'position', label: 'Pos', align: 'center' },
     { key: 'starting_index', label: 'Start Idx', align: 'right' },
@@ -318,45 +444,41 @@ const DraftGuide: React.FC = () => {
     { key: 'total_points', label: 'Total Pts', align: 'right' },
     { key: 'points_per_match', label: 'Pts/Match', align: 'right' },
     { key: 'tournament_rounds_played', label: 'Tourn Rd', align: 'center' },
-    { key: 'tournament_avg_gross', label: 'Tourn Avg Gr', align: 'right' },
-    { key: 'tournament_low_gross', label: 'Tourn Low Gr', align: 'right' },
-    { key: 'tournament_avg_net', label: 'Tourn Avg Net', align: 'right' },
-    { key: 'tournament_low_net', label: 'Tourn Low Net', align: 'right' },
+    { key: 'tournament_season_scores', label: 'Tourn Scores (HCP)', align: 'right', sortable: false },
     { key: 'tournament_best_diff', label: 'Tourn Diff', align: 'right' },
     { key: 'tournament_index', label: 'Tourn Idx', align: 'right' },
   ];
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2, mb: 3 }}>
-        <Typography variant="h4" component="h1">
-          Draft Guide
-        </Typography>
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button
-            variant="outlined"
-            startIcon={<RefreshIcon />}
-            onClick={handleRefresh}
-            disabled={refreshing || !selectedSeasonId}
-          >
-            {refreshing ? 'Refreshing...' : 'Refresh Data'}
-          </Button>
-          <Button
-            variant="contained"
-            startIcon={<DownloadIcon />}
-            onClick={handleDownloadPDF}
-            disabled={sortedPlayers.length === 0}
-          >
-            Download PDF
-          </Button>
-        </Box>
-      </Box>
+      <MainHero
+        title="Draft Guide"
+        subtitle="Season snapshot for draft prep — sortable by any column and exportable to PDF."
+        customActions={
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            {canRefresh && (
+              <Button
+                variant="outlined"
+                startIcon={<RefreshIcon />}
+                onClick={handleRefresh}
+                disabled={refreshing || !selectedSeasonId}
+              >
+                {refreshing ? 'Refreshing...' : 'Refresh Data'}
+              </Button>
+            )}
+            <Button
+              variant="contained"
+              startIcon={<DownloadIcon />}
+              onClick={handleDownloadPDF}
+              disabled={sortedPlayers.length === 0}
+            >
+              Download PDF
+            </Button>
+          </Box>
+        }
+      />
 
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Season snapshot for draft prep — sortable by any column. Click "Refresh Data" to pull the latest match results into the recap table.
-      </Typography>
-
-      <Grid container spacing={2} sx={{ mb: 2 }}>
+      <Grid container spacing={2} sx={{ mt: 2, mb: 2 }}>
         <Grid item xs={12} sm={6} md={3}>
           <FormControl fullWidth size="small">
             <InputLabel>Season</InputLabel>
@@ -371,6 +493,21 @@ const DraftGuide: React.FC = () => {
             </Select>
           </FormControl>
         </Grid>
+        <Grid item xs={12} sm={6} md={3}>
+          <FormControl fullWidth size="small" disabled={tournaments.length === 0}>
+            <InputLabel>Tournament (draft field)</InputLabel>
+            <Select
+              value={selectedTournamentId}
+              label="Tournament (draft field)"
+              onChange={e => setSelectedTournamentId(e.target.value)}
+            >
+              <MenuItem value=""><em>All players</em></MenuItem>
+              {tournaments.map(t => (
+                <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        </Grid>
         <Grid item xs={12} sm={6} md={4}>
           <TextField
             fullWidth
@@ -381,6 +518,12 @@ const DraftGuide: React.FC = () => {
           />
         </Grid>
       </Grid>
+
+      {selectedTournamentId && draftNote && (
+        <Alert severity={tournamentSelected ? 'info' : 'warning'} sx={{ mb: 2 }}>
+          {draftNote}
+        </Alert>
+      )}
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
@@ -403,13 +546,17 @@ const DraftGuide: React.FC = () => {
                     align={col.align || 'left'}
                     sortDirection={sortField === col.key ? sortDir : false}
                   >
-                    <TableSortLabel
-                      active={sortField === col.key}
-                      direction={sortField === col.key ? sortDir : 'desc'}
-                      onClick={() => handleSort(col.key)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
+                    {col.sortable === false ? (
+                      col.label
+                    ) : (
+                      <TableSortLabel
+                        active={sortField === col.key}
+                        direction={sortField === col.key ? sortDir : 'desc'}
+                        onClick={() => handleSort(col.key)}
+                      >
+                        {col.label}
+                      </TableSortLabel>
+                    )}
                   </TableCell>
                 ))}
               </TableRow>
@@ -420,7 +567,17 @@ const DraftGuide: React.FC = () => {
                 <TableRow
                   sx={{ backgroundColor: idx % 2 === 1 ? 'action.hover' : 'inherit' }}
                 >
-                  <TableCell>{p.player_name}</TableCell>
+                  <TableCell>
+                    {tournamentSelected && draftSlots.get(p.player_id)?.bucket && (
+                      <Chip
+                        size="small"
+                        label={BUCKET_LABEL[draftSlots.get(p.player_id)!.bucket!]}
+                        color={draftSlots.get(p.player_id)!.bucket === 'captain' ? 'primary' : 'default'}
+                        sx={{ mr: 1, height: 20, fontWeight: 700 }}
+                      />
+                    )}
+                    {p.player_name}
+                  </TableCell>
                   <TableCell align="center">{p.position ?? '-'}</TableCell>
                   <TableCell align="right">{numFmt(p.starting_index)}</TableCell>
                   <TableCell align="right">{numFmt(p.ending_index)}</TableCell>
@@ -434,10 +591,17 @@ const DraftGuide: React.FC = () => {
                   <TableCell align="right">{numFmt(p.total_points, 1)}</TableCell>
                   <TableCell align="right">{numFmt(p.points_per_match, 3)}</TableCell>
                   <TableCell align="center">{p.tournament_rounds_played}</TableCell>
-                  <TableCell align="right">{numFmt(p.tournament_avg_gross)}</TableCell>
-                  <TableCell align="right">{p.tournament_low_gross ?? '-'}</TableCell>
-                  <TableCell align="right">{numFmt(p.tournament_avg_net)}</TableCell>
-                  <TableCell align="right">{p.tournament_low_net ?? '-'}</TableCell>
+                  <TableCell align="right">
+                    {p.tournament_season_scores && p.tournament_season_scores.length > 0 ? (
+                      <span
+                        title={p.tournament_season_scores
+                          .map(r => `${r.name}${r.date ? ` (${new Date(r.date).toLocaleDateString()})` : ''}: gross ${r.gross ?? '-'}, diff ${numFmt(r.diff)}${r.mult > 1 ? ` ·${r.mult}×` : ''}`)
+                          .join('\n')}
+                      >
+                        {p.tournament_season_scores.map(r => `${r.gross ?? '-'} (${numFmt(r.diff, 1)})`).join(', ')}
+                      </span>
+                    ) : '-'}
+                  </TableCell>
                   <TableCell align="right">{numFmt(p.tournament_best_diff)}</TableCell>
                   <TableCell align="right">{numFmt(p.tournament_index)}</TableCell>
                   <TableCell>

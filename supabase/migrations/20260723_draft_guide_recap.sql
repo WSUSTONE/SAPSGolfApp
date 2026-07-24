@@ -36,6 +36,8 @@ ALTER TABLE public.player_season_recap
   ADD COLUMN IF NOT EXISTS tournament_index numeric(5,2);
 ALTER TABLE public.player_season_recap
   ADD COLUMN IF NOT EXISTS last_tournament_scores jsonb;
+ALTER TABLE public.player_season_recap
+  ADD COLUMN IF NOT EXISTS tournament_season_scores jsonb;
 
 COMMENT ON COLUMN public.player_season_recap.forfeits IS 'Number of matches where the player was marked absent (forfeit) in this season';
 COMMENT ON COLUMN public.player_season_recap.tournament_rounds_played IS 'Number of tournament rounds with a computed differential in this season';
@@ -46,6 +48,7 @@ COMMENT ON COLUMN public.player_season_recap.tournament_low_net IS 'Lowest net s
 COMMENT ON COLUMN public.player_season_recap.tournament_best_diff IS 'Best (lowest) differential from tournament rounds in this season';
 COMMENT ON COLUMN public.player_season_recap.tournament_index IS 'Tournament-only index computed by compute_player_tournament_index for this season';
 COMMENT ON COLUMN public.player_season_recap.last_tournament_scores IS 'JSON array of recent tournament rounds (last 3 years) with date, name, gross, net, diff';
+COMMENT ON COLUMN public.player_season_recap.tournament_season_scores IS 'JSON array of THIS season''s tournament rounds, read directly from tournament_round_results: date, name, gross, diff (9h-equiv), mult (round score_multiplier 1/2/3). One row per stored round (18h split into front/back 9h rows); no index-pool padding.';
 
 -- =============================================================================
 -- refresh_player_season_recap(p_season_id uuid)
@@ -82,7 +85,17 @@ DECLARE
   v_season_start date;
   v_perf_c       numeric;
   v_season_ids   uuid[];
+  v_is_admin     boolean;
 BEGIN
+  -- Admin-only: this rewrites every player's recap row for the season.
+  SELECT EXISTS (
+    SELECT 1 FROM public.player_auth_mappings pam
+     WHERE pam.auth_user_id = auth.uid() AND public.is_admin(pam.player_id)
+  ) INTO v_is_admin;
+  IF NOT COALESCE(v_is_admin, false) THEN
+    RAISE EXCEPTION 'Admin access required';
+  END IF;
+
   SELECT s.start_date, s.index_performance_constant
     INTO v_season_start, v_perf_c
     FROM public.seasons s WHERE s.id = p_season_id;
@@ -195,8 +208,11 @@ BEGIN
       ON ts.round_id = rr.round_id
      AND ts.player_id = rr.player_id
      AND ts.hole_number IS NULL
+    -- Include every completed round (9 or 18 holes) using the real gross_total.
+    -- differential is only computed for 18-hole rounds with a resolved tee, so
+    -- requiring it here would silently drop all 9-hole rounds. best_diff below
+    -- still reflects only rounds that HAVE a differential (via MIN ignoring NULLs).
     WHERE rr.season_id = p_season_id
-      AND rr.differential IS NOT NULL
       AND rr.holes_completed IN (9, 18)
     GROUP BY rr.player_id
   ), tourn_scores AS (
@@ -215,8 +231,9 @@ BEGIN
       ON ts.round_id = rr.round_id
      AND ts.player_id = rr.player_id
      AND ts.hole_number IS NULL
-    WHERE rr.differential IS NOT NULL
-      AND rr.holes_completed IN (9, 18)
+    -- Real per-round scores: include every completed round, differential or not,
+    -- so 9-hole rounds (and 18-hole rounds with an unresolved tee) still appear.
+    WHERE rr.holes_completed IN (9, 18)
       AND rr.season_id = ANY(v_season_ids)
     UNION ALL
     -- Historical tournament scores (pre-2026, no net available)
@@ -248,6 +265,34 @@ BEGIN
     ) ranked
     WHERE rn <= 20
     GROUP BY player_id
+  ), season_tourn AS (
+    -- This season's tournament scores, read straight from the stored
+    -- tournament_round_results table -- no recompute, no HCP-pool padding or
+    -- best_n weighting (which is what surfaced a round 8x when we read the index
+    -- functions). One row per stored round; an 18h round is already split into
+    -- front/back 9h rows in this table, so each shows separately. mult = the
+    -- round's stored score_multiplier (1/2/3) for reference; diff is normalised
+    -- to a 9h-equivalent so 9h and 18h rounds are comparable.
+    SELECT
+      rr.player_id,
+      jsonb_agg(
+        jsonb_build_object(
+          'date',  tr.date,
+          'name',  t.name,
+          'gross', rr.gross_total,
+          'diff',  CASE WHEN rr.holes_completed = 18
+                        THEN ROUND(rr.differential / 2.0, 2)
+                        ELSE rr.differential END,
+          'mult',  COALESCE(tr.score_multiplier, 1)
+        )
+        ORDER BY tr.date DESC NULLS LAST
+      ) AS tournament_season_scores
+    FROM public.tournament_round_results rr
+    JOIN public.tournament_rounds tr ON tr.id = rr.round_id
+    JOIN public.tournaments t ON t.id = rr.tournament_id
+    WHERE rr.season_id = p_season_id
+      AND rr.holes_completed IN (9, 18)
+    GROUP BY rr.player_id
   ), player_matches_in_season AS (
     SELECT pm.*
     FROM public.player_matches pm
@@ -312,7 +357,7 @@ BEGIN
     last20, forfeits,
     tournament_rounds_played, tournament_avg_gross, tournament_low_gross,
     tournament_avg_net, tournament_low_net, tournament_best_diff, tournament_index,
-    last_tournament_scores
+    last_tournament_scores, tournament_season_scores
   )
   SELECT
     p_season_id,
@@ -329,7 +374,11 @@ BEGIN
     CASE WHEN COALESCE(pm.matches_played,0) > 0
          THEN ROUND((pm.total_points::numeric / pm.matches_played)::numeric, 3)
          ELSE NULL END AS points_per_match,
+    -- Read the season's starting index straight from index_change_leaderboard
+    -- (earliest weekly player_index_history row). Fall back to the _as_of
+    -- computation / manual override only when the player has no index history.
     COALESCE(
+      icl.starting_index,
       public.compute_player_combined_index_as_of(
         pb.player_id,
         p_season_id,
@@ -340,7 +389,10 @@ BEGIN
       ),
       pl.manual_starting_index
     )::numeric(5,2) AS starting_index,
-    pl.index::numeric(5,2) AS ending_index,
+    -- Current index: the season-scoped latest weekly index (index_change_leaderboard
+    -- .current_index), NOT players.index -- that column is a cross-season cache that
+    -- drifts. Fall back to players.index only if the player has no index history yet.
+    COALESCE(icl.current_index, pl.index)::numeric(5,2) AS ending_index,
     NULL::int AS final_rank_overall,
     NULL::int AS final_rank_by_position,
     pm.low_gross,
@@ -357,13 +409,17 @@ BEGIN
     ts.tournament_low_net,
     ts.tournament_best_diff,
     public.compute_player_tournament_index(pb.player_id, p_season_id)::numeric(5,2) AS tournament_index,
-    lt.last_tournament_scores
+    lt.last_tournament_scores,
+    st.tournament_season_scores
   FROM player_base pb
   JOIN public.players pl ON pl.id = pb.player_id
   LEFT JOIN player_metrics pm ON pm.player_id = pb.player_id
   LEFT JOIN last20 l20 ON l20.player_id = pb.player_id
   LEFT JOIN tournament_stats ts ON ts.player_id = pb.player_id
   LEFT JOIN last_tourn lt ON lt.player_id = pb.player_id
+  LEFT JOIN season_tourn st ON st.player_id = pb.player_id
+  LEFT JOIN public.index_change_leaderboard icl
+         ON icl.player_id = pb.player_id AND icl.season_id = p_season_id
   ON CONFLICT (season_id, player_id) DO UPDATE SET
     player_name        = EXCLUDED.player_name,
     team_id            = EXCLUDED.team_id,
@@ -392,6 +448,7 @@ BEGIN
     tournament_best_diff     = EXCLUDED.tournament_best_diff,
     tournament_index         = EXCLUDED.tournament_index,
     last_tournament_scores   = EXCLUDED.last_tournament_scores,
+    tournament_season_scores = EXCLUDED.tournament_season_scores,
     updated_at         = now();
 
   -- Recompute player ranks overall
