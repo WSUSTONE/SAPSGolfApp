@@ -48,6 +48,13 @@ const BestBallMatchups = ({ seasonId }: Props) => {
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Group-tee-times controls
+  const [groupGap, setGroupGap] = useState('10');
+  const [groupFirstTee, setGroupFirstTee] = useState('');
+  // A team match spans both nines; each pairing plays one nine. One toggle per pair.
+  const [pairNines, setPairNines] = useState<Record<'1' | '2' | '3', 'front' | 'back' | null>>({
+    '1': null, '2': null, '3': null,
+  });
 
   const load = useCallback(async (wk: number | null, silent = false) => {
     if (!silent) setLoading(true);
@@ -96,6 +103,46 @@ const BestBallMatchups = ({ seasonId }: Props) => {
       setError(err.message || 'Failed to generate matches');
     } finally { setBusy(false); }
   };
+
+  // Regroup this week's best-ball tee times by the pairing set (so each pair
+  // plays together), and optionally stamp each pair's nine.
+  const groupTeeTimes = async () => {
+    if (!data?.season_id || data.week == null) return;
+    setBusy(true); setError(null); setInfo(null);
+    try {
+      // Per-pair nine (the match can span both nines); omit unset pairs.
+      const nines: Record<string, string> = {};
+      (['1', '2', '3'] as const).forEach((k) => { if (pairNines[k]) nines[k] = pairNines[k] as string; });
+      const { data: res, error: e } = await (supabase as any).rpc('admin_group_best_ball_tee_times', {
+        p_season_id: data.season_id,
+        p_week: data.week,
+        p_first_tee_time: groupFirstTee ? `${groupFirstTee}:00` : null,
+        p_gap_minutes: Math.max(1, parseInt(groupGap, 10) || 10),
+        p_pair_nines: Object.keys(nines).length ? nines : null,
+      });
+      if (e) throw e;
+      setInfo(
+        `Grouped ${res?.matches ?? 0} best-ball match(es): ${res?.front_groups ?? 0} front + ${res?.back_groups ?? 0} back ` +
+        `foursomes, ${res?.gap_minutes ?? groupGap} min apart from ${res?.first_tee ?? (groupFirstTee || '08:00')} (two-tee start)` +
+        `${res?.nines_updated ? `, set ${res.nines_updated} nines (handicaps recomputed)` : ''}. ` +
+        `Check the tee sheet / Player Match Management.`
+      );
+      await load(week, true);
+    } catch (err: any) {
+      setError(err.message || 'Failed to group tee times');
+    } finally { setBusy(false); }
+  };
+
+  // Human label for a pair, keyed by its representative position (1/2/3), per set.
+  const pairLabel = (pos: '1' | '2' | '3') => {
+    const setNo = data?.pairing_set
+      ?? ((data?.week != null && data?.week_one != null && data.week > data.week_one) ? 2 : 1);
+    const labels = setNo === 2
+      ? { '1': '1 & 4', '2': '2 & 5', '3': '3 & 6' }
+      : { '1': '1 & 6', '2': '2 & 5', '3': '3 & 4' };
+    return labels[pos];
+  };
+
 
   const addMatchup = async () => {
     if (!data?.season_id || !home || !away || data.week == null) return;
@@ -208,6 +255,51 @@ const BestBallMatchups = ({ seasonId }: Props) => {
             </Stack>
             <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
               Only courses with season tee mappings are listed. Re-running skips matchups that already have a match.
+            </Typography>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Admin: regroup tee times by the pairing set + optionally set each pair's nine */}
+      {canAdmin && matchups.length > 0 && (
+        <Card sx={{ mb: 2 }}>
+          <CardContent>
+            <Typography variant="subtitle1" gutterBottom>Group tee times — Week {data.week}</Typography>
+            <Typography variant="body2" color="text.secondary" paragraph>
+              Re-stamps each best-ball match's tee times so the {data.pairing_label || 'week'} pairs play together,
+              staggered by the gap below. A match can span both nines — set the nine per pair (both positions in the
+              pair follow it and 9-hole handicaps recompute). Only best-ball matches are affected.
+            </Typography>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
+              <TextField
+                size="small" type="time" label="First tee (optional)" InputLabelProps={{ shrink: true }}
+                value={groupFirstTee} onChange={(e) => setGroupFirstTee(e.target.value)} sx={{ minWidth: 150 }}
+              />
+              <TextField
+                size="small" type="number" label="Gap (min)" value={groupGap}
+                onChange={(e) => setGroupGap(e.target.value)} sx={{ width: 110 }} inputProps={{ min: 1 }}
+              />
+            </Stack>
+            <Stack spacing={1} sx={{ mb: 1.5 }}>
+              {(['1', '2', '3'] as const).map((pos) => (
+                <Box key={pos} display="flex" alignItems="center" gap={1.5} flexWrap="wrap">
+                  <Typography variant="body2" sx={{ minWidth: 96 }}>Pair {pairLabel(pos)}</Typography>
+                  <ToggleButtonGroup
+                    size="small" exclusive value={pairNines[pos]}
+                    onChange={(_, v) => setPairNines((prev) => ({ ...prev, [pos]: v }))}
+                  >
+                    <ToggleButton value="front">Front</ToggleButton>
+                    <ToggleButton value="back">Back</ToggleButton>
+                  </ToggleButtonGroup>
+                </Box>
+              ))}
+            </Stack>
+            <Button variant="contained" disabled={busy} onClick={groupTeeTimes}>
+              Group Week {data.week} tee times
+            </Button>
+            <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+              Leave a pair's nine unset to keep its current nine (tee times still regroup). This overwrites existing
+              tee times for the week's best-ball matches.
             </Typography>
           </CardContent>
         </Card>

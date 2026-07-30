@@ -71,6 +71,8 @@ interface PlayerMatch {
   away_team_name: string;
   week_number: number;
   nine_played?: string;
+  is_playoff?: boolean;
+  is_best_ball?: boolean;
 }
 
 const PlayerMatchManagement: React.FC = () => {
@@ -114,6 +116,8 @@ const PlayerMatchManagement: React.FC = () => {
   const [moveTarget, setMoveTarget] = useState<PlayerMatch | null>(null);
   const [moveNewTeeTime, setMoveNewTeeTime] = useState<string>('');
   const [prefMap, setPrefMap] = useState<Record<string, string | null>>({});
+  // Season's playoff start week — drives which best-ball pairing set applies.
+  const [playoffStartWeek, setPlayoffStartWeek] = useState<number | null>(null);
 
   useEffect(() => {
     if (seasons.length > 0 && !selectedSeason) {
@@ -121,6 +125,19 @@ const PlayerMatchManagement: React.FC = () => {
       setSelectedSeason(activeSeason.id);
     }
   }, [seasons, selectedSeason]);
+
+  // Load the season's playoff_start_week so we can label best-ball pairs by set.
+  useEffect(() => {
+    if (!selectedSeason) { setPlayoffStartWeek(null); return; }
+    (async () => {
+      const { data } = await (supabase as any)
+        .from('seasons')
+        .select('playoff_start_week')
+        .eq('id', selectedSeason)
+        .maybeSingle();
+      setPlayoffStartWeek((data?.playoff_start_week as number | null) ?? null);
+    })();
+  }, [supabase, selectedSeason]);
 
   useEffect(() => {
     if (selectedSeason) {
@@ -160,29 +177,42 @@ const PlayerMatchManagement: React.FC = () => {
           .filter((pm) => pm.position === null || pm.position === undefined)
           .map((pm) => pm.id);
 
+        let positionById = new Map<string, number | null>();
         if (missingPositionIds.length > 0) {
           const { data: positionRows, error: positionError } = await supabase
             .from('player_matches')
             .select('id, position')
             .in('id', missingPositionIds);
-
           if (!positionError && positionRows) {
-            const positionById = new Map<string, number | null>(
+            positionById = new Map<string, number | null>(
               positionRows.map((row) => [row.id, row.position ?? null])
             );
-
-            setPlayerMatches(
-              rawMatches.map((pm) => ({
-                ...pm,
-                position: pm.position ?? positionById.get(pm.id) ?? null,
-              }))
-            );
-          } else {
-            setPlayerMatches(rawMatches);
           }
-        } else {
-          setPlayerMatches(rawMatches);
         }
+
+        // Hydrate match-level flags (playoff / best ball) so we can badge them.
+        const matchIds = Array.from(new Set(rawMatches.map((pm) => pm.match_id).filter(Boolean)));
+        let flagsByMatchId = new Map<string, { is_playoff: boolean; is_best_ball: boolean }>();
+        if (matchIds.length > 0) {
+          const { data: matchRows, error: matchErr } = await (supabase as any)
+            .from('matches')
+            .select('id, is_playoff, is_best_ball')
+            .in('id', matchIds);
+          if (!matchErr && matchRows) {
+            flagsByMatchId = new Map(
+              matchRows.map((m: any) => [m.id, { is_playoff: !!m.is_playoff, is_best_ball: !!m.is_best_ball }])
+            );
+          }
+        }
+
+        setPlayerMatches(
+          rawMatches.map((pm) => ({
+            ...pm,
+            position: pm.position ?? positionById.get(pm.id) ?? null,
+            is_playoff: flagsByMatchId.get(pm.match_id)?.is_playoff ?? false,
+            is_best_ball: flagsByMatchId.get(pm.match_id)?.is_best_ball ?? false,
+          }))
+        );
       } else {
         showNotification(result.error || 'Failed to load player matches', 'error');
       }
@@ -471,6 +501,8 @@ const PlayerMatchManagement: React.FC = () => {
           home_team_name: match.home_team_name,
           away_team_name: match.away_team_name,
           week_number: match.week_number,
+          is_playoff: match.is_playoff,
+          is_best_ball: match.is_best_ball,
         },
         players: []
       };
@@ -493,6 +525,45 @@ const PlayerMatchManagement: React.FC = () => {
       if (b === 'unassigned') return -1;
       return a.localeCompare(b);
     });
+  })();
+
+  // Which best-ball pairing set applies this week (mirrors get_best_ball_match_result):
+  //   set 1 (week <= playoff_start_week): 1&6, 2&5, 3&4
+  //   set 2 (week  > playoff_start_week): 1&4, 2&5, 3&6
+  const bestBallSet: 1 | 2 = (playoffStartWeek != null && selectedWeek > playoffStartWeek) ? 2 : 1;
+  const bestBallPairLabel = (position?: number | null): string | null => {
+    if (position == null) return null;
+    if (bestBallSet === 1) {
+      if (position === 1 || position === 6) return '1 & 6';
+      if (position === 2 || position === 5) return '2 & 5';
+      if (position === 3 || position === 4) return '3 & 4';
+    } else {
+      if (position === 1 || position === 4) return '1 & 4';
+      if (position === 2 || position === 5) return '2 & 5';
+      if (position === 3 || position === 6) return '3 & 6';
+    }
+    return null;
+  };
+
+  // Front/back split for the WHOLE field this week (pairs = player_matches),
+  // across playoff + best-ball + any other matches, with a per-type breakdown.
+  // Two pairs make one foursome, so balancing front ≈ back evens the two-tee start.
+  const nineSplit = (() => {
+    let front = 0, back = 0, unset = 0;
+    let bbFront = 0, bbBack = 0, poFront = 0, poBack = 0;
+    deduplicatedMatches.forEach((pm) => {
+      const nine = pm.nine_played;
+      if (nine === 'front') front++;
+      else if (nine === 'back') back++;
+      else unset++;
+      if (pm.is_best_ball) {
+        if (nine === 'front') bbFront++; else if (nine === 'back') bbBack++;
+      } else if (pm.is_playoff) {
+        if (nine === 'front') poFront++; else if (nine === 'back') poBack++;
+      }
+    });
+    const total = front + back + unset;
+    return { total, front, back, unset, bbFront, bbBack, poFront, poBack, has: total > 0 };
   })();
 
   // Collect distinct tee time slots for the move dialog dropdown
@@ -617,6 +688,24 @@ const PlayerMatchManagement: React.FC = () => {
           </Box>
         )}
 
+        {/* Whole-field two-tee balance summary (playoff + best-ball) */}
+        {!loading && nineSplit.has && (
+          <Alert
+            severity={nineSplit.front === nineSplit.back && nineSplit.unset === 0 ? 'success' : 'warning'}
+            sx={{ mb: 2 }}
+          >
+            <Box>
+              Tee sheet — <strong>{nineSplit.total} pairs</strong> · <strong>Front: {nineSplit.front}</strong> · <strong>Back: {nineSplit.back}</strong>
+              {nineSplit.unset > 0 ? ` · ${nineSplit.unset} unassigned` : ''}
+              {nineSplit.front !== nineSplit.back ? ` — off by ${Math.abs(nineSplit.front - nineSplit.back)}` : ''}
+            </Box>
+            <Box sx={{ fontSize: '0.8rem', opacity: 0.85, mt: 0.25 }}>
+              Best-ball {nineSplit.bbFront} front / {nineSplit.bbBack} back · Playoff {nineSplit.poFront} front / {nineSplit.poBack} back
+              {' '}· 2 pairs = 1 foursome
+            </Box>
+          </Alert>
+        )}
+
         {/* Player Matches */}
         {loading ? (
           <Box display="flex" justifyContent="center" p={4}>
@@ -634,9 +723,17 @@ const PlayerMatchManagement: React.FC = () => {
                 <CardContent>
                   <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
                     <Box>
-                      <Typography variant="h6">
-                        {matchInfo.home_team_name} vs {matchInfo.away_team_name}
-                      </Typography>
+                      <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
+                        <Typography variant="h6">
+                          {matchInfo.home_team_name} vs {matchInfo.away_team_name}
+                        </Typography>
+                        {matchInfo.is_playoff && (
+                          <Chip label="Playoff" size="small" color="warning" sx={{ fontWeight: 700 }} />
+                        )}
+                        {matchInfo.is_best_ball && (
+                          <Chip label="2-Man Best Ball" size="small" color="info" sx={{ fontWeight: 700 }} />
+                        )}
+                      </Box>
                       <Typography variant="body2" color="text.secondary">
                         Week {matchInfo.week_number} • {formatDateLocal(matchInfo.match_date)} • {matchInfo.course_name}
                       </Typography>
@@ -644,6 +741,11 @@ const PlayerMatchManagement: React.FC = () => {
                     <Box display="flex" alignItems="center" gap={2}>
                       <Typography variant="caption" color="text.secondary">
                         {players.length} pair{players.length !== 1 ? 's' : ''}
+                        {(() => {
+                          const f = players.filter(p => p.nine_played === 'front').length;
+                          const b = players.filter(p => p.nine_played === 'back').length;
+                          return (f + b) > 0 ? ` · ${f} front / ${b} back` : '';
+                        })()}
                       </Typography>
                       <Button
                         size="small"
@@ -839,9 +941,24 @@ const PlayerMatchManagement: React.FC = () => {
                               </Box>
                             </TableCell>
                             <TableCell>
-                              <Typography variant="caption" color="text.secondary">
-                                {pm.home_team_name} v {pm.away_team_name}
-                              </Typography>
+                              <Box display="flex" alignItems="center" gap={0.5} flexWrap="wrap">
+                                <Typography variant="caption" color="text.secondary">
+                                  {pm.home_team_name} v {pm.away_team_name}
+                                </Typography>
+                                {pm.is_playoff && (
+                                  <Chip label="Playoff" size="small" color="warning" sx={{ height: 18, fontWeight: 700 }} />
+                                )}
+                                {pm.is_best_ball && (
+                                  <Chip label="Best Ball" size="small" color="info" sx={{ height: 18, fontWeight: 700 }} />
+                                )}
+                                {pm.is_best_ball && bestBallPairLabel(pm.position) && (
+                                  <Chip
+                                    label={`Pair ${bestBallPairLabel(pm.position)}`}
+                                    size="small" color="success" variant="outlined"
+                                    sx={{ height: 18, fontWeight: 700 }}
+                                  />
+                                )}
+                              </Box>
                             </TableCell>
                             <TableCell>
                               <Chip
