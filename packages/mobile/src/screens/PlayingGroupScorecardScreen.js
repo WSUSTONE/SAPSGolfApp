@@ -183,7 +183,15 @@ const makeStyles = (colors) =>
     navBtnPrimaryText: { color: Colors.textOnPrimary },
 
     submitBtn: { backgroundColor: Colors.success, margin: Spacing.md, padding: Spacing.md, borderRadius: BorderRadius.md, alignItems: 'center' },
+    submitBtnDisabled: { backgroundColor: colors.borderLight },
     submitBtnText: { color: Colors.textOnPrimary, fontWeight: '700', fontSize: Typography.md },
+    footer: {
+      backgroundColor: colors.backgroundSecondary,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderLight,
+      paddingHorizontal: Spacing.md,
+      paddingTop: Spacing.sm,
+    },
     toggleRow: { flexDirection: 'row', backgroundColor: colors.cardBackground, paddingHorizontal: Spacing.sm, paddingVertical: 4, gap: Spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
     toggleBtn: { flex: 1, paddingVertical: 5, borderRadius: BorderRadius.sm, backgroundColor: Colors.gray100, alignItems: 'center' },
     toggleBtnActive: { backgroundColor: Colors.primary },
@@ -606,6 +614,17 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
     return { teamName: teamNameById[myTeamId], thru, toPar: net - par, net };
   }, [myTeamId, bestNetByTeam, courseHoles, teamNameById]);
 
+  // Only allow submit when every local (non-away) player has a score for each hole.
+  // Away teammates enter their own scores in their own group; we never block on them.
+  const canSubmit = useMemo(() => {
+    if (isSubmitted || players.length === 0 || courseHoles.length === 0) return false;
+    return players.every(p => {
+      const away = (playerGroupMap[p.player_id] ?? groupId) !== groupId;
+      if (away) return true;
+      return courseHoles.every(h => scores[p.player_id]?.[h.hole_number] != null);
+    });
+  }, [isSubmitted, players, courseHoles, scores, playerGroupMap, groupId]);
+
   // ── Render guards ─────────────────────────────────────────────────────────────
 
   if (loading) {
@@ -638,7 +657,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
     const isCompact = players.length >= 4;
 
     return (
-      <ScrollView style={styles.scorecard} contentContainerStyle={{ paddingBottom: insets.bottom + 80 }}>
+      <ScrollView style={styles.scorecard} contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
         {/* Green hole header bar */}
         <View style={styles.holeHeaderBar}>
           <View>
@@ -831,15 +850,6 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
 
         </View>
 
-        {/* Submit button at end */}
-        {canEdit && holeIndex === totalHoles - 1 && (
-          <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={submitting}>
-            {submitting
-              ? <ActivityIndicator size="small" color={Colors.textOnPrimary} />
-              : <Text style={styles.submitBtnText}>Submit Scorecard</Text>
-            }
-          </TouchableOpacity>
-        )}
       </ScrollView>
     );
   };
@@ -1071,6 +1081,21 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
       )}
 
       {isLandscape ? renderLandscape() : renderPortrait()}
+
+      {!isLandscape && canEdit && (
+        <View style={[styles.footer, { paddingBottom: insets.bottom + Spacing.md }]}>
+          <TouchableOpacity
+            style={[styles.submitBtn, !canSubmit && styles.submitBtnDisabled]}
+            onPress={handleSubmit}
+            disabled={submitting || !canSubmit}
+          >
+            {submitting
+              ? <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+              : <Text style={styles.submitBtnText}>{canSubmit ? 'Submit Scorecard' : 'Enter all scores to submit'}</Text>
+            }
+          </TouchableOpacity>
+        </View>
+      )}
 
       <ScorePad
         visible={scorePad.visible}
