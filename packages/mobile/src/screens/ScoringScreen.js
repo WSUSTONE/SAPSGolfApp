@@ -183,6 +183,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const [scores, setScores] = useState([]);
   const [holes, setHoles] = useState([]);
   const [players, setPlayers] = useState([]);
+  // Combo-tee per-hole tee box: { [teeId]: { [holeNumber]: sourceTeeName } }.
+  const [comboTeeSources, setComboTeeSources] = useState({});
   const [matchInfo, setMatchInfo] = useState(match);
   const [isLoading, setIsLoading] = useState(true);
   // Resolved in loadMatchData from the DB so continuing a best-ball match from
@@ -303,6 +305,29 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     rowPlayerIdRef.current = match?.player_id || null;
     rowOpponentIdRef.current = match?.opponent_id || null;
   }, [match?.id, match?.player_id, match?.opponent_id]);
+
+  // For any player on a combo tee (name contains '/'), fetch which tee box each
+  // hole plays from so the hole-by-hole badge can show the current hole's tee.
+  useEffect(() => {
+    const comboTeeIds = [...new Set(
+      players.filter(p => p.teeId && (p.teeName || '').includes('/')).map(p => p.teeId)
+    )];
+    if (comboTeeIds.length === 0) { setComboTeeSources({}); return; }
+    let cancelled = false;
+    (async () => {
+      const map = {};
+      await Promise.all(comboTeeIds.map(async (teeId) => {
+        try {
+          const { data } = await supabase.rpc('get_combo_tee_hole_sources', { p_tee_id: teeId });
+          const byHole = {};
+          (data || []).forEach(r => { byHole[Number(r.hole_number)] = r.source_tee_name; });
+          map[teeId] = byHole;
+        } catch { /* leave this tee unmapped */ }
+      }));
+      if (!cancelled) setComboTeeSources(map);
+    })();
+    return () => { cancelled = true; };
+  }, [players]);
 
   // Fallback: fetch scorecard image URL if not already on the match object
   // (e.g. when navigating from TeamResultsScreen which builds match manually)
@@ -583,6 +608,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             firstName: person?.first_name ?? null,
             lastName: person?.last_name ?? null,
             handicap: (isHome ? row.player_handicap : row.opponent_handicap) ?? 0,
+            teeId: teeId ?? null,
             teeName: teeId ? (teeNameMap[teeId] ?? null) : null,
           });
           pmIdMap.set(id, row.id);
@@ -717,6 +743,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           firstName: playerMatchData?.player?.first_name ?? null,
           lastName: playerMatchData?.player?.last_name ?? null,
           handicap: playerMatchData?.player_handicap ?? match.player_handicap ?? 0,
+          teeId: playerMatchData?.player_tee_id ?? null,
           teeName: playerMatchData?.player_tee?.name ?? playerMatchData?.tee_name ?? match.tee_name ?? null
         },
         {
@@ -725,6 +752,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           firstName: playerMatchData?.opponent?.first_name ?? null,
           lastName: playerMatchData?.opponent?.last_name ?? null,
           handicap: playerMatchData?.opponent_handicap ?? match.opponent_handicap ?? 0,
+          teeId: playerMatchData?.opponent_tee_id ?? null,
           teeName: playerMatchData?.opponent_tee?.name ?? playerMatchData?.opponent_tee_name ?? match.opponent_tee_name ?? null
         }
       ];
@@ -1319,6 +1347,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           onShowFullScorecard={() => setIsLandscape(true)}
           isBestBall={isBestBall}
           bestBallLive={bestBallLive}
+          comboTeeSources={comboTeeSources}
         />
       )}
 

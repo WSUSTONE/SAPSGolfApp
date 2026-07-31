@@ -10,6 +10,7 @@ const ScoringTypeLabels = {
   'gross': 'Individual Gross',
   'best_ball_2': '2-Person Best Ball',
   'best_ball_4': '4-Person Best Ball',
+  'best_3_of_4_net': 'Best 3 of 4 Net',
   'scramble_2': '2-Person Scramble',
   'scramble_4': '4-Person Scramble',
   'step_away_scramble': 'Step Away Scramble',

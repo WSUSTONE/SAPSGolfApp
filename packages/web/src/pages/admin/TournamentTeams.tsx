@@ -45,6 +45,7 @@ import {
   PictureAsPdf as PdfIcon,
 } from '@mui/icons-material';
 import jsPDF from 'jspdf';
+import { buildTeeColorMap, hexToRgb } from '../../utils/comboTeeColors';
 import { useAdmin } from '../../contexts/AdminContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { normalizeTeamName } from '@saps-golf/core';
@@ -916,11 +917,29 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     });
   }, [playerSortMode, tournamentPlayers, teams]);
 
-  const handleExportTeamsPdf = () => {
+  const handleExportTeamsPdf = async () => {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
     const margin = 36;
+
+    // Per-hole tee-box sources for any combo tees in use (name contains '/').
+    type ComboRow = { hole: number; name: string | null; status: string };
+    const comboSources = new Map<string, ComboRow[]>();
+    const usedComboTeeIds = Array.from(new Set(
+      tournamentPlayers.filter(p => p.is_active && p.tee_id).map(p => p.tee_id as string),
+    )).filter(id => (courseTees.find(t => t.id === id)?.name ?? '').includes('/'));
+    try {
+      await Promise.all(usedComboTeeIds.map(async (id) => {
+        const { data } = await (supabase as any).rpc('get_combo_tee_hole_sources', { p_tee_id: id });
+        const rows: ComboRow[] = (Array.isArray(data) ? data : [])
+          .map((r: any) => ({ hole: Number(r.hole_number), name: r.source_tee_name ?? null, status: r.match_status }))
+          .sort((a: ComboRow, b: ComboRow) => a.hole - b.hole);
+        comboSources.set(id, rows);
+      }));
+    } catch {
+      /* combo guide is best-effort; skip if the fetch fails */
+    }
 
     const contentLeft = margin;
     const contentRight = pageW - margin;
@@ -1056,6 +1075,73 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
 
       y += sectionGap;
     });
+
+    // ── Combo Tee Guide — which tee box each hole plays from ──────────────────
+    const combosWithData = usedComboTeeIds.filter(id => (comboSources.get(id)?.length ?? 0) > 0);
+    if (combosWithData.length > 0) {
+      const dotR = 3;
+      const stripLeft = nameX;
+      const stripRight = hcpX;
+      const guideRowH = 34;
+
+      if (y + headerBarH + 12 + combosWithData.length * guideRowH > pageH - margin) {
+        doc.addPage();
+        y = margin;
+      }
+
+      doc.setFillColor(34, 85, 34);
+      doc.roundedRect(contentLeft, y, contentRight - contentLeft, headerBarH, 4, 4, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(255, 255, 255);
+      doc.text('Combo Tee Guide — tee box played on each hole', nameX, y + 15);
+      doc.setTextColor(0, 0, 0);
+      y += headerBarH + 10;
+
+      combosWithData.forEach(id => {
+        if (y + guideRowH > pageH - margin) { doc.addPage(); y = margin; }
+        const tee = courseTees.find(t => t.id === id);
+        const rows = comboSources.get(id) ?? [];
+        const colorByName = buildTeeColorMap(rows.map(r => r.name));
+
+        // Combo name + color legend.
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(0, 0, 0);
+        doc.text(tee?.name ?? 'Combo', nameX, y + 7);
+        let lx = nameX + 96;
+        colorByName.forEach((color, nm) => {
+          const [r, g, b] = hexToRgb(color);
+          doc.setFillColor(r, g, b);
+          doc.circle(lx, y + 4, dotR, 'F');
+          doc.setDrawColor(150, 150, 150);
+          doc.circle(lx, y + 4, dotR, 'S');
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(60, 60, 60);
+          doc.text(nm, lx + 6, y + 7);
+          lx += 6 + doc.getTextWidth(nm) + 14;
+        });
+        y += 13;
+
+        // 18 (or 9) dots with hole numbers under them.
+        const dotGap = (stripRight - stripLeft) / Math.max(rows.length, 1);
+        rows.forEach((row, i) => {
+          const cx = stripLeft + i * dotGap + dotGap / 2;
+          const color = row.name ? (colorByName.get(row.name) ?? '#9ca3af') : '#9ca3af';
+          const [r, g, b] = hexToRgb(color);
+          doc.setFillColor(r, g, b);
+          doc.circle(cx, y + 4, dotR, 'F');
+          if (row.status !== 'ok') { doc.setDrawColor(210, 40, 40); } else { doc.setDrawColor(150, 150, 150); }
+          doc.circle(cx, y + 4, dotR, 'S');
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(6);
+          doc.setTextColor(120, 120, 120);
+          doc.text(String(row.hole), cx, y + 14, { align: 'center' });
+        });
+        y += guideRowH;
+      });
+    }
 
     // Page numbers
     const pageCount = (doc as any).internal.getNumberOfPages();

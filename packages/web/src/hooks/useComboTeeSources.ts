@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { buildTeeColorMap } from '../utils/comboTeeColors';
 
 // Per-hole tee-box info for a combo tee (name contains '/', e.g. "12/11/10").
 export type ComboHoleInfo = {
@@ -7,14 +8,6 @@ export type ComboHoleInfo = {
   status: string;      // 'ok' | 'ambiguous' | 'none'
   color: string;       // deterministic color for this source tee within the combo
 };
-
-// Distinct, reasonably-accessible palette. Color is assigned per source tee by
-// first appearance, so all holes played from the same tee share one color; the
-// mapping isn't tied to any "tee color" field (which is an old construct).
-const PALETTE = [
-  '#2563eb', '#16a34a', '#f59e0b', '#dc2626',
-  '#7c3aed', '#0891b2', '#db2777', '#65a30d',
-];
 
 type TeeInfo = { isCombo: boolean; byHole: Map<number, ComboHoleInfo> };
 
@@ -43,11 +36,7 @@ export function useComboTeeSources(teeIds: (string | null | undefined)[]) {
           const { data } = await (supabase as any).rpc('get_combo_tee_hole_sources', { p_tee_id: id });
           const rows: any[] = Array.isArray(data) ? data : [];
           if (rows.length === 0) { next.set(id, { isCombo: false, byHole: new Map() }); return; }
-          const colorByName = new Map<string, string>();
-          rows.forEach((r) => {
-            const nm = r.source_tee_name;
-            if (nm && !colorByName.has(nm)) colorByName.set(nm, PALETTE[colorByName.size % PALETTE.length]);
-          });
+          const colorByName = buildTeeColorMap(rows.map((r) => r.source_tee_name));
           const byHole = new Map<number, ComboHoleInfo>();
           rows.forEach((r) => {
             byHole.set(Number(r.hole_number), {

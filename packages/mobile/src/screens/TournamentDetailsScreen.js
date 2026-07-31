@@ -28,6 +28,7 @@ const ScoringTypeLabels = {
   'gross': 'Individual Gross',
   'best_ball_2': '2-Person Best Ball',
   'best_ball_4': '4-Person Best Ball',
+  'best_3_of_4_net': 'Best 3 of 4 Net',
   'scramble_2': '2-Person Scramble',
   'scramble_4': '4-Person Scramble',
   'scramble_6': '6-Man Scramble',
@@ -1164,10 +1165,10 @@ function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId, n
 function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwitchToLeaderboard }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const isBestBall2 = tournament?.scoring_type === 'best_ball_2';
+  const isPlayingGroup = ['best_ball_2', 'best_3_of_4_net'].includes(tournament?.scoring_type);
 
   // Only formats that use the PlayingGroupScorecard route are linked from here today.
-  if (!isBestBall2) return null;
+  if (!isPlayingGroup) return null;
 
   const enterableRounds = rounds.filter((r) => r.status !== 'completed');
   if (enterableRounds.length === 0) return null;
@@ -1179,7 +1180,7 @@ function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwi
         .from('tournament_playing_group_players')
         .select('group_id, tournament_playing_groups(tee_time)')
         .eq('player_id', currentPlayerId)
-        .eq('tournament_playing_groups.round_id', round.id);
+        .eq('round_id', round.id);
       if (groups?.length > 0) {
         navigation.navigate('PlayingGroupScorecard', {
           groupId: groups[0].group_id,
@@ -2384,7 +2385,7 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const isScramble6 = tournament?.scoring_type === 'scramble_6';
-  const isBestBall2 = tournament?.scoring_type === 'best_ball_2';
+  const isPlayingGroup = ['best_ball_2', 'best_3_of_4_net'].includes(tournament?.scoring_type);
 
   if (rounds.length === 0) {
     return (
@@ -2411,7 +2412,7 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
               .from('tournament_playing_group_players')
               .select('group_id, tournament_playing_groups(tee_time)')
               .eq('player_id', currentPlayerId)
-              .eq('tournament_playing_groups.round_id', round.id);
+              .eq('round_id', round.id);
             if (groups?.length > 0) {
               navigation.navigate('PlayingGroupScorecard', {
                 groupId: groups[0].group_id,
@@ -2443,7 +2444,7 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
             {round.course?.name && (
               <Text style={styles.roundCourse}>{round.course.name}</Text>
             )}
-            {isBestBall2 && navigation && (
+            {isPlayingGroup && navigation && (
               <View style={styles.roundActions}>
                 <TouchableOpacity
                   style={styles.roundActionBtn}

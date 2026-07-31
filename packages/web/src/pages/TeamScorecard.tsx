@@ -9,6 +9,8 @@ import { ArrowBack as ArrowBackIcon, Save as SaveIcon, Leaderboard as Leaderboar
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 import MainHero from '../components/common/MainHero';
+import { useComboTeeSources } from '../hooks/useComboTeeSources';
+import { ComboHoleDot } from '../components/ComboHoleDot';
 import {
   TournamentRepository,
   calculateSessionHandicaps,
@@ -44,6 +46,9 @@ const TeamScorecard = () => {
   const [teamTeeTime, setTeamTeeTime] = useState<string | null>(null);
   const [myTeam, setMyTeam] = useState<TournamentTeam | null>(null);
   const [members, setMembers] = useState<TournamentPlayer[]>([]);
+  // The scramble team plays one card; use the lead member's tee for combo dots.
+  const teamTeeId = (members[0] as any)?.tee_id ?? null;
+  const combo = useComboTeeSources(useMemo(() => [teamTeeId], [teamTeeId]));
   const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
   const [score, setScore] = useState<PlayerScore | null>(null);
   const [holeInputs, setHoleInputs] = useState<Record<number, string>>({});
@@ -395,7 +400,12 @@ const TeamScorecard = () => {
                   const num = parseInt(val, 10);
                   const diff = !isNaN(num) ? num - h.par : null;
                   return (
-                    <TableCell key={h.hole_number} sx={{ ...cellSx, p: '2px' }}>
+                    <TableCell key={h.hole_number} sx={{ ...cellSx, p: '2px', position: 'relative' }}>
+                      {combo.isCombo(teamTeeId) && (
+                        <Box sx={{ position: 'absolute', top: 1, left: 2, zIndex: 1 }}>
+                          <ComboHoleDot info={combo.holeInfo(teamTeeId, h.hole_number)} size={6} />
+                        </Box>
+                      )}
                       <TextField
                         value={val}
                         onChange={e => handleHoleChange(h.hole_number, e.target.value)}

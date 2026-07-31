@@ -416,8 +416,8 @@ export default function DashboardScreen({ navigation }) {
 
   const enterTournamentScore = async (tournament) => {
     try {
-      // best_ball_2: find the player's playing group and go straight to it
-      if (tournament.scoring_type === 'best_ball_2') {
+      // best_ball_2 and best_3_of_4_net: find the player's playing group and go straight to it
+      if (tournament.scoring_type === 'best_ball_2' || tournament.scoring_type === 'best_3_of_4_net') {
         const { data: groups } = await supabase
           .from('tournament_playing_group_players')
           .select('group_id, tournament_playing_groups(round_id, tee_time, tournament_rounds(name, round_number))')
@@ -696,7 +696,7 @@ export default function DashboardScreen({ navigation }) {
                   </TouchableOpacity>
 
                   {/* Action Button — score entry for group/team scoring formats */}
-                  {['scramble_6', 'best_ball_2'].includes(tournament.scoring_type) && (
+                  {['scramble_6', 'best_ball_2', 'best_3_of_4_net'].includes(tournament.scoring_type) && (
                     <View style={{ marginTop: Spacing.sm }}>
                       <EnhancedButton
                         title="⛳ Enter Score"

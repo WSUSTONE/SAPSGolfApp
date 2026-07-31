@@ -23,6 +23,7 @@ interface Player {
   firstName?: string;
   handicap: number;
   teeName?: string | null;
+  teeId?: string | null;
 }
 
 interface Hole {
@@ -63,6 +64,8 @@ interface VerticalHoleViewProps {
     roundComplete: boolean;
     strokesByPlayer: Record<string, Record<number, number>>;
   } | null;
+  // Per combo tee, which single tee's box each hole plays from: { teeId: { hole: teeName } }
+  comboTeeSources?: Record<string, Record<number, string>>;
 }
 
 export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
@@ -84,6 +87,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   onShowFullScorecard,
   isBestBall = false,
   bestBallLive = null,
+  comboTeeSources = {},
 }) => {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -514,7 +518,13 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
             >
               <View style={styles.playerInfo}>
                 <View style={styles.playerNameRow}>
-                  <TeeBadge teeName={player.teeName} size="small" />
+                  {/* On a combo tee, the badge shows the tee box played on THIS hole. */}
+                  <TeeBadge
+                    teeName={
+                      (player.teeId && comboTeeSources[player.teeId]?.[currentHole?.number]) || player.teeName
+                    }
+                    size="small"
+                  />
                   <Text style={[styles.playerName, isAbsent && { textDecorationLine: 'line-through', color: colors.textSecondary }]}>
                     {player.name}
                   </Text>

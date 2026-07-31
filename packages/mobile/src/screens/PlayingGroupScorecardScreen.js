@@ -226,6 +226,8 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
   const [holeIndex, setHoleIndex] = useState(0);
   const [courseName, setCourseName] = useState(null);
   const [scorePad, setScorePad] = useState({ visible: false, playerId: null, hole: null });
+  // Combo-tee per-hole tee box: { [teeId]: { [holeNumber]: sourceTeeName } }.
+  const [comboTeeSources, setComboTeeSources] = useState({});
   const [isLandscape, setIsLandscape] = useState(() => {
     const { width, height } = Dimensions.get('window');
     return width > height;
@@ -239,6 +241,29 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
     });
     return () => sub?.remove();
   }, []);
+
+  // For any player on a combo tee (name contains '/'), fetch which tee box each
+  // hole plays from so the player badge can show the current hole's tee.
+  useEffect(() => {
+    const comboTeeIds = [...new Set(
+      players.filter(p => p.tee_id && (p.tee_name || '').includes('/')).map(p => p.tee_id)
+    )];
+    if (comboTeeIds.length === 0) { setComboTeeSources({}); return; }
+    let cancelled = false;
+    (async () => {
+      const map = {};
+      await Promise.all(comboTeeIds.map(async (teeId) => {
+        try {
+          const { data } = await supabase.rpc('get_combo_tee_hole_sources', { p_tee_id: teeId });
+          const byHole = {};
+          (data || []).forEach(r => { byHole[Number(r.hole_number)] = r.source_tee_name; });
+          map[teeId] = byHole;
+        } catch { /* leave this tee unmapped */ }
+      }));
+      if (!cancelled) setComboTeeSources(map);
+    })();
+    return () => { cancelled = true; };
+  }, [players]);
 
   // ── Load ─────────────────────────────────────────────────────────────────────
 
@@ -780,7 +805,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
                       style={[styles.playerCard, isCompact && styles.playerCardCompact, isCounting && styles.playerCardCounting]}
                     >
                       <View style={styles.playerNameRow}>
-                        <TeeBadge teeName={p.tee_name} size="small" />
+                        <TeeBadge teeName={comboTeeSources[p.tee_id]?.[holeNum] ?? p.tee_name} size="small" />
                         <Text style={styles.playerCardName}>{p.player_name}</Text>
                         {playerAway && (
                           <View style={styles.awayChip}>

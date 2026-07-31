@@ -38,6 +38,8 @@ import {
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { cacheScores, isOnline, onConnectivityChange, markAsSynced, markSyncFailed, getPendingCount } from '../../services/scoreCache';
 import { useAuth } from '../../contexts/AuthContext';
+import { useComboTeeSources } from '../../hooks/useComboTeeSources';
+import { ComboHoleDot } from '../../components/ComboHoleDot';
 import {
   Tournament,
   TournamentSessionMatch,
@@ -231,6 +233,11 @@ const SessionMatchScorecard: React.FC = () => {
         onMouseDown={allowFocus ? focusScoreInput : undefined}
         onTouchStart={allowFocus ? focusScoreInput : undefined}
       >
+        {combo.isCombo(player.teeId) && (
+          <Box sx={{ position: 'absolute', top: 1, left: 2, zIndex: 1 }}>
+            <ComboHoleDot info={combo.holeInfo(player.teeId, hole.hole_number)} size={6} />
+          </Box>
+        )}
         <TextField
           variant="outlined"
           type="number"
@@ -322,6 +329,9 @@ const SessionMatchScorecard: React.FC = () => {
   const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
   const [teeData, setTeeData] = useState<Record<string, TeeInfo>>({});
   const [playerScores, setPlayerScores] = useState<MatchPlayerScore[]>([]);
+  // Combo-tee per-hole dots (only render for players on a combo tee).
+  const comboTeeIds = useMemo(() => playerScores.map(p => p.teeId), [playerScores]);
+  const combo = useComboTeeSources(comboTeeIds);
   // Shamble drive tracking: { [holeNumber]: playerId } - whose drive was used per team
   const [homeShambleDrives, setHomeShambleDrives] = useState<Record<number, string | null>>({});
   const [awayShambleDrives, setAwayShambleDrives] = useState<Record<number, string | null>>({});
