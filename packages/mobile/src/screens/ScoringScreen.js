@@ -252,6 +252,9 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     return !!playerId && !!rowPlayerId && playerId === rowPlayerId;
   };
 
+  // scores table uses positional columns 1-9; back nine course holes 10-18 must be offset.
+  const toPositionalHole = (holeNum) => matchInfo?.nine_played === 'back' ? holeNum - 9 : holeNum;
+
   // Best-ball pair partner lookup: given a position and pairing set, return the
   // partner position. Set 1: (1&6)(2&5)(3&4). Set 2: (1&4)(2&5)(3&6).
   const bestBallPartnerPosition = (position, pairingSet) => {
@@ -260,9 +263,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       : { 1: 6, 6: 1, 2: 5, 5: 2, 3: 4, 4: 3 };
     return pairs[position] || null;
   };
-
-  // scores table always uses positional columns 1-9; back nine course holes 10-18 must be offset.
-  const toPositionalHole = (holeNum) => match?.nine_played === 'back' ? holeNum - 9 : holeNum;
 
   // Orientation detection using Dimensions with proper change detection
   useEffect(() => {
@@ -359,7 +359,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       mounted = false;
       if (connectivityIntervalRef.current) clearInterval(connectivityIntervalRef.current);
     };
-  }, []);
+  }, [matchInfo?.nine_played]);
 
   const persistQueue = async () => {
     try {
