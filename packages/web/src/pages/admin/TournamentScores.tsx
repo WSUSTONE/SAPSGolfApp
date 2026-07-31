@@ -91,11 +91,27 @@ const TournamentScores = () => {
     return courseHoles.slice(0, totalHoles);
   }, [courseHoles, round?.num_holes, round?.name]);
 
+  const scoresByPlayerId = useMemo(() => {
+    const map: Record<string, PlayerScore> = {};
+    scores.forEach(s => { map[s.player_id] = s; });
+    return map;
+  }, [scores]);
+
+  const playersByTeamId = useMemo(() => {
+    const map: Record<string, TournamentPlayer[]> = {};
+    tournamentPlayers.forEach(p => {
+      const teamId = p.team_id ?? '';
+      if (!map[teamId]) map[teamId] = [];
+      map[teamId].push(p);
+    });
+    return map;
+  }, [tournamentPlayers]);
+
   // Group players by team for scramble scoring
   const teamGroups = useMemo(() => {
     if (!isScramble6 || !teams.length || !tournamentPlayers.length) return [];
     return teams.map(team => {
-      const members = tournamentPlayers.filter(p => p.team_id === team.id);
+      const members = playersByTeamId[team.id] ?? [];
       // Sort by handicap index (low to high) for USGA scramble formula
       const sorted = [...members].sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99));
       const representative = sorted[0]; // lowest handicap = "A" player
@@ -240,7 +256,7 @@ const TournamentScores = () => {
   };
 
   const getPlayerScore = (playerId: string) => {
-    return scores.find(score => score.player_id === playerId) || null;
+    return scoresByPlayerId[playerId] ?? null;
   };
 
   const updateScoreField = (playerId: string, field: keyof PlayerScore, value: string | number | boolean | null) => {
@@ -523,31 +539,17 @@ const TournamentScores = () => {
 
                         {displayedHoles.map(hole => (
                           <TableCell key={hole.hole_number} align="center">
-                            <TextField
-                              variant="standard"
+                            <input
                               type="number"
+                              min={1}
+                              max={20}
                               value={teamScore.hole_scores[hole.hole_number] || ''}
                               onChange={(e) => {
                                 const value = e.target.value === '' ? null : e.target.value;
                                 updateHoleScore(group.representative.player_id, hole.hole_number, value);
                               }}
                               disabled={teamScore.dnf}
-                              inputProps={{
-                                min: 1,
-                                max: 20,
-                                style: { textAlign: 'center', width: '30px' }
-                              }}
-                              sx={{
-                                '& .MuiInput-root': {
-                                  '&:before, &:after': { borderBottom: 'none' },
-                                  '&:hover:not(.Mui-disabled):before': { borderBottom: '1px solid rgba(0, 0, 0, 0.42)' },
-                                  '&.Mui-focused:after': { borderBottom: '2px solid #1976d2' }
-                                },
-                                '& input[type=number]': { MozAppearance: 'textfield' },
-                                '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': {
-                                  WebkitAppearance: 'none', margin: 0,
-                                },
-                              }}
+                              style={{ width: '30px', textAlign: 'center' }}
                             />
                           </TableCell>
                         ))}
@@ -561,7 +563,7 @@ const TournamentScores = () => {
                 ) : isTeamBased ? (
                   /* ── Team-based: group players by team ── */
                   teams.map((team) => {
-                    const teamPlayers = tournamentPlayers.filter(p => p.team_id === team.id);
+                    const teamPlayers = playersByTeamId[team.id] ?? [];
                     if (teamPlayers.length === 0) return null;
                     return (
                       <React.Fragment key={team.id}>
@@ -592,27 +594,17 @@ const TournamentScores = () => {
                               </TableCell>
                               {displayedHoles.map(hole => (
                                 <TableCell key={hole.hole_number} align="center">
-                                  <TextField
-                                    variant="standard"
+                                  <input
                                     type="number"
+                                    min={1}
+                                    max={20}
                                     value={playerScore.hole_scores[hole.hole_number] || ''}
                                     onChange={(e) => {
                                       const value = e.target.value === '' ? null : e.target.value;
                                       updateHoleScore(tournamentPlayer.player_id, hole.hole_number, value);
                                     }}
                                     disabled={playerScore.dnf}
-                                    inputProps={{ min: 1, max: 20, style: { textAlign: 'center', width: '30px' } }}
-                                    sx={{
-                                      '& .MuiInput-root': {
-                                        '&:before, &:after': { borderBottom: 'none' },
-                                        '&:hover:not(.Mui-disabled):before': { borderBottom: '1px solid rgba(0, 0, 0, 0.42)' },
-                                        '&.Mui-focused:after': { borderBottom: '2px solid #1976d2' }
-                                      },
-                                      '& input[type=number]': { MozAppearance: 'textfield' },
-                                      '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': {
-                                        WebkitAppearance: 'none', margin: 0,
-                                      },
-                                    }}
+                                    style={{ width: '30px', textAlign: 'center' }}
                                   />
                                 </TableCell>
                               ))}
@@ -783,7 +775,7 @@ const TournamentScores = () => {
                 ) : isTeamBased ? (
                   /* ── Team-based summary: group players by team ── */
                   teams.map((team) => {
-                    const teamPlayers = tournamentPlayers.filter(p => p.team_id === team.id);
+                    const teamPlayers = playersByTeamId[team.id] ?? [];
                     if (teamPlayers.length === 0) return null;
                     return (
                       <React.Fragment key={team.id}>

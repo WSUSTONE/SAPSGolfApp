@@ -28,6 +28,7 @@ import {
   ToggleButtonGroup,
   ToggleButton,
   Tooltip,
+  Checkbox,
   alpha,
 } from '@mui/material';
 import {
@@ -118,6 +119,8 @@ const PlayerMatchManagement: React.FC = () => {
   const [prefMap, setPrefMap] = useState<Record<string, string | null>>({});
   // Season's playoff start week — drives which best-ball pairing set applies.
   const [playoffStartWeek, setPlayoffStartWeek] = useState<number | null>(null);
+  // Multi-select (tee-time view) — player_match ids selected for a bulk move.
+  const [selectedPmIds, setSelectedPmIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (seasons.length > 0 && !selectedSeason) {
@@ -388,26 +391,43 @@ const PlayerMatchManagement: React.FC = () => {
     setMoveDialog(true);
   };
 
+  // Move one target (single) or every selected pair (bulk) to the chosen time.
   const handleMovePair = async () => {
-    if (!moveTarget || !moveNewTeeTime) return;
+    if (!moveNewTeeTime) return;
+    const ids = moveTarget ? [moveTarget.id] : Array.from(selectedPmIds);
+    if (ids.length === 0) return;
 
     try {
       const matchesService = serviceFactory.getMatchesService();
       const timeString = `${moveNewTeeTime}:00`;
-      const result = await matchesService.movePlayerMatchPair(moveTarget.id, timeString);
+      const results = await Promise.all(ids.map((id) => matchesService.movePlayerMatchPair(id, timeString)));
+      const failed = results.find((r) => !r.success);
+      if (failed) throw new Error(failed.error || 'Failed to move one or more pairs');
 
-      if (result.success) {
-        showNotification(`Moved pair to ${moveNewTeeTime}`, 'success');
-        setMoveDialog(false);
-        setMoveTarget(null);
-        await loadPlayerMatches();
-      } else {
-        throw new Error(result.error || 'Failed to move pair');
-      }
+      showNotification(`Moved ${ids.length} pair${ids.length !== 1 ? 's' : ''} to ${moveNewTeeTime}`, 'success');
+      setMoveDialog(false);
+      setMoveTarget(null);
+      setSelectedPmIds(new Set());
+      await loadPlayerMatches();
     } catch (error) {
-      showNotification(error instanceof Error ? error.message : 'Error moving pair', 'error');
+      showNotification(error instanceof Error ? error.message : 'Error moving pairs', 'error');
     }
   };
+
+  const toggleSelectPm = (id: string) =>
+    setSelectedPmIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+
+  const toggleSelectBlock = (pairs: PlayerMatch[]) =>
+    setSelectedPmIds((prev) => {
+      const next = new Set(prev);
+      const allSelected = pairs.length > 0 && pairs.every((p) => next.has(p.id));
+      pairs.forEach((p) => { if (allSelected) next.delete(p.id); else next.add(p.id); });
+      return next;
+    });
 
   const handleChangeNine = async (match: PlayerMatch, newNine: 'front' | 'back') => {
     try {
@@ -566,16 +586,24 @@ const PlayerMatchManagement: React.FC = () => {
     return { total, front, back, unset, bbFront, bbBack, poFront, poBack, has: total > 0 };
   })();
 
+  // Normalize a stored tee_time (text 'HH:MM:SS' or ISO) to 'HH:MM'.
+  const toHHMM = (t: string) => {
+    const timePart = t.includes('T') ? t.split('T')[1] : t.includes(' ') ? t.split(' ')[1] : t;
+    return timePart.substring(0, 5);
+  };
+
   // Collect distinct tee time slots for the move dialog dropdown
   const availableTeeTimeSlots = [...new Set(
-    deduplicatedMatches
-      .map((pm) => pm.tee_time)
-      .filter(Boolean)
-      .map((t) => {
-        const timePart = t!.includes('T') ? t!.split('T')[1] : t!.includes(' ') ? t!.split(' ')[1] : t!;
-        return timePart.substring(0, 5);
-      })
+    deduplicatedMatches.map((pm) => pm.tee_time).filter(Boolean).map((t) => toHHMM(t!))
   )].sort();
+
+  // What's currently at each tee time (HH:MM) — so the move dialog isn't a guess.
+  const teeTimeContents: Record<string, PlayerMatch[]> = {};
+  deduplicatedMatches.forEach((pm) => {
+    if (!pm.tee_time) return;
+    const key = toHHMM(pm.tee_time);
+    (teeTimeContents[key] ||= []).push(pm);
+  });
 
   return (
     <>
@@ -875,11 +903,37 @@ const PlayerMatchManagement: React.FC = () => {
         ) : (
           /* ── TEE TIME VIEW ── */
           <Box>
+            {selectedPmIds.size > 0 && (
+              <Box
+                sx={{
+                  position: 'sticky', top: 0, zIndex: 3, mb: 1.5, p: 1,
+                  display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap',
+                  bgcolor: 'background.paper', border: '1px solid', borderColor: 'primary.main', borderRadius: 1,
+                }}
+              >
+                <Typography variant="body2" fontWeight={700}>{selectedPmIds.size} pair{selectedPmIds.size !== 1 ? 's' : ''} selected</Typography>
+                <Button
+                  size="small" variant="contained" startIcon={<MoveIcon />}
+                  onClick={() => { setMoveTarget(null); setMoveNewTeeTime(''); setMoveDialog(true); }}
+                >
+                  Move selected
+                </Button>
+                <Button size="small" onClick={() => setSelectedPmIds(new Set())}>Clear</Button>
+              </Box>
+            )}
             {teeTimeGroups.map(([teeTimeKey, pairs]) => (
               <Card key={teeTimeKey} sx={{ mb: 2 }}>
                 <CardContent>
                   <Box display="flex" justifyContent="space-between" alignItems="center" mb={1}>
                     <Box display="flex" alignItems="center" gap={1}>
+                      <Tooltip title="Select all pairs at this tee time">
+                        <Checkbox
+                          size="small"
+                          checked={pairs.length > 0 && pairs.every((p) => selectedPmIds.has(p.id))}
+                          indeterminate={pairs.some((p) => selectedPmIds.has(p.id)) && !pairs.every((p) => selectedPmIds.has(p.id))}
+                          onChange={() => toggleSelectBlock(pairs)}
+                        />
+                      </Tooltip>
                       <TimeIcon color="primary" />
                       <Typography variant="h6">
                         {teeTimeKey === 'unassigned' ? 'No Tee Time' : formatTime(teeTimeKey)}
@@ -892,6 +946,7 @@ const PlayerMatchManagement: React.FC = () => {
                     <Table size="small">
                       <TableHead>
                         <TableRow>
+                          <TableCell padding="checkbox" />
                           <TableCell>Pos</TableCell>
                           <TableCell>Player vs Opponent</TableCell>
                           <TableCell>Teams</TableCell>
@@ -901,7 +956,14 @@ const PlayerMatchManagement: React.FC = () => {
                       </TableHead>
                       <TableBody>
                         {pairs.map((pm) => (
-                          <TableRow key={pm.id}>
+                          <TableRow key={pm.id} selected={selectedPmIds.has(pm.id)}>
+                            <TableCell padding="checkbox">
+                              <Checkbox
+                                size="small"
+                                checked={selectedPmIds.has(pm.id)}
+                                onChange={() => toggleSelectPm(pm.id)}
+                              />
+                            </TableCell>
                             <TableCell>
                               {pm.position != null
                                 ? <PositionBadge position={pm.position} size="small" />
@@ -1196,89 +1258,106 @@ const PlayerMatchManagement: React.FC = () => {
 
         {/* Move Pair to Different Tee Time Dialog */}
         <Dialog open={moveDialog} onClose={() => setMoveDialog(false)} maxWidth="sm" fullWidth>
-          <DialogTitle>Move Pair to Different Tee Time</DialogTitle>
+          <DialogTitle>
+            {moveTarget ? 'Move Pair to Different Tee Time' : `Move ${selectedPmIds.size} Pair${selectedPmIds.size !== 1 ? 's' : ''} to a Tee Time`}
+          </DialogTitle>
           <DialogContent>
-            {moveTarget && (
-              <Box sx={{ pt: 2 }}>
+            <Box sx={{ pt: 2 }}>
+              {moveTarget ? (
+                <>
+                  <Typography variant="body2" color="text.secondary" mb={1}>
+                    {moveTarget.player_name} vs {moveTarget.opponent_name || 'TBD'}
+                    {moveTarget.tee_time && ` — currently ${formatTime(moveTarget.tee_time)}`}
+                  </Typography>
+
+                  {/* Tee time preferences */}
+                  {(() => {
+                    const playerPref = prefMap[moveTarget.player_id];
+                    const oppPref = moveTarget.opponent_id ? prefMap[moveTarget.opponent_id] : undefined;
+                    const prefLabel = (pref: string | null | undefined) => {
+                      if (!pref || pref === 'dont_care') return 'No preference';
+                      if (pref === 'before_4pm') return 'Before 4 PM';
+                      if (pref === 'after_4pm') return 'After 4 PM';
+                      return 'Other';
+                    };
+                    const hasPref = (playerPref && playerPref !== 'dont_care') || (oppPref && oppPref !== 'dont_care');
+                    if (!hasPref) return null;
+                    return (
+                      <Box display="flex" gap={1} flexWrap="wrap" mb={2}>
+                        {playerPref && playerPref !== 'dont_care' && (
+                          <Chip size="small" icon={<ScheduleIcon />} label={`${moveTarget.player_name}: ${prefLabel(playerPref)}`} variant="outlined" />
+                        )}
+                        {oppPref && oppPref !== 'dont_care' && (
+                          <Chip size="small" icon={<ScheduleIcon />} label={`${moveTarget.opponent_name}: ${prefLabel(oppPref)}`} variant="outlined" />
+                        )}
+                      </Box>
+                    );
+                  })()}
+                </>
+              ) : (
                 <Typography variant="body2" color="text.secondary" mb={1}>
-                  {moveTarget.player_name} vs {moveTarget.opponent_name || 'TBD'}
-                  {moveTarget.tee_time && ` — currently ${formatTime(moveTarget.tee_time)}`}
+                  Moving {selectedPmIds.size} selected pair{selectedPmIds.size !== 1 ? 's' : ''} to the chosen tee time.
                 </Typography>
+              )}
 
-                {/* Tee time preferences */}
-                {(() => {
-                  const playerPref = prefMap[moveTarget.player_id];
-                  const oppPref = moveTarget.opponent_id ? prefMap[moveTarget.opponent_id] : undefined;
-                  const prefLabel = (pref: string | null | undefined) => {
-                    if (!pref || pref === 'dont_care') return 'No preference';
-                    if (pref === 'before_4pm') return 'Before 4 PM';
-                    if (pref === 'after_4pm') return 'After 4 PM';
-                    return 'Other';
-                  };
-                  const hasPref = (playerPref && playerPref !== 'dont_care') || (oppPref && oppPref !== 'dont_care');
-                  if (!hasPref) return null;
-                  return (
-                    <Box display="flex" gap={1} flexWrap="wrap" mb={2}>
-                      {playerPref && playerPref !== 'dont_care' && (
-                        <Chip size="small" icon={<ScheduleIcon />} label={`${moveTarget.player_name}: ${prefLabel(playerPref)}`} variant="outlined" />
-                      )}
-                      {oppPref && oppPref !== 'dont_care' && (
-                        <Chip size="small" icon={<ScheduleIcon />} label={`${moveTarget.opponent_name}: ${prefLabel(oppPref)}`} variant="outlined" />
-                      )}
-                    </Box>
-                  );
-                })()}
+              <TextField
+                label="New Tee Time"
+                type="time"
+                fullWidth
+                value={moveNewTeeTime}
+                onChange={(e) => setMoveNewTeeTime(e.target.value)}
+                InputLabelProps={{ shrink: true }}
+                sx={{ mb: 2 }}
+              />
 
-                <TextField
-                  label="New Tee Time"
-                  type="time"
-                  fullWidth
-                  value={moveNewTeeTime}
-                  onChange={(e) => setMoveNewTeeTime(e.target.value)}
-                  InputLabelProps={{ shrink: true }}
-                  sx={{ mb: 2 }}
-                />
-
-                {availableTeeTimeSlots.length > 0 && (
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" gutterBottom display="block">
-                      Or pick an existing slot:
-                    </Typography>
-                    <Box display="flex" flexWrap="wrap" gap={0.5}>
-                      {availableTeeTimeSlots.map((slot) => {
-                        const playerConflict = getTeeTimeConflict(moveTarget.player_id, slot);
-                        const oppConflict = getTeeTimeConflict(moveTarget.opponent_id, slot);
-                        const hasConflict = !!(playerConflict || oppConflict);
-                        const isSelected = moveNewTeeTime === slot;
-                        const tooltipParts = [playerConflict, oppConflict].filter(Boolean);
-                        const chip = (
-                          <Chip
-                            key={slot}
-                            label={formatTime(slot)}
-                            size="small"
-                            variant={isSelected ? 'filled' : 'outlined'}
-                            color={isSelected ? 'primary' : hasConflict ? 'warning' : 'default'}
-                            icon={hasConflict ? <WarningIcon /> : undefined}
-                            onClick={() => setMoveNewTeeTime(slot)}
-                            sx={{ cursor: 'pointer' }}
-                          />
-                        );
-                        return tooltipParts.length > 0 ? (
-                          <Tooltip key={slot} title={tooltipParts.join(' · ')}>
-                            <span>{chip}</span>
-                          </Tooltip>
-                        ) : chip;
-                      })}
-                    </Box>
+              {availableTeeTimeSlots.length > 0 && (
+                <Box>
+                  <Typography variant="caption" color="text.secondary" gutterBottom display="block">
+                    Or pick an existing slot (shows who's already there):
+                  </Typography>
+                  <Box sx={{ maxHeight: 300, overflowY: 'auto' }}>
+                    {availableTeeTimeSlots.map((slot) => {
+                      const contents = teeTimeContents[slot] || [];
+                      const labels = Array.from(new Set(contents.map((p) => `${p.home_team_name} v ${p.away_team_name}`)));
+                      const isSelected = moveNewTeeTime === slot;
+                      const playerConflict = moveTarget ? getTeeTimeConflict(moveTarget.player_id, slot) : null;
+                      const oppConflict = moveTarget ? getTeeTimeConflict(moveTarget.opponent_id, slot) : null;
+                      const hasConflict = !!(playerConflict || oppConflict);
+                      return (
+                        <Box
+                          key={slot}
+                          onClick={() => setMoveNewTeeTime(slot)}
+                          sx={{
+                            p: 1, mb: 0.5, borderRadius: 1, cursor: 'pointer',
+                            border: '1px solid',
+                            borderColor: isSelected ? 'primary.main' : hasConflict ? 'warning.main' : 'divider',
+                            bgcolor: isSelected ? 'action.selected' : 'transparent',
+                          }}
+                        >
+                          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
+                            <Typography variant="body2" fontWeight={700}>{formatTime(slot)}</Typography>
+                            <Chip size="small" label={`${contents.length} pair${contents.length !== 1 ? 's' : ''}`} />
+                            {hasConflict && (
+                              <Tooltip title={[playerConflict, oppConflict].filter(Boolean).join(' · ')}>
+                                <WarningIcon sx={{ fontSize: 16, color: 'warning.main' }} />
+                              </Tooltip>
+                            )}
+                          </Box>
+                          {labels.length > 0 && (
+                            <Typography variant="caption" color="text.secondary">{labels.join(' · ')}</Typography>
+                          )}
+                        </Box>
+                      );
+                    })}
                   </Box>
-                )}
-              </Box>
-            )}
+                </Box>
+              )}
+            </Box>
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setMoveDialog(false)}>Cancel</Button>
             <Button onClick={handleMovePair} variant="contained" disabled={!moveNewTeeTime}>
-              Move
+              {moveTarget ? 'Move' : `Move ${selectedPmIds.size}`}
             </Button>
           </DialogActions>
         </Dialog>

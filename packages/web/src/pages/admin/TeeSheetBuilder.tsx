@@ -33,6 +33,8 @@ import {
   SwapHoriz as SwapIcon,
   OpenWith as MoveIcon,
   DeleteOutline as DeleteIcon,
+  Shuffle as ShuffleIcon,
+  Search as SearchIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
@@ -68,6 +70,7 @@ const TeeSheetBuilder: React.FC = () => {
   const [tournamentName, setTournamentName] = useState('');
   const [roundName, setRoundName] = useState('');
   const [scoringType, setScoringType] = useState<string | null>(null);
+  const [usesDraft, setUsesDraft] = useState(false);
   const [groups, setGroups] = useState<PlayingGroup[]>([]);
   const [allPlayers, setAllPlayers] = useState<TournamentPlayer[]>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
@@ -80,14 +83,26 @@ const TeeSheetBuilder: React.FC = () => {
   const [newStartingHole, setNewStartingHole] = useState('1');
   const [creatingGroup, setCreatingGroup] = useState(false);
 
+  const [hasCompletedDraft, setHasCompletedDraft] = useState(false);
+
   // Auto-generate dialog
   const [autoGenOpen, setAutoGenOpen] = useState(false);
-  const [autoGenMode, setAutoGenMode] = useState<'teams' | 'individual' | 'mixed'>('teams');
+  const [autoGenMode, setAutoGenMode] = useState<'teams' | 'individual' | 'mixed' | 'bucket'>('teams');
   const [autoGenOverwrite, setAutoGenOverwrite] = useState(false);
   const [autoGenerating, setAutoGenerating] = useState(false);
   const [autoGenStartTime, setAutoGenStartTime] = useState('');
   const [autoGenInterval, setAutoGenInterval] = useState(10);
   const [autoGenTeamsPerGroup, setAutoGenTeamsPerGroup] = useState(1);
+  const [bucketOffset, setBucketOffset] = useState(0);
+  const [bucketScramble, setBucketScramble] = useState(false);
+  const [bucketSeed, setBucketSeed] = useState(0);
+
+  // Audit patterns dialog
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [auditRounds, setAuditRounds] = useState<{ id: string; name: string }[]>([]);
+  const [auditRoundId, setAuditRoundId] = useState('');
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditResult, setAuditResult] = useState<any>(null);
 
   // Inline tee-time editing
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
@@ -116,10 +131,14 @@ const TeeSheetBuilder: React.FC = () => {
       // Load tournament name
       const { data: t } = await (supabase as any)
         .from('tournaments')
-        .select('name, scoring_type')
+        .select('name, scoring_type, uses_draft')
         .eq('id', tournamentId)
         .single();
-      if (t) { setTournamentName(t.name); setScoringType(t.scoring_type ?? null); }
+      if (t) {
+        setTournamentName(t.name);
+        setScoringType(t.scoring_type ?? null);
+        setUsesDraft(!!t.uses_draft);
+      }
 
       // Load round name
       const { data: r } = await (supabase as any)
@@ -150,6 +169,16 @@ const TeeSheetBuilder: React.FC = () => {
         handicap_index: p.index_override ?? p.players?.handicap_index ?? null,
       }));
       setAllPlayers(normalized);
+
+      // Check for a completed draft (enables "Build by Draft Bucket")
+      const { data: draft } = await (supabase as any)
+        .from('tournament_drafts')
+        .select('id')
+        .eq('tournament_id', tournamentId)
+        .eq('status', 'complete')
+        .limit(1)
+        .maybeSingle();
+      setHasCompletedDraft(!!draft);
 
       // Load playing groups
       const { data: groupData } = await (supabase as any).rpc('get_playing_groups', {
@@ -211,7 +240,18 @@ const TeeSheetBuilder: React.FC = () => {
       let rpcName: string;
       let rpcArgs: Record<string, any>;
 
-      if (autoGenMode === 'mixed') {
+      if (autoGenMode === 'bucket') {
+        rpcName = 'admin_generate_playing_groups_by_bucket';
+        rpcArgs = {
+          p_tournament_id: tournamentId,
+          p_round_id: roundId,
+          p_overwrite: autoGenOverwrite,
+          p_offset: bucketOffset,
+          p_scramble: bucketScramble,
+          p_seed: bucketSeed,
+          ...(autoGenStartTime ? { p_start_time: autoGenStartTime, p_interval_minutes: autoGenInterval } : {}),
+        };
+      } else if (autoGenMode === 'mixed') {
         rpcName = 'admin_generate_playing_groups_mixed_teams';
         rpcArgs = {
           p_tournament_id: tournamentId,
@@ -243,12 +283,63 @@ const TeeSheetBuilder: React.FC = () => {
       const { data, error } = await (supabase as any).rpc(rpcName, rpcArgs);
       if (error || !data?.success) throw new Error(data?.message ?? error?.message ?? 'Failed to generate groups');
       setSnack({ msg: `Created ${data.groups_created} groups, assigned ${data.players_assigned} players`, sev: 'success' });
-      setAutoGenOpen(false);
+      if (autoGenMode === 'bucket') {
+        if (bucketScramble) {
+          setBucketSeed(Math.floor(Math.random() * 100000));
+        } else {
+          setBucketOffset((prev) => (prev + 1) % 12);
+        }
+      } else {
+        setAutoGenOpen(false);
+      }
       await loadData();
     } catch (err: any) {
       setSnack({ msg: err.message ?? 'Error generating groups', sev: 'error' });
     } finally {
       setAutoGenerating(false);
+    }
+  };
+
+  const openAudit = async () => {
+    if (!tournamentId) return;
+    setAuditOpen(true);
+    setAuditResult(null);
+    try {
+      const { data } = await (supabase as any)
+        .from('tournament_rounds')
+        .select('id, name, round_number')
+        .eq('tournament_id', tournamentId)
+        .order('round_number', { ascending: true });
+      const list = (data ?? []).map((r: any) => ({
+        id: r.id,
+        name: r.name ?? `Round ${r.round_number}`,
+      }));
+      setAuditRounds(list.filter((r: any) => r.id !== roundId));
+      if (list.length > 0 && list[0].id !== roundId) {
+        setAuditRoundId(list[0].id);
+      } else if (list.length > 1) {
+        setAuditRoundId(list[1].id);
+      }
+    } catch (err) {
+      console.error('Failed to load rounds for audit:', err);
+    }
+  };
+
+  const handleAudit = async () => {
+    if (!tournamentId || !roundId || !auditRoundId) return;
+    setAuditLoading(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('audit_playing_group_patterns', {
+        p_tournament_id: tournamentId,
+        p_round_a_id: roundId,
+        p_round_b_id: auditRoundId,
+      });
+      if (error) throw new Error(error.message);
+      setAuditResult(data);
+    } catch (err: any) {
+      setSnack({ msg: err.message ?? 'Error running audit', sev: 'error' });
+    } finally {
+      setAuditLoading(false);
     }
   };
 
@@ -476,19 +567,21 @@ const TeeSheetBuilder: React.FC = () => {
               Tee Sheet ({groups.length} group{groups.length !== 1 ? 's' : ''} · {allPlayers.length - unassignedPlayers.length}/{allPlayers.length} assigned)
             </Typography>
             <Box sx={{ display: 'flex', gap: 1 }}>
-              <Button
-                variant={scoringType === 'best_ball_2' ? 'contained' : 'outlined'}
-                size="small"
-                startIcon={<AutoIcon />}
-                onClick={() => {
-                  setAutoGenMode(isIndividualFormat ? 'individual' : 'teams');
-                  setAutoGenOverwrite(false);
-                  setAutoGenTeamsPerGroup(scoringType === 'best_ball_2' ? 2 : 1);
-                  setAutoGenOpen(true);
-                }}
-              >
-                Build from Teams
-              </Button>
+              {!usesDraft && (
+                <Button
+                  variant={scoringType === 'best_ball_2' ? 'contained' : 'outlined'}
+                  size="small"
+                  startIcon={<AutoIcon />}
+                  onClick={() => {
+                    setAutoGenMode(isIndividualFormat ? 'individual' : 'teams');
+                    setAutoGenOverwrite(false);
+                    setAutoGenTeamsPerGroup(scoringType === 'best_ball_2' ? 2 : 1);
+                    setAutoGenOpen(true);
+                  }}
+                >
+                  Build from Teams
+                </Button>
+              )}
               {hasTeams && (
                 <Button
                   variant="outlined"
@@ -504,6 +597,45 @@ const TeeSheetBuilder: React.FC = () => {
                   Mix Teams
                 </Button>
               )}
+              {hasCompletedDraft && (
+                <>
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<SwapIcon />}
+                    onClick={() => {
+                      setAutoGenMode('bucket');
+                      setAutoGenOverwrite(false);
+                      setBucketScramble(false);
+                      setAutoGenOpen(true);
+                    }}
+                  >
+                    Build by Draft Bucket
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<ShuffleIcon />}
+                    onClick={() => {
+                      setAutoGenMode('bucket');
+                      setAutoGenOverwrite(false);
+                      setBucketScramble(true);
+                      setBucketSeed(Math.floor(Math.random() * 100000));
+                      setAutoGenOpen(true);
+                    }}
+                  >
+                    Scramble
+                  </Button>
+                </>
+              )}
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<SearchIcon />}
+                onClick={openAudit}
+              >
+                Audit Patterns
+              </Button>
               <Button
                 variant={scoringType === 'best_ball_2' ? 'outlined' : 'contained'}
                 size="small"
@@ -919,7 +1051,9 @@ const TeeSheetBuilder: React.FC = () => {
       {/* Build from Teams dialog */}
       <Dialog open={autoGenOpen} onClose={() => setAutoGenOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>
-          {autoGenMode === 'mixed'
+          {autoGenMode === 'bucket'
+            ? 'Build Groups by Draft Bucket'
+            : autoGenMode === 'mixed'
             ? 'Mix Teams into Groups'
             : autoGenMode === 'individual'
             ? 'Build Groups by Handicap'
@@ -927,12 +1061,22 @@ const TeeSheetBuilder: React.FC = () => {
         </DialogTitle>
         <DialogContent sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Typography variant="body2">
-            {autoGenMode === 'mixed'
+            {autoGenMode === 'bucket'
+              ? 'Creates one foursome per team using a rotation: 1 captain + 1 A-bucket + 1 B-bucket + 1 C-bucket player, each from a different team. No two players in a group share a team. A group missing a real player for a ghost-drafted bucket slot will simply have 3 players.'
+              : autoGenMode === 'mixed'
               ? 'Distributes players into groups of 4 with no more than one player from the same team.'
               : autoGenMode === 'individual'
               ? 'Creates one group per 4 players, ordered by handicap index.'
               : 'Creates one playing group per team. Players are pulled from team rosters.'}
           </Typography>
+
+          {autoGenMode === 'bucket' && (
+            <Alert severity="info">
+              {bucketScramble
+                ? `Scramble mode active — seed ${bucketSeed}. Click Build again for a different random mix.`
+                : `Foursome variation ${bucketOffset + 1} of 12 — click Build again for a different rotation.`}
+            </Alert>
+          )}
 
           {/* Teams per group */}
           {autoGenMode === 'teams' && (
@@ -1052,6 +1196,89 @@ const TeeSheetBuilder: React.FC = () => {
           >
             {creatingGroup ? <CircularProgress size={20} /> : 'Create'}
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Audit Patterns dialog */}
+      <Dialog open={auditOpen} onClose={() => setAuditOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Audit Foursome Patterns</DialogTitle>
+        <DialogContent sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Typography variant="body2">
+            Compare this round's foursomes to another round and spot repeated 4-player groups or repeated 2-player pairs.
+          </Typography>
+
+          <FormControl fullWidth size="small">
+            <InputLabel id="audit-round-label">Compare to round</InputLabel>
+            <Select
+              labelId="audit-round-label"
+              value={auditRoundId}
+              label="Compare to round"
+              onChange={e => { setAuditRoundId(e.target.value); setAuditResult(null); }}
+            >
+              {auditRounds.map(r => (
+                <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+
+          <Button
+            variant="contained"
+            size="small"
+            onClick={handleAudit}
+            disabled={!auditRoundId || auditLoading}
+            startIcon={auditLoading ? <CircularProgress size={16} /> : <SearchIcon />}
+          >
+            Run Audit
+          </Button>
+
+          {auditResult && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {auditResult.exact_repeats.length > 0 ? (
+                <Alert severity="warning">
+                  {auditResult.exact_repeats.length} exact 4-player foursome repeat(s) found.
+                </Alert>
+              ) : (
+                <Alert severity="success">No exact 4-player foursome repeats.</Alert>
+              )}
+
+              {auditResult.repeated_pairs.length > 0 ? (
+                <Alert severity="warning">
+                  {auditResult.repeated_pair_count} repeated 2-player pair(s) across rounds.
+                </Alert>
+              ) : (
+                <Alert severity="success">No repeated 2-player pairs.</Alert>
+              )}
+
+              {auditResult.repeated_pairs.length > 0 && (
+                <Box>
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>Repeated Pairs</Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                    {auditResult.repeated_pairs.map((p: any, idx: number) => (
+                      <Chip
+                        key={idx}
+                        size="small"
+                        label={`${p.player_name_1} & ${p.player_name_2}`}
+                      />
+                    ))}
+                  </Box>
+                </Box>
+              )}
+
+              {auditResult.exact_repeats.length > 0 && (
+                <Box>
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>Exact Foursome Repeats</Typography>
+                  {auditResult.exact_repeats.map((g: any, idx: number) => (
+                    <Alert key={idx} severity="warning" sx={{ mb: 1 }}>
+                      {g.player_names.join(', ')}
+                    </Alert>
+                  ))}
+                </Box>
+              )}
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAuditOpen(false)}>Close</Button>
         </DialogActions>
       </Dialog>
 

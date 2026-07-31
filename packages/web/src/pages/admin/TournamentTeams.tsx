@@ -140,11 +140,17 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     age: string;
   }>>([{ teeId: '', operator: '<', age: '60' }]);
   const [ageTeeApplying, setAgeTeeApplying] = useState(false);
+  const [ageTeeAssignUnknownDob, setAgeTeeAssignUnknownDob] = useState(true);
 
   // Auto-build teams state
   const [autoBuildDialogOpen, setAutoBuildDialogOpen] = useState(false);
   const [autoBuildMethod, setAutoBuildMethod] = useState<'zipper' | 'bucket_random'>('zipper');
   const [autoBuildLoading, setAutoBuildLoading] = useState(false);
+  // Fun-week seed (roster active-season league + Calcutta teams + snake the rest)
+  const [seedDialogOpen, setSeedDialogOpen] = useState(false);
+  const [seedLoading, setSeedLoading] = useState(false);
+  const [seedYearEndId, setSeedYearEndId] = useState<string>('');
+  const [seedTournaments, setSeedTournaments] = useState<{ id: string; name: string }[]>([]);
   const [rosterForm, setRosterForm] = useState<{
     tournamentPlayerId?: string;
     playerId: string;
@@ -158,6 +164,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   // Course tees for this tournament
   const [courseTees, setCourseTees] = useState<Array<{
     id: string; name: string; slope: number; rating: number; par_total: number;
+    gender: 'men' | 'women' | null;
   }>>([]);
 
   // Signups state
@@ -346,6 +353,26 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
       console.log('[TournamentTeams] loadCourseTees', { courseId, allCourseTees, error });
       if (error || !Array.isArray(allCourseTees)) return;
 
+      // get_course_tees omits gender, but men's/women's tees share a name with
+      // different slope/rating — merge gender in by tee id so the UI can label them.
+      let genderById = new Map<string, 'men' | 'women'>();
+      try {
+        const { data: genderRows } = await (supabase as any)
+          .rpc('get_tees_for_hcp_preview', { p_course_id: courseId });
+        if (Array.isArray(genderRows)) {
+          genderById = new Map(
+            genderRows
+              .filter((t: any) => t.gender === 'men' || t.gender === 'women')
+              .map((t: any) => [t.id as string, t.gender as 'men' | 'women'])
+          );
+        }
+      } catch (_) { /* RPC unavailable — tees stay unlabelled */ }
+
+      const teesWithGender = allCourseTees.map((t: any) => ({
+        ...t,
+        gender: genderById.get(t.id) ?? null,
+      }));
+
       // Try to filter to only tees assigned to rounds of this tournament
       let roundsData: any[] | null = null;
       try {
@@ -356,10 +383,10 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
 
       if (Array.isArray(roundsData) && roundsData.length > 0) {
         const assignedIds = new Set(roundsData.map((r: any) => r.id as string));
-        const filtered = allCourseTees.filter((t: any) => assignedIds.has(t.id));
-        setCourseTees(filtered.length > 0 ? filtered : allCourseTees);
+        const filtered = teesWithGender.filter((t: any) => assignedIds.has(t.id));
+        setCourseTees(filtered.length > 0 ? filtered : teesWithGender);
       } else {
-        setCourseTees(allCourseTees);
+        setCourseTees(teesWithGender);
       }
     } catch (err) {
       console.error('Failed to load course tees:', err);
@@ -536,6 +563,23 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     loadSignups();
   }, [adminService, id, showNotification, loadAllPlayers, loadSignups, loadCourseTees]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const calcAgeFromDob = (dob: string | null | undefined): number | null => {
+    if (!dob) return null;
+    const birth = new Date(dob);
+    if (isNaN(birth.getTime())) return null;
+    const today = new Date();
+    let age = today.getFullYear() - birth.getFullYear();
+    if (
+      today.getMonth() < birth.getMonth() ||
+      (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())
+    ) age--;
+    return age;
+  };
+
+  const playersMissingDob = tournamentPlayers.filter(
+    tp => calcAgeFromDob(allPlayers.find(p => p.id === tp.player_id)?.date_of_birth) === null
+  ).length;
+
   const handleOpenAgeTeeDialog = () => {
     if (courseTees.length > 0 && ageTeeRules.every(r => !r.teeId)) {
       setAgeTeeRules([
@@ -556,17 +600,17 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     setAgeTeeApplying(true);
     let updated = 0;
     let skipped = 0;
+    let assumedYoungest = 0;
     try {
       for (const tp of tournamentPlayers) {
         const player = allPlayers.find(p => p.id === tp.player_id);
-        if (!player?.date_of_birth) { skipped++; continue; }
-        const dob = new Date(player.date_of_birth);
-        const today = new Date();
-        let age = today.getFullYear() - dob.getFullYear();
-        if (
-          today.getMonth() < dob.getMonth() ||
-          (today.getMonth() === dob.getMonth() && today.getDate() < dob.getDate())
-        ) age--;
+        const knownAge = calcAgeFromDob(player?.date_of_birth);
+        if (knownAge === null && !ageTeeAssignUnknownDob) { skipped++; continue; }
+        // An unknown age is treated as 0, which matches every "< age" rule and
+        // no ">= age" rule, so the last-match-wins pass below lands it in the
+        // youngest bracket without a special case.
+        const age = knownAge ?? 0;
+        if (knownAge === null) assumedYoungest++;
         // Find the LAST matching rule (lower rules override earlier ones)
         let matchedTeeId: string | null = null;
         for (const rule of validRules) {
@@ -580,13 +624,24 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         if (result.success) updated++; else skipped++;
       }
       await refreshTournamentPlayers();
-      showNotification?.(`Tees assigned: ${updated} updated, ${skipped} skipped (no DOB or no rule match)`, 'success');
+      const assumedNote = assumedYoungest > 0
+        ? `, ${assumedYoungest} had no date of birth and were treated as the youngest rule`
+        : '';
+      showNotification?.(`Tees assigned: ${updated} updated, ${skipped} skipped${assumedNote}`, 'success');
       setAgeTeeDialogOpen(false);
     } catch (err: any) {
       showToast(err.message || 'Failed to assign tees', 'error');
     } finally {
       setAgeTeeApplying(false);
     }
+  };
+
+  const teeGenderMark = (gender: 'men' | 'women' | null | undefined): string =>
+    gender === 'men' ? 'M' : gender === 'women' ? 'W' : '';
+
+  const teeDisplayName = (tee: { name: string; gender?: 'men' | 'women' | null }): string => {
+    const mark = teeGenderMark(tee.gender);
+    return mark ? `${tee.name} (${mark})` : tee.name;
   };
 
   const calcAdjHcp = (player: TournamentPlayerWithTee): number | null => {
@@ -646,6 +701,47 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
       showToast(err.message || 'Failed to auto-build teams', 'error');
     } finally {
       setAutoBuildLoading(false);
+    }
+  };
+
+  // Open the fun-week seed dialog and load candidate year-end (draft) tournaments.
+  const openSeedDialog = async () => {
+    setSeedDialogOpen(true);
+    try {
+      const { data } = await (supabase as any)
+        .from('tournaments')
+        .select('id, name, uses_draft, start_date')
+        .order('start_date', { ascending: false });
+      const rows = (Array.isArray(data) ? data : [])
+        .filter((t: any) => t.id !== id) // don't seed from itself
+        .map((t: any) => ({ id: t.id, name: `${t.name}${t.uses_draft ? ' (draft)' : ''}` }));
+      setSeedTournaments(rows);
+    } catch {
+      setSeedTournaments([]);
+    }
+  };
+
+  const handleSeedFromLeague = async () => {
+    if (!id) return;
+    setSeedLoading(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('admin_seed_scramble_from_league', {
+        p_tournament_id: id,
+        p_year_end_tournament_id: seedYearEndId || null,
+      });
+      if (error) throw error;
+      const r = Array.isArray(data) ? data[0] : data;
+      showNotification?.(
+        `Seeded ${r?.rostered ?? 0} players into ${r?.total_teams ?? 0} teams ` +
+        `(${r?.year_end_teams ?? 0} year-end + ${r?.snake_teams ?? 0} snake).`,
+        'success'
+      );
+      setSeedDialogOpen(false);
+      await Promise.all([refreshTeams(), refreshTournamentPlayers()]);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to seed teams', 'error');
+    } finally {
+      setSeedLoading(false);
     }
   };
 
@@ -856,7 +952,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         return {
           name: tp.player?.name ?? 'Unknown',
           teamName: teams.find(t => t.id === tp.team_id)?.name ?? 'No team',
-          teeStr: tee ? tee.name : '—',
+          teeStr: tee ? teeDisplayName(tee) : '—',
           idxStr: rawIndex != null ? (Number(rawIndex) * 2).toFixed(1) : '—',
           hcpStr: adjHcp != null ? String(adjHcp) : '—',
           teeTime: playerTeeTimes[tp.player_id] ?? '',
@@ -1019,14 +1115,26 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         >
           Export PDF
         </Button>
+        {!tournament.uses_draft && (
+          <Button
+            variant="outlined"
+            startIcon={<AutoBuildIcon />}
+            onClick={() => setAutoBuildDialogOpen(true)}
+            disabled={tournamentPlayers.length === 0}
+            sx={{ mr: 1 }}
+          >
+            Auto-Build Teams
+          </Button>
+        )}
         <Button
           variant="outlined"
           startIcon={<AutoBuildIcon />}
-          onClick={() => setAutoBuildDialogOpen(true)}
-          disabled={tournamentPlayers.length === 0}
+          onClick={openSeedDialog}
+          disabled={!!(tournament as any)?.uses_draft}
+          title={(tournament as any)?.uses_draft ? 'Disabled on draft tournaments — seeding would delete drafted teams' : undefined}
           sx={{ mr: 1 }}
         >
-          Auto-Build Teams
+          Seed Fun Week
         </Button>
         <Button
           variant="contained"
@@ -1113,7 +1221,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                       {(() => {
                         const tee = courseTees.find(t => t.id === player.tee_id);
                         return tee
-                          ? <Chip size="small" label={tee.name} sx={{ fontWeight: 600, fontSize: '0.7rem' }} />
+                          ? <Chip size="small" label={teeDisplayName(tee)} sx={{ fontWeight: 600, fontSize: '0.7rem' }} />
                           : <Typography variant="caption" color="text.secondary">—</Typography>;
                       })()}
                     </TableCell>
@@ -1375,6 +1483,46 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         </DialogActions>
       </Dialog>
 
+      {/* Seed Fun Week Dialog */}
+      <Dialog open={seedDialogOpen} onClose={() => setSeedDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <AutoBuildIcon color="primary" />
+          Seed Fun Week from League
+        </DialogTitle>
+        <DialogContent>
+          <Alert severity="warning" icon={<WarningIcon />} sx={{ mb: 2 }}>
+            Rosters <strong>every active-season team player</strong> into this tournament, then <strong>rebuilds all teams</strong>:
+            year-end (Calcutta) teams are recreated for their members, and everyone else is snake-drafted by index into
+            balanced 4-person teams. Deletes existing teams here first — cannot be undone.
+          </Alert>
+          <Typography variant="subtitle2" gutterBottom>Year-end team source (optional)</Typography>
+          <TextField
+            select
+            fullWidth
+            value={seedYearEndId}
+            onChange={(e) => setSeedYearEndId(e.target.value)}
+            helperText="Players on one of this tournament's teams keep that 4-some. Leave blank to snake everyone by index."
+          >
+            <MenuItem value=""><em>None — snake everyone by index</em></MenuItem>
+            {seedTournaments.map((t) => (
+              <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
+            ))}
+          </TextField>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSeedDialogOpen(false)} disabled={seedLoading}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={handleSeedFromLeague}
+            disabled={seedLoading}
+            startIcon={seedLoading ? <CircularProgress size={16} /> : <AutoBuildIcon />}
+          >
+            Seed Teams
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       {/* Add/Edit Team Dialog */}
       <Dialog open={openTeamDialog} onClose={() => setOpenTeamDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>{currentTeam ? 'Edit Team' : 'Add New Team'}</DialogTitle>
@@ -1584,7 +1732,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                 const suggested = suggestTeeForPlayer(rosterForm.playerId);
                 if (!suggested || rosterForm.teeId === suggested) return 'Select which tee this player plays from';
                 const tee = courseTees.find(t => t.id === suggested);
-                return `Age suggestion: ${tee?.name ?? 'forward tee'} (65+)`;
+                return `Age suggestion: ${tee ? teeDisplayName(tee) : 'forward tee'} (65+)`;
               })()}
             >
               <MenuItem value="">Not assigned</MenuItem>
@@ -1592,6 +1740,15 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                 <MenuItem key={tee.id} value={tee.id}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <span>{tee.name}</span>
+                    {tee.gender && (
+                      <Typography
+                        variant="caption"
+                        fontWeight={700}
+                        color={tee.gender === 'men' ? 'primary' : 'secondary'}
+                      >
+                        {teeGenderMark(tee.gender)}
+                      </Typography>
+                    )}
                     <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
                       {`Slope ${tee.slope} / Rating ${tee.rating}`}
                     </Typography>
@@ -1649,7 +1806,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         <DialogTitle>Assign Tees by Age</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Rules are evaluated top-to-bottom. The last matching rule wins. Players without a date of birth will be skipped.
+            Rules are evaluated top-to-bottom. The last matching rule wins.
           </Typography>
           {ageTeeRules.map((rule, idx) => (
             <Box key={idx} sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1.5 }}>
@@ -1662,7 +1819,23 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                 onChange={e => setAgeTeeRules(prev => prev.map((r, i) => i === idx ? { ...r, teeId: e.target.value } : r))}
               >
                 {courseTees.map(t => (
-                  <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
+                  <MenuItem key={t.id} value={t.id}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                      <span>{t.name}</span>
+                      {t.gender && (
+                        <Typography
+                          variant="caption"
+                          fontWeight={700}
+                          color={t.gender === 'men' ? 'primary' : 'secondary'}
+                        >
+                          {teeGenderMark(t.gender)}
+                        </Typography>
+                      )}
+                      <Typography variant="caption" color="text.secondary">
+                        {`${t.slope}/${t.rating}`}
+                      </Typography>
+                    </Box>
+                  </MenuItem>
                 ))}
               </TextField>
               <Typography sx={{ flexShrink: 0 }}>if age</Typography>
@@ -1705,6 +1878,30 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
           <Alert severity="info" sx={{ mt: 2 }}>
             Example: <strong>Blue if age &lt; 60</strong> → <strong>White if age ≥ 60</strong> → <strong>Pink if age ≥ 70</strong>
           </Alert>
+
+          {playersMissingDob > 0 && (
+            <Alert severity={ageTeeAssignUnknownDob ? 'warning' : 'info'} sx={{ mt: 2 }}>
+              <Typography variant="body2" sx={{ mb: 1 }}>
+                <strong>{playersMissingDob}</strong> of {tournamentPlayers.length} players have no date of birth.
+              </Typography>
+              <FormControlLabel
+                control={
+                  <Switch
+                    size="small"
+                    checked={ageTeeAssignUnknownDob}
+                    onChange={(event) => setAgeTeeAssignUnknownDob(event.target.checked)}
+                  />
+                }
+                label={
+                  <Typography variant="body2">
+                    {ageTeeAssignUnknownDob
+                      ? 'Treat them as the youngest rule'
+                      : 'Skip them (assign their tees by hand)'}
+                  </Typography>
+                }
+              />
+            </Alert>
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setAgeTeeDialogOpen(false)} disabled={ageTeeApplying}>Cancel</Button>

@@ -13,6 +13,8 @@ import MainHero from '../components/common/MainHero';
 import { computeStrokesOnHole } from '@saps-golf/core';
 import GrossScore from '../components/GrossScore';
 import PlayerLink from '../components/PlayerLink';
+import { useComboTeeSources } from '../hooks/useComboTeeSources';
+import { ComboHoleDot } from '../components/ComboHoleDot';
 
 // ── types ─────────────────────────────────────────────────────────────────────
 
@@ -142,6 +144,9 @@ const PlayingGroupScorecard: React.FC = () => {
   const [liveTeamIds, setLiveTeamIds] = useState<string[]>([]); // teams resolved across groups (split-team live scoring)
   const [playerGroupMap, setPlayerGroupMap] = useState<Record<string, string>>({}); // playerId -> groupId
   const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
+  // Combo-tee per-hole tee-box dots (only render for players on a combo tee).
+  const comboTeeIds = useMemo(() => players.map(p => p.tee_id ?? null), [players]);
+  const combo = useComboTeeSources(comboTeeIds);
   const [defaultTee, setDefaultTee] = useState<{ slope: number; rating: number; par_total: number } | null>(null);
   const [holeCount, setHoleCount] = useState(18);
 
@@ -854,6 +859,12 @@ const PlayingGroupScorecard: React.FC = () => {
                               </Box>
                             );
                           })()}
+                          {/* Combo-tee dot — which tee box this hole plays from */}
+                          {combo.isCombo(p.tee_id) && (
+                            <Box sx={{ position: 'absolute', top: 2, left: 3 }}>
+                              <ComboHoleDot info={combo.holeInfo(p.tee_id, h)} size={6} />
+                            </Box>
+                          )}
                           {rowReadOnly ? (
                             <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1 }}>
                               <GrossScore score={grossNum} par={hole?.par} emptyPlaceholder="—" />

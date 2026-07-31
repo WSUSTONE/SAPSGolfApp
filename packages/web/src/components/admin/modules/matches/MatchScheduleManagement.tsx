@@ -228,6 +228,8 @@ const MatchScheduleManagement: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [scheduleViewMode, setScheduleViewMode] = useState<ScheduleViewMode>('weekly');
   const [weekCourseSelections, setWeekCourseSelections] = useState<Record<number, string>>({});
+  // Per-week date entry (YYYY-MM-DD) for the "Set Date" action.
+  const [weekDateSelections, setWeekDateSelections] = useState<Record<number, string>>({});
   const [tournamentLoading, setTournamentLoading] = useState(false);
   const [sessionMatchDialog, setSessionMatchDialog] = useState(false);
   const [sessionMatchForm, setSessionMatchForm] = useState<SessionMatchFormState>({
@@ -1612,6 +1614,37 @@ const MatchScheduleManagement: React.FC = () => {
     }
   };
 
+  // Change only the date for every match in a week (no other fields touched).
+  const handleUpdateWeekDate = async (weekNumber: number) => {
+    if (!selectedSeason) {
+      showNotification('Please select a season first', 'warning');
+      return;
+    }
+    const newDate = weekDateSelections[weekNumber];
+    if (!newDate) {
+      showNotification('Pick a date for this week first', 'warning');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('admin_update_week_date', {
+        p_season_id: selectedSeason,
+        p_week_number: weekNumber,
+        p_new_date: newDate,
+      });
+      if (error) throw error;
+      if (data && data.success === false) throw new Error(data.error || 'Failed to update week date');
+
+      showNotification(`Set week ${weekNumber} to ${newDate} (${data?.updated_matches ?? 0} matches)`, 'success');
+      await loadMatches();
+    } catch (error) {
+      showNotification(error instanceof Error ? error.message : 'Failed to update week date', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSetSkipReason = async (weekNumber: number, skipReason: string | null) => {
     if (!selectedSeason) {
       showNotification('Please select a season first', 'warning');
@@ -2002,6 +2035,20 @@ const MatchScheduleManagement: React.FC = () => {
                                 </FormControl>
                                 <Button size="small" variant="outlined" onClick={() => handleUpdateWeekCourse(row.week)}>
                                   Set Course
+                                </Button>
+                                <TextField
+                                  size="small"
+                                  type="date"
+                                  label="Week Date"
+                                  InputLabelProps={{ shrink: true }}
+                                  value={weekDateSelections[row.week] ?? (row.date ? row.date.slice(0, 10) : '')}
+                                  onChange={(event) =>
+                                    setWeekDateSelections((current) => ({ ...current, [row.week]: event.target.value }))
+                                  }
+                                  sx={{ minWidth: 150 }}
+                                />
+                                <Button size="small" variant="outlined" onClick={() => handleUpdateWeekDate(row.week)}>
+                                  Set Date
                                 </Button>
                                 <Button
                                   size="small"
