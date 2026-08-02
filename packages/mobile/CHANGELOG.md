@@ -1,3 +1,21 @@
+## v1.6.0 — August 1, 2026
+
+_Changes since v1.5.0_
+
+### Features
+- Add combo tee per-hole badge support and Best 3 of 4 Net scoring type
+
+### Maintenance
+- Add GitHub Actions CI and component testing with RNTL
+
+### Other Changes
+- fixed scoring entry for best ball scoring
+- fixing android confirm scoring buttons
+- multiple fixes for calcutta and 4some creation
+- updated playoff and best ball match making
+
+---
+
 ## v1.5.0 — July 23, 2026
 
 _Changes since v1.4.14_
