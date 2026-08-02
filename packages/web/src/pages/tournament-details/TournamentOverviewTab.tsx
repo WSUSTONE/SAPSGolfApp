@@ -21,6 +21,7 @@ import {
   TournamentRound as SharedTournamentRound,
 } from '@saps-golf/core';
 import { formatDate } from './utils';
+import { isSessionLocked } from '../../utils/sessionLock';
 
 interface Props {
   isTeamCupTournament: boolean;
@@ -39,6 +40,7 @@ interface Props {
   playerDecline?: any;
   onSignup?: () => void;
   onDecline?: () => void;
+  isAdmin?: boolean; // role + admin mode — exempt from the session date lock
 }
 
 const formatTeeTimeFull = (time: string | null | undefined): string => {
@@ -61,6 +63,7 @@ const TournamentOverviewTab: React.FC<Props> = ({
   playerDecline,
   onSignup,
   onDecline,
+  isAdmin = false,
 }) => {
   return (
     <Box>
@@ -311,7 +314,7 @@ const TournamentOverviewTab: React.FC<Props> = ({
                   startIcon={<ScorecardIcon />}
                   sx={{ alignSelf: 'flex-start' }}
                 >
-                  {round.name || `Round ${round.round_number}`} — Enter Scores
+                  {round.name || `Round ${round.round_number}`} — {isSessionLocked(round.date, isAdmin) ? 'View Scorecard' : 'Enter Scores'}
                 </Button>
               );
             })}

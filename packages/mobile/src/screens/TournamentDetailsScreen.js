@@ -1164,7 +1164,11 @@ function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId, n
  */
 function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwitchToLeaderboard }) {
   const { colors } = useTheme();
+  const { isAdmin, adminModeEnabled } = useAuth();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  // A session is view-only until its date; admins in admin mode are exempt.
+  const isLocked = (round) => !!round?.date && !(isAdmin && adminModeEnabled) &&
+    new Date().toLocaleDateString('en-CA') < String(round.date).slice(0, 10);
   const isPlayingGroup = ['best_ball_2', 'best_3_of_4_net'].includes(tournament?.scoring_type);
 
   // Only formats that use the PlayingGroupScorecard route are linked from here today.
@@ -1220,7 +1224,9 @@ function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwi
                 onPress={() => handleEnter(round)}
                 style={{ flex: 1, backgroundColor: Colors.primary, paddingVertical: Spacing.sm, borderRadius: BorderRadius.md, alignItems: 'center' }}
               >
-                <Text style={{ color: Colors.textOnPrimary, fontWeight: '700' }}>⛳ Enter Score</Text>
+                <Text style={{ color: Colors.textOnPrimary, fontWeight: '700' }}>
+                  {isLocked(round) ? '👁 View Scorecard' : '⛳ Enter Score'}
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => onSwitchToLeaderboard?.()}
@@ -2383,7 +2389,11 @@ function HorseRaceBracketTab({ rounds, teams, roundTeams, scores, myTeamId }) {
 // Rounds Tab Component (for regular tournaments)
 function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}, onLeaderboardPress, currentPlayerId }) {
   const { colors } = useTheme();
+  const { isAdmin, adminModeEnabled } = useAuth();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  // A session is view-only until its date; admins in admin mode are exempt.
+  const isLocked = (round) => !!round?.date && !(isAdmin && adminModeEnabled) &&
+    new Date().toLocaleDateString('en-CA') < String(round.date).slice(0, 10);
   const isScramble6 = tournament?.scoring_type === 'scramble_6';
   const isPlayingGroup = ['best_ball_2', 'best_3_of_4_net'].includes(tournament?.scoring_type);
 
@@ -2450,7 +2460,9 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
                   style={styles.roundActionBtn}
                   onPress={handleEnterBestBall}
                 >
-                  <Text style={styles.roundActionBtnText}>⛳ Enter Score</Text>
+                  <Text style={styles.roundActionBtnText}>
+                    {isLocked(round) ? '👁 View Scorecard' : '⛳ Enter Score'}
+                  </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.roundActionBtn, styles.roundActionBtnSecondary]}

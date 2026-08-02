@@ -303,26 +303,31 @@ export const PlayerTournamentMatches: React.FC = () => {
               let enterUrl: string | null = null;
               let label: string | null = null;
 
+              // View-only until the round's date (admins in admin mode exempt).
+              const rDate = round.date ? parseDateLocal(round.date) : null;
+              const locked = !!rDate && !(isAdmin && adminModeEnabled) && rDate > today;
+              const teeSuffix = teeTimeByRoundId.get(round.id) ? ` @ ${formatTeeTime(teeTimeByRoundId.get(round.id))}` : '';
+
               if (tournament.scoring_type === 'scramble_6' && tournament.team_id) {
                 const assigned = teamRoundAssignments.get(tournament.team_id) || [];
                 if (assigned.length === 0 || assigned.includes(round.id)) {
                   enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/enter`;
                   label = roundsToShow.length === 1
-                    ? `Enter Score${teeTimeByRoundId.get(round.id) ? ` @ ${formatTeeTime(teeTimeByRoundId.get(round.id))}` : ''}`
-                    : `Enter – Round ${round.round_number}${teeTimeByRoundId.get(round.id) ? ` @ ${formatTeeTime(teeTimeByRoundId.get(round.id))}` : ''}`;
+                    ? `${locked ? 'View Scorecard' : 'Enter Score'}${teeSuffix}`
+                    : `${locked ? 'View' : 'Enter'} – Round ${round.round_number}${teeSuffix}`;
                 }
               } else if (playingGroupTypes.has(tournament.scoring_type)) {
                 const groupId = playerGroupByRound[round.id];
                 if (groupId) {
                   enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/group/${groupId}`;
                   label = roundsToShow.length === 1
-                    ? 'Enter Score'
-                    : `Enter – Round ${round.round_number}`;
+                    ? (locked ? 'View Scorecard' : 'Enter Score')
+                    : `${locked ? 'View' : 'Enter'} – Round ${round.round_number}`;
                 } else if (tournament.scoring_type === 'best_3_of_4_net' && tournament.team_id) {
                   enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/team/${tournament.team_id}/scorecard-b3o4`;
                   label = roundsToShow.length === 1
-                    ? 'Enter Team Score'
-                    : `Enter Team – Round ${round.round_number}`;
+                    ? (locked ? 'View Team Card' : 'Enter Team Score')
+                    : `${locked ? 'View Team' : 'Enter Team'} – Round ${round.round_number}`;
                 }
               }
 

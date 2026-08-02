@@ -408,13 +408,8 @@ const Dashboard = () => {
         );
       })()}
 
-      {/* Tournament Matches — full width */}
-      <Box sx={{ mb: { xs: 1.5, sm: 2, md: 3 } }}>
-        <PlayerTournamentMatches />
-      </Box>
-
       {/* Matches — full width */}
-      <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
+      <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }} sx={{ mb: { xs: 1.5, sm: 2, md: 3 } }}>
 
         {/* Next Match (Coming Up) */}
         <Grid item xs={12}>
@@ -446,6 +441,11 @@ const Dashboard = () => {
         </Grid>
 
       </Grid>
+
+      {/* Tournament Matches — full width */}
+      <Box sx={{ mb: { xs: 1.5, sm: 2, md: 3 } }}>
+        <PlayerTournamentMatches />
+      </Box>
     </Box>
   );
 };

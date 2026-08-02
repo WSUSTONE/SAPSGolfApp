@@ -129,8 +129,9 @@ const PlayingGroupScorecard: React.FC = () => {
   }>();
   const supabase = useSupabase();
   const muiTheme = useTheme();
-  const { player: authPlayer } = useAuth();
+  const { player: authPlayer, adminModeEnabled } = useAuth();
   const [isAdmin, setIsAdmin] = useState(false);
+  const [roundDate, setRoundDate] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [tournamentName, setTournamentName] = useState('');
@@ -179,7 +180,7 @@ const PlayingGroupScorecard: React.FC = () => {
       // Fetch tournament + round + group metadata in parallel
       const [tRes, rRes, gRes, icRes] = await Promise.all([
         (supabase as any).from('tournaments').select('name, scoring_type').eq('id', tournamentId).single(),
-        (supabase as any).from('tournament_rounds').select('name, round_number, course_id').eq('id', roundId).single(),
+        (supabase as any).from('tournament_rounds').select('name, round_number, course_id, date').eq('id', roundId).single(),
         (supabase as any).from('tournament_playing_groups').select('tee_time, starting_hole, is_submitted').eq('id', groupId).single(),
         (supabase as any).from('tournament_individual_configs').select('hole_count').eq('tournament_id', tournamentId).maybeSingle(),
       ]);
@@ -191,7 +192,7 @@ const PlayingGroupScorecard: React.FC = () => {
 
       if (t) { setTournamentName(t.name); setTournamentScoringType(t.scoring_type ?? null); }
       setHoleCount(ic?.hole_count === '9' ? 9 : 18);
-      if (r) setRoundName(r.name ?? `Round ${r.round_number}`);
+      if (r) { setRoundName(r.name ?? `Round ${r.round_number}`); setRoundDate(r.date ?? null); }
       if (g) { setTeeTime(g.tee_time); setStartingHole(g.starting_hole ?? 1); setIsSubmitted(g.is_submitted); }
 
       // Resolve course_id: round overrides tournament
@@ -546,7 +547,12 @@ const PlayingGroupScorecard: React.FC = () => {
     );
   }
 
-  const readOnly = isSubmitted || !callerInGroup;
+  // Upcoming sessions are view-only until the round's date. Admins in admin mode
+  // are exempt (can pre-enter / correct). Editable on the session date and after.
+  const canAdminEdit = isAdmin && adminModeEnabled;
+  const todayStr = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local
+  const sessionLocked = !!roundDate && !canAdminEdit && todayStr < String(roundDate).slice(0, 10);
+  const readOnly = isSubmitted || !callerInGroup || sessionLocked;
 
   const subtitle = `${roundName}${teeTime ? ` · Tee ${fmtTeeTime(teeTime)}` : ''}${` · Hole ${startingHole}`}`;
 
@@ -580,6 +586,12 @@ const PlayingGroupScorecard: React.FC = () => {
       {!isAdmin && !callerInGroup && !isSubmitted && (
         <Alert severity="info" sx={{ mb: 2 }}>
           You are not in this group. Scores will be visible after the group submits.
+        </Alert>
+      )}
+
+      {sessionLocked && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          View only — scoring opens on {roundDate ? new Date(`${roundDate}T00:00:00`).toLocaleDateString() : 'the session date'}.
         </Alert>
       )}
 

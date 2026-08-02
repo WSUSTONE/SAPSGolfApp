@@ -394,6 +394,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   const [courseHoles, setCourseHoles] = useState([]);
   const [courseName, setCourseName] = useState(null);
   const [players, setPlayers] = useState([]);
+  const [sessionDate, setSessionDate] = useState(null); // tournament_days.date for this session
   const [teams, setTeams] = useState({ home: null, away: null });
   const [scores, setScores] = useState({}); // { playerId: { holeNumber: score } }
   const [homeShambleDrives, setHomeShambleDrives] = useState({}); // { [holeNumber]: playerId | null }
@@ -423,9 +424,13 @@ export default function TournamentScorecardScreen({ route, navigation }) {
     return () => subscription?.remove();
   }, [isLandscape]);
 
-  // Check if current user can edit
-  const canEdit = isAdmin && adminModeEnabled || 
-    players.some(p => p.playerId === playerData?.id);
+  // Check if current user can edit. Upcoming sessions are view-only until the
+  // session date; admins in admin mode are exempt. Editable on the date and after.
+  const canAdminEdit = isAdmin && adminModeEnabled;
+  const sessionLocked = !!sessionDate && !canAdminEdit &&
+    new Date().toLocaleDateString('en-CA') < String(sessionDate).slice(0, 10);
+  const canEdit = canAdminEdit ||
+    (players.some(p => p.playerId === playerData?.id) && !sessionLocked);
 
   // Fetch all data
   const fetchData = useCallback(async () => {
@@ -457,6 +462,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       
       const selectedCourseName = dayData?.course?.name || tournamentData?.course?.name || null;
       setCourseName(selectedCourseName);
+      setSessionDate(dayData?.date ?? null);
 
       // Get player metadata for tee info
       const metadata = matchData.metadata || {};

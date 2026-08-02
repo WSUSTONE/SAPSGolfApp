@@ -780,6 +780,7 @@ const TournamentDetails = () => {
             playerDecline={playerDecline}
             onSignup={() => navigate(`/tournament-signup?tournament=${id}`)}
             onDecline={() => navigate(`/tournament-signup?tournament=${id}`)}
+            isAdmin={isAdmin}
           />
         </TabPanel>
 

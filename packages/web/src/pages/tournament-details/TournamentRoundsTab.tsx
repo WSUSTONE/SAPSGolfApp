@@ -5,6 +5,7 @@ import {
   TableHead, TableRow, Chip, Button, Divider,
 } from '@mui/material';
 import { Circle as CircleIcon } from '@mui/icons-material';
+import { isSessionLocked } from '../../utils/sessionLock';
 import {
   Tournament as SharedTournament,
   TournamentPlayer as SharedTournamentPlayer,
@@ -227,7 +228,7 @@ const TournamentRoundsTab: React.FC<Props> = ({
                           component={Link}
                           to={`/tournaments/${tournament.id}/rounds/${round.id}/enter`}
                         >
-                          Enter Score
+                          {isSessionLocked(round.date, isAdmin) ? 'View Scorecard' : 'Enter Score'}
                         </Button>
                       ) : null;
                     })()}
@@ -240,7 +241,7 @@ const TournamentRoundsTab: React.FC<Props> = ({
                           component={Link}
                           to={`/tournaments/${tournament.id}/rounds/${round.id}/group/${groupId}`}
                         >
-                          Enter Score
+                          {isSessionLocked(round.date, isAdmin) ? 'View Scorecard' : 'Enter Score'}
                         </Button>
                       ) : null;
                     })()}

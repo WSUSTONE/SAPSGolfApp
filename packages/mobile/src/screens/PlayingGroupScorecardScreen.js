@@ -211,6 +211,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [roundDate, setRoundDate] = useState(null); // tournament_rounds.date — scoring opens on this day
   const [callerInGroup, setCallerInGroup] = useState(false);
   const [players, setPlayers] = useState([]);
   const [courseHoles, setCourseHoles] = useState([]);
@@ -371,9 +372,10 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
         if (groupRow) {
           const { data: roundRow } = await supabase
             .from('tournament_rounds')
-            .select('course_id')
+            .select('course_id, date')
             .eq('id', groupRow.round_id)
             .single();
+          setRoundDate(roundRow?.date ?? null);
           const { data: tCourseRow } = await supabase
             .from('tournaments')
             .select('course_id')
@@ -577,7 +579,12 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
     return m;
   }, [courseHoles]);
 
-  const canEdit = !isSubmitted && (callerInGroup || (isAdmin && adminModeEnabled));
+  // Upcoming sessions are view-only until the round's date; admins in admin mode
+  // are exempt. Editable on the session date and after. (Server trigger enforces.)
+  const canAdminEdit = isAdmin && adminModeEnabled;
+  const sessionLocked = !!roundDate && !canAdminEdit &&
+    new Date().toLocaleDateString('en-CA') < String(roundDate).slice(0, 10);
+  const canEdit = !isSubmitted && !sessionLocked && (callerInGroup || canAdminEdit);
 
   // Away = teammate playing in a different group; read-only here (they enter
   // their own scores on their own group's card).
