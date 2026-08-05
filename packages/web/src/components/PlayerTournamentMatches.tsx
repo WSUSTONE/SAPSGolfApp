@@ -227,6 +227,8 @@ export const PlayerTournamentMatches: React.FC = () => {
           const playingGroupTypes = new Set([
             'best_3_of_4_net',
             'best_ball_2',
+            'scramble_2',
+            'scramble_4',
             'net',
             'gross',
             'horse_race',
@@ -236,18 +238,23 @@ export const PlayerTournamentMatches: React.FC = () => {
             t => playingGroupTypes.has(t.scoring_type)
           );
 
+          // round_id -> the player's tee time for that round (group or scramble-6 team).
+          const teeTimeByRoundId = new Map<string, string>();
+
           const playerGroupByRound: Record<string, string> = {};
           if (playingGroupTournaments.length > 0) {
             const allRoundIds = Array.from(roundsByTournament.values()).flat().map(r => r.id);
             if (allRoundIds.length > 0) {
               const { data: pgpRows } = await (supabase as any)
                 .from('tournament_playing_group_players')
-                .select('round_id, group_id')
+                .select('round_id, group_id, tournament_playing_groups(tee_time)')
                 .eq('player_id', player.id)
                 .in('round_id', allRoundIds);
 
               for (const row of (pgpRows ?? []) as any[]) {
                 playerGroupByRound[row.round_id] = row.group_id;
+                const tt = row.tournament_playing_groups?.tee_time;
+                if (tt) teeTimeByRoundId.set(row.round_id, tt);
               }
             }
           }
@@ -257,7 +264,6 @@ export const PlayerTournamentMatches: React.FC = () => {
           for (const t of scramble6Tournaments) teamIdToTournamentId.set(t.team_id!, t.id);
 
           let teamRoundAssignments: Map<string, string[]> = new Map();
-          let teeTimeByRoundId = new Map<string, string>();
           if (scramble6Tournaments.length > 0) {
             const teamIds = scramble6Tournaments.map(t => t.team_id!);
             let { data: rtRows, error: rtRowsError } = await supabase
@@ -321,13 +327,13 @@ export const PlayerTournamentMatches: React.FC = () => {
                 if (groupId) {
                   enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/group/${groupId}`;
                   label = roundsToShow.length === 1
-                    ? (locked ? 'View Scorecard' : 'Enter Score')
-                    : `${locked ? 'View' : 'Enter'} – Round ${round.round_number}`;
+                    ? `${locked ? 'View Scorecard' : 'Enter Score'}${teeSuffix}`
+                    : `${locked ? 'View' : 'Enter'} – Round ${round.round_number}${teeSuffix}`;
                 } else if (tournament.scoring_type === 'best_3_of_4_net' && tournament.team_id) {
                   enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/team/${tournament.team_id}/scorecard-b3o4`;
                   label = roundsToShow.length === 1
-                    ? (locked ? 'View Team Card' : 'Enter Team Score')
-                    : `${locked ? 'View Team' : 'Enter Team'} – Round ${round.round_number}`;
+                    ? `${locked ? 'View Team Card' : 'Enter Team Score'}${teeSuffix}`
+                    : `${locked ? 'View Team' : 'Enter Team'} – Round ${round.round_number}${teeSuffix}`;
                 }
               }
 

@@ -1169,7 +1169,7 @@ function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwi
   // A session is view-only until its date; admins in admin mode are exempt.
   const isLocked = (round) => !!round?.date && !(isAdmin && adminModeEnabled) &&
     new Date().toLocaleDateString('en-CA') < String(round.date).slice(0, 10);
-  const isPlayingGroup = ['best_ball_2', 'best_3_of_4_net'].includes(tournament?.scoring_type);
+  const isPlayingGroup = ['best_ball_2', 'best_3_of_4_net', 'scramble_2', 'scramble_4'].includes(tournament?.scoring_type);
 
   // Only formats that use the PlayingGroupScorecard route are linked from here today.
   if (!isPlayingGroup) return null;
@@ -2395,7 +2395,7 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
   const isLocked = (round) => !!round?.date && !(isAdmin && adminModeEnabled) &&
     new Date().toLocaleDateString('en-CA') < String(round.date).slice(0, 10);
   const isScramble6 = tournament?.scoring_type === 'scramble_6';
-  const isPlayingGroup = ['best_ball_2', 'best_3_of_4_net'].includes(tournament?.scoring_type);
+  const isPlayingGroup = ['best_ball_2', 'best_3_of_4_net', 'scramble_2', 'scramble_4'].includes(tournament?.scoring_type);
 
   if (rounds.length === 0) {
     return (

@@ -414,10 +414,24 @@ export default function DashboardScreen({ navigation }) {
     navigation.navigate('Team');
   };
 
-  const enterTournamentScore = async (tournament) => {
+  const enterTournamentScore = async (tournament, round = null) => {
     try {
-      // best_ball_2 and best_3_of_4_net: find the player's playing group and go straight to it
-      if (tournament.scoring_type === 'best_ball_2' || tournament.scoring_type === 'best_3_of_4_net') {
+      // Playing-group formats: find the player's playing group and go straight to it
+      if (['best_ball_2', 'best_3_of_4_net', 'scramble_2', 'scramble_4'].includes(tournament.scoring_type)) {
+        // The dashboard already resolved each round's group, so use the one
+        // whose button was tapped. Without this a multi-round tournament
+        // matches more than one group and falls through to the rounds tab.
+        const targetRound = round ?? tournament.next_round;
+        if (targetRound?.group_id) {
+          navigation.navigate('PlayingGroupScorecard', {
+            groupId: targetRound.group_id,
+            tournamentName: tournament.name,
+            roundName: targetRound.name ?? `Round ${targetRound.round_number ?? ''}`,
+            teeTime: targetRound.tee_time ?? null,
+          });
+          return;
+        }
+
         const { data: groups } = await supabase
           .from('tournament_playing_group_players')
           .select('group_id, tournament_playing_groups(round_id, tee_time, tournament_rounds(name, round_number))')
@@ -767,8 +781,11 @@ export default function DashboardScreen({ navigation }) {
           );
         })() : null}
 
-        {/* My Tournaments Section - registered but no matches yet */}
-        {registeredTournaments.length > 0 && tournamentMatches.length === 0 && !loadingTournamentMatches && (() => {
+        {/* My Tournaments Section — tee time + score entry for the next round.
+            Shown alongside Tournament Matches (not instead of it): a player can
+            have match-play tournament matches AND a group format like the
+            4-man scramble at the same time. Web renders both. */}
+        {registeredTournaments.length > 0 && !loadingTournamentMatches && (() => {
           const activeTournament = registeredTournaments.find(t => t.status === 'in_progress') || registeredTournaments[0];
           const headerStatusLabel = activeTournament.status === 'in_progress' ? 'In Progress' : 'Upcoming';
           const headerStatusVariant = activeTournament.status === 'in_progress' ? 'success' : 'info';
@@ -792,9 +809,14 @@ export default function DashboardScreen({ navigation }) {
                   ? `${formatDateLocal(tournament.start_date)} – ${formatDateLocal(tournament.end_date)}`
                   : formatDateLocal(tournament.start_date)
                 : 'Date TBD';
-              // Build next round info with tee time
-              const nextRound = tournament.next_round;
-              const hasTeeTime = nextRound?.tee_time;
+              // One entry per upcoming round the player is in, so a two-day
+              // tournament lists both days. Falls back to the single
+              // next_round for anything that didn't resolve a list.
+              const rounds = tournament.upcoming_rounds?.length
+                ? tournament.upcoming_rounds
+                : tournament.next_round
+                  ? [tournament.next_round]
+                  : [];
               return (
                 <View
                   key={tournament.id}
@@ -830,75 +852,84 @@ export default function DashboardScreen({ navigation }) {
                       )}
                     </View>
 
-                    {/* Tee Time Row for next round + compact Add to Calendar icon */}
-                    {hasTeeTime && (
-                      <>
-                        {/* Line 1: tee time + course */}
-                        <View style={[styles.matchInfoRow, { marginBottom: 2 }]}>
-                          <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
-                            {formatTeeTime(nextRound.tee_time)}
-                            {nextRound.course?.name ? ` at ${nextRound.course.name}` : ''}
-                          </Text>
-                        </View>
+                  </TouchableOpacity>
+
+                  {/* One block per upcoming round: tee time, round label,
+                      calendar icon and its own score button. */}
+                  {rounds.map((round) => {
+                    const roundLabel = round.name
+                      ? round.name
+                      : round.round_number
+                        ? `Round ${round.round_number}`
+                        : '';
+                    const locked = round.date && !(isAdmin && adminModeEnabled) &&
+                      new Date().toLocaleDateString('en-CA') < String(round.date).slice(0, 10);
+                    const canScore = ['scramble_6', 'best_ball_2', 'best_3_of_4_net', 'scramble_2', 'scramble_4']
+                      .includes(tournament.scoring_type);
+                    return (
+                      <View key={round.id} style={{ marginTop: Spacing.xs }}>
+                        {/* Line 1: tee time + course (omitted when no tee time is set) */}
+                        {round.tee_time ? (
+                          <View style={[styles.matchInfoRow, { marginBottom: 2 }]}>
+                            <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
+                              {formatTeeTime(round.tee_time)}
+                              {round.course?.name ? ` at ${round.course.name}` : ''}
+                            </Text>
+                          </View>
+                        ) : null}
                         {/* Line 2: round label + compact calendar icon */}
                         <View style={[styles.matchInfoRow, { marginBottom: Spacing.xs, alignItems: 'center' }]}>
                           <Text style={[styles.matchInfoItem, { color: colors.textSecondary, flex: 1 }]}>
-                            {nextRound.name ? nextRound.name : nextRound.round_number ? `Round ${nextRound.round_number}` : ''}
+                            {roundLabel}
+                            {round.date ? ` · ${formatDateLocal(round.date)}` : ''}
                           </Text>
-                          {/* Compact calendar icon — matches the Next Match card */}
-                        <TouchableOpacity
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          accessibilityLabel="Add to Calendar"
-                          onPress={async () => {
-                            try {
-                              const { calendarService } = await import('../services/calendarService');
-                              const { status } = await Calendar.requestCalendarPermissionsAsync();
-                              if (status !== 'granted') {
-                                Alert.alert('Permission Required', 'Calendar access is needed to add tee times.');
-                                return;
-                              }
-                              const calendarMatch = {
-                                match_id: null, // No match_id for tournaments
-                                tournament_id: tournament.id,
-                                tournament_round_id: nextRound.id,
-                                date: tournament.start_date,
-                                tee_time: nextRound.tee_time,
-                                home_team_name: tournament.name || 'Tournament',
-                                away_team_name: nextRound.name || `Round ${nextRound.round_number || 1}`,
-                                course_name: nextRound.course?.name || 'SAPS Course',
-                                match_number: 1,
-                              };
-                              await calendarService.addMatchToCalendar(player.id, calendarMatch);
-                              Alert.alert('✓ Added to Calendar', 'Your tournament tee time has been added to your device calendar.');
-                            } catch (error) {
-                              console.error('Calendar add error:', error);
-                              Alert.alert('Error', 'Failed to add to calendar. Please try again.');
-                            }
-                          }}
-                        >
-                          <Text style={{ fontSize: 18 }}>📅</Text>
-                        </TouchableOpacity>
+                          {round.tee_time ? (
+                            /* Compact calendar icon — matches the Next Match card */
+                            <TouchableOpacity
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                              accessibilityLabel={`Add ${roundLabel || 'round'} to Calendar`}
+                              onPress={async () => {
+                                try {
+                                  const { calendarService } = await import('../services/calendarService');
+                                  const { status } = await Calendar.requestCalendarPermissionsAsync();
+                                  if (status !== 'granted') {
+                                    Alert.alert('Permission Required', 'Calendar access is needed to add tee times.');
+                                    return;
+                                  }
+                                  const calendarMatch = {
+                                    match_id: null, // No match_id for tournaments
+                                    tournament_id: tournament.id,
+                                    tournament_round_id: round.id,
+                                    date: round.date || tournament.start_date,
+                                    tee_time: round.tee_time,
+                                    home_team_name: tournament.name || 'Tournament',
+                                    away_team_name: roundLabel || 'Round 1',
+                                    course_name: round.course?.name || 'SAPS Course',
+                                    match_number: 1,
+                                  };
+                                  await calendarService.addMatchToCalendar(player.id, calendarMatch);
+                                  Alert.alert('✓ Added to Calendar', 'Your tournament tee time has been added to your device calendar.');
+                                } catch (error) {
+                                  console.error('Calendar add error:', error);
+                                  Alert.alert('Error', 'Failed to add to calendar. Please try again.');
+                                }
+                              }}
+                            >
+                              <Text style={{ fontSize: 18 }}>📅</Text>
+                            </TouchableOpacity>
+                          ) : null}
                         </View>
-                      </>
-                    )}
-                  </TouchableOpacity>
-
-                  {/* Action Button — score entry for group/team scoring formats */}
-                  {['scramble_6', 'best_ball_2', 'best_3_of_4_net'].includes(tournament.scoring_type) && (
-                    <View style={{ marginTop: Spacing.sm }}>
-                      <EnhancedButton
-                        title={
-                          (nextRound?.date && !(isAdmin && adminModeEnabled) &&
-                            new Date().toLocaleDateString('en-CA') < String(nextRound.date).slice(0, 10))
-                            ? '👁 View Scorecard'
-                            : '⛳ Enter Score'
-                        }
-                        onPress={() => enterTournamentScore(tournament)}
-                        variant="primary"
-                        fullWidth={true}
-                      />
-                    </View>
-                  )}
+                        {canScore && (
+                          <EnhancedButton
+                            title={locked ? '👁 View Scorecard' : '⛳ Enter Score'}
+                            onPress={() => enterTournamentScore(tournament, round)}
+                            variant="primary"
+                            fullWidth={true}
+                          />
+                        )}
+                      </View>
+                    );
+                  })}
                 </View>
               );
             })}

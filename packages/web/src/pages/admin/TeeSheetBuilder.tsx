@@ -73,6 +73,8 @@ const TeeSheetBuilder: React.FC = () => {
   const [usesDraft, setUsesDraft] = useState(false);
   const [groups, setGroups] = useState<PlayingGroup[]>([]);
   const [allPlayers, setAllPlayers] = useState<TournamentPlayer[]>([]);
+  // Teams selected to play THIS round (empty = whole field plays this round).
+  const [roundTeamIds, setRoundTeamIds] = useState<Set<string>>(new Set());
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [snack, setSnack] = useState<{ msg: string; sev: 'success' | 'error' } | null>(null);
@@ -170,6 +172,14 @@ const TeeSheetBuilder: React.FC = () => {
       }));
       setAllPlayers(normalized);
 
+      // Teams selected for THIS round (via "Teams Playing This Round"). Empty
+      // means no per-round selection — the whole field plays.
+      const { data: rt } = await (supabase as any)
+        .from('tournament_round_teams')
+        .select('team_id')
+        .eq('round_id', roundId);
+      setRoundTeamIds(new Set((rt ?? []).map((x: any) => x.team_id)));
+
       // Check for a completed draft (enables "Build by Draft Bucket")
       const { data: draft } = await (supabase as any)
         .from('tournament_drafts')
@@ -219,10 +229,19 @@ const TeeSheetBuilder: React.FC = () => {
     return ids;
   }, [groups]);
 
+  // The field for THIS round: restrict to selected teams when a selection
+  // exists, otherwise the whole roster.
+  const roundPlayers = useMemo(
+    () => roundTeamIds.size === 0
+      ? allPlayers
+      : allPlayers.filter(p => p.team_id != null && roundTeamIds.has(p.team_id)),
+    [allPlayers, roundTeamIds]
+  );
+
   const unassignedPlayers = useMemo(
-    () => allPlayers.filter(p => !assignedPlayerIds.has(p.player_id))
+    () => roundPlayers.filter(p => !assignedPlayerIds.has(p.player_id))
       .sort((a, b) => a.player_name.localeCompare(b.player_name)),
-    [allPlayers, assignedPlayerIds]
+    [roundPlayers, assignedPlayerIds]
   );
 
   const hasTeammate = (group: PlayingGroup, player: TournamentPlayer) => {
@@ -564,7 +583,7 @@ const TeeSheetBuilder: React.FC = () => {
         <Grid item xs={12} md={scoringType === 'best_ball_2' ? 12 : 8}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
             <Typography variant="subtitle1" fontWeight="bold">
-              Tee Sheet ({groups.length} group{groups.length !== 1 ? 's' : ''} · {allPlayers.length - unassignedPlayers.length}/{allPlayers.length} assigned)
+              Tee Sheet ({groups.length} group{groups.length !== 1 ? 's' : ''} · {roundPlayers.length - unassignedPlayers.length}/{roundPlayers.length} assigned)
             </Typography>
             <Box sx={{ display: 'flex', gap: 1 }}>
               {!usesDraft && (

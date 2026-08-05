@@ -821,6 +821,17 @@ export const tournamentService = {
   // This is the registration-level view — shown before session matches are posted.
   // Also fetches upcoming rounds with tee times for the player's team.
   async getPlayerRegisteredTournaments(playerId) {
+    // Formats where the player's tee time lives on their playing group rather
+    // than on tournament_round_teams. Kept in sync with the web dashboard.
+    const PLAYING_GROUP_SCORING_TYPES = new Set([
+      'best_3_of_4_net',
+      'best_ball_2',
+      'scramble_2',
+      'scramble_4',
+      'net',
+      'gross',
+      'horse_race',
+    ]);
     try {
       // First get tournament registrations
       const { data, error } = await supabase
@@ -841,6 +852,19 @@ export const tournamentService = {
         .map(r => ({ ...r.tournament, team_id: r.team_id }))
         .filter(t => t && !t.is_test && !t.is_hidden && ['scheduled', 'in_progress'].includes(t.status))
         .sort((a, b) => (a.start_date || '').localeCompare(b.start_date || ''));
+
+      // Resolve course names for a batch of rounds in one query.
+      const fetchCoursesForRounds = async (rounds) => {
+        const courseById = new Map();
+        const courseIds = [...new Set(rounds.map(r => r.course_id).filter(Boolean))];
+        if (courseIds.length === 0) return courseById;
+        const { data: courseRows } = await supabase
+          .from('courses')
+          .select('id, name')
+          .in('id', courseIds);
+        for (const c of courseRows || []) courseById.set(c.id, c);
+        return courseById;
+      };
 
       // For each tournament, fetch upcoming rounds with team tee times
       for (const tournament of upcoming) {
@@ -888,46 +912,95 @@ export const tournamentService = {
               continue;
             }
 
-            // Find the first round that has a tee time assigned to this team
-            let nextRound = null;
-            let nextRoundTeeTime = null;
-            for (const round of (roundsData || [])) {
-              if (teeTimeByRoundId.has(round.id)) {
-                nextRound = round;
-                nextRoundTeeTime = teeTimeByRoundId.get(round.id);
-                break;
-              }
-            }
+            // Every upcoming round this team has a tee time for, not just the
+            // first — a two-day tournament renders a row per day.
+            const teamRounds = (roundsData || []).filter(r => teeTimeByRoundId.has(r.id));
 
-            if (nextRound && nextRoundTeeTime) {
-              // Fetch course name if course_id exists
-              let course = null;
-              if (nextRound.course_id) {
-                const { data: courseData } = await supabase
-                  .from('courses')
-                  .select('id, name')
-                  .eq('id', nextRound.course_id)
-                  .single();
-                course = courseData;
-              }
-
-              tournament.next_round = {
-                id: nextRound.id,
-                round_number: nextRound.round_number,
-                name: nextRound.name,
-                date: nextRound.date,
-                tee_time: nextRoundTeeTime,
-                course: course,
-                num_holes: nextRound.num_holes,
-                status: nextRound.status,
-              };
+            if (teamRounds.length > 0) {
+              const courseById = await fetchCoursesForRounds(teamRounds);
+              tournament.upcoming_rounds = teamRounds.map(r => ({
+                id: r.id,
+                round_number: r.round_number,
+                name: r.name,
+                date: r.date,
+                tee_time: teeTimeByRoundId.get(r.id) ?? null,
+                course: courseById.get(r.course_id) ?? null,
+                num_holes: r.num_holes,
+                status: r.status,
+                group_id: null,
+              }));
+              tournament.next_round = tournament.upcoming_rounds[0];
             }
           } catch (roundErr) {
             // Non-critical: log but don't fail the whole request
             console.warn('Error fetching round tee times:', roundErr);
           }
-        } else {
-          console.log('No team_id for tournament', tournament.name);
+        }
+
+        // Playing-group formats (scramble_4, best_ball_2, ...) keep their tee
+        // times on tournament_playing_groups, reached through the player's own
+        // group membership — tournament_round_teams carries no tee_time for
+        // them, so the team lookup above finds nothing. Mirrors the web
+        // dashboard's PlayerTournamentMatches lookup.
+        if (!tournament.next_round && PLAYING_GROUP_SCORING_TYPES.has(tournament.scoring_type)) {
+          try {
+            const { data: groupRows, error: groupRowsError } = await supabase
+              .from('tournament_playing_group_players')
+              .select('group_id, tournament_playing_groups!inner(id, round_id, tee_time, tournament_id)')
+              .eq('player_id', playerId)
+              .eq('tournament_playing_groups.tournament_id', tournament.id);
+
+            if (groupRowsError) {
+              console.warn('Error fetching playing groups for tournament', tournament.id, groupRowsError);
+              continue;
+            }
+
+            const groupTeeTimeByRoundId = new Map();
+            const groupIdByRoundId = new Map();
+            for (const row of groupRows || []) {
+              const group = row.tournament_playing_groups;
+              if (!group?.round_id) continue;
+              groupIdByRoundId.set(group.round_id, row.group_id);
+              if (group.tee_time) groupTeeTimeByRoundId.set(group.round_id, group.tee_time);
+            }
+
+            if (groupIdByRoundId.size === 0) continue;
+
+            const { data: groupRounds, error: groupRoundsError } = await supabase
+              .from('tournament_rounds')
+              .select('id, round_number, name, date, course_id, num_holes, status')
+              .eq('tournament_id', tournament.id)
+              .gte('date', new Date().toISOString().split('T')[0])
+              .order('date', { ascending: true })
+              .order('round_number', { ascending: true });
+
+            if (groupRoundsError) {
+              console.warn('Error fetching rounds for tournament', tournament.id, groupRoundsError);
+              continue;
+            }
+
+            // Every upcoming round this player has a group in, so a two-day
+            // tournament shows both days rather than only the nearest.
+            const playerRounds = (groupRounds || []).filter(r => groupIdByRoundId.has(r.id));
+            if (playerRounds.length === 0) continue;
+
+            const courseById = await fetchCoursesForRounds(playerRounds);
+            tournament.upcoming_rounds = playerRounds.map(r => ({
+              id: r.id,
+              round_number: r.round_number,
+              name: r.name,
+              date: r.date,
+              tee_time: groupTeeTimeByRoundId.get(r.id) ?? null,
+              course: courseById.get(r.course_id) ?? null,
+              num_holes: r.num_holes,
+              status: r.status,
+              group_id: groupIdByRoundId.get(r.id) ?? null,
+            }));
+            tournament.next_round = tournament.upcoming_rounds[0];
+          } catch (groupErr) {
+            // Non-critical: log but don't fail the whole request
+            console.warn('Error fetching playing-group tee times:', groupErr);
+          }
         }
       }
 
