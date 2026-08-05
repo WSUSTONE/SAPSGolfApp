@@ -33,6 +33,8 @@ type WeekOption = {
 
 // A tournament's tee-time groups for a given date (shown inline on the sheet).
 type TournamentSection = {
+  roundId: string;
+  roundName: string;
   tournamentId: string;
   tournamentName: string;
   scoringType: string;
@@ -274,7 +276,7 @@ export default function WeeklyTeeSheet() {
     (async () => {
       const { data: rounds } = await (supabase as any)
         .from('tournament_rounds')
-        .select('id, tournament_id, tournaments!inner(name, scoring_type, season_id)')
+        .select('id, tournament_id, name, round_number, tournaments!inner(name, scoring_type, season_id)')
         .eq('tournaments.season_id', seasonId)
         .eq('date', selDate);
       const roundList = (rounds ?? []) as any[];
@@ -298,6 +300,8 @@ export default function WeeklyTeeSheet() {
           .sort((a, b) => (a.teeTime || 'zz').localeCompare(b.teeTime || 'zz'));
         if (groups.length > 0) {
           sections.push({
+            roundId: r.id,
+            roundName: r.name ?? `Round ${r.round_number}`,
             tournamentId: r.tournament_id,
             tournamentName: r.tournaments?.name ?? 'Tournament',
             scoringType: r.tournaments?.scoring_type ?? '',
@@ -882,11 +886,11 @@ export default function WeeklyTeeSheet() {
       {/* Tournament tee times on this date (scramble / best-ball / b3o4 groups). */}
       {!loadingMeta && tournamentSections.map((section) => (
         <Paper
-          key={section.tournamentId}
+          key={section.roundId}
           sx={{ p: { xs: 1.5, sm: 2 }, mb: 1.5, borderLeft: '4px solid', borderColor: 'secondary.main' }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
-            <Typography variant="h6">🏆 {section.tournamentName}</Typography>
+            <Typography variant="h6">🏆 {section.tournamentName} · {section.roundName}</Typography>
             {section.scoringType && (
               <Chip label={section.scoringType.replace(/_/g, ' ')} size="small" variant="outlined" />
             )}

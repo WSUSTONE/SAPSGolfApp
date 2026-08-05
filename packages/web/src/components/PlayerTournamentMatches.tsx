@@ -313,27 +313,30 @@ export const PlayerTournamentMatches: React.FC = () => {
               const rDate = round.date ? parseDateLocal(round.date) : null;
               const locked = !!rDate && !(isAdmin && adminModeEnabled) && rDate > today;
               const teeSuffix = teeTimeByRoundId.get(round.id) ? ` @ ${formatTeeTime(teeTimeByRoundId.get(round.id))}` : '';
+              // Multi-day tournaments need the date on each round's button —
+              // "Round 1" alone doesn't say which day it falls on.
+              const dateSuffix = rDate ? ` · ${format(rDate, 'MMM d')}` : '';
 
               if (tournament.scoring_type === 'scramble_6' && tournament.team_id) {
                 const assigned = teamRoundAssignments.get(tournament.team_id) || [];
                 if (assigned.length === 0 || assigned.includes(round.id)) {
                   enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/enter`;
                   label = roundsToShow.length === 1
-                    ? `${locked ? 'View Scorecard' : 'Enter Score'}${teeSuffix}`
-                    : `${locked ? 'View' : 'Enter'} – Round ${round.round_number}${teeSuffix}`;
+                    ? `${locked ? 'View Scorecard' : 'Enter Score'}${dateSuffix}${teeSuffix}`
+                    : `${locked ? 'View' : 'Enter'} – Round ${round.round_number}${dateSuffix}${teeSuffix}`;
                 }
               } else if (playingGroupTypes.has(tournament.scoring_type)) {
                 const groupId = playerGroupByRound[round.id];
                 if (groupId) {
                   enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/group/${groupId}`;
                   label = roundsToShow.length === 1
-                    ? `${locked ? 'View Scorecard' : 'Enter Score'}${teeSuffix}`
-                    : `${locked ? 'View' : 'Enter'} – Round ${round.round_number}${teeSuffix}`;
+                    ? `${locked ? 'View Scorecard' : 'Enter Score'}${dateSuffix}${teeSuffix}`
+                    : `${locked ? 'View' : 'Enter'} – Round ${round.round_number}${dateSuffix}${teeSuffix}`;
                 } else if (tournament.scoring_type === 'best_3_of_4_net' && tournament.team_id) {
                   enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/team/${tournament.team_id}/scorecard-b3o4`;
                   label = roundsToShow.length === 1
-                    ? `${locked ? 'View Team Card' : 'Enter Team Score'}${teeSuffix}`
-                    : `${locked ? 'View Team' : 'Enter Team'} – Round ${round.round_number}${teeSuffix}`;
+                    ? `${locked ? 'View Team Card' : 'Enter Team Score'}${dateSuffix}${teeSuffix}`
+                    : `${locked ? 'View Team' : 'Enter Team'} – Round ${round.round_number}${dateSuffix}${teeSuffix}`;
                 }
               }
 
