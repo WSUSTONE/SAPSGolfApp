@@ -10,6 +10,8 @@ import {
   Dimensions,
   TextInput,
 } from 'react-native';
+import * as Network from 'expo-network';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -233,6 +235,14 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
     const { width, height } = Dimensions.get('window');
     return width > height;
   });
+  const [isOnline, setIsOnline] = useState(true);
+  const [pendingSaveCount, setPendingSaveCount] = useState(0);
+  const queueKeyRef = useRef(`groupScoreQueue:${groupId}`);
+  // Persisted offline queue for hole-score saves, keyed by
+  // `${targetGroupId}:${playerId}:${hole}` so repeated edits to the same hole
+  // just overwrite the queued value (latest wins) instead of piling up.
+  const queueRef = useRef({});
+  const connectivityIntervalRef = useRef(null);
 
   // ── Orientation ─────────────────────────────────────────────────────────────
 
@@ -242,6 +252,79 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
     });
     return () => sub?.remove();
   }, []);
+
+  // ── Offline save queue ───────────────────────────────────────────────────────
+  // Golf courses often have weak cell signal. A single failed RPC call must not
+  // silently drop a hole score — persist it to AsyncStorage and keep retrying
+  // until it lands, otherwise the next scorecard reload (navigation, realtime
+  // update) will overwrite local state with the server's (missing) truth.
+
+  const persistQueue = useCallback(async () => {
+    try {
+      await AsyncStorage.setItem(queueKeyRef.current, JSON.stringify(queueRef.current));
+    } catch { /* best-effort */ }
+  }, []);
+
+  const enqueueSave = useCallback(async (entry) => {
+    const key = `${entry.targetGroupId}:${entry.playerId}:${entry.hole}`;
+    queueRef.current[key] = entry;
+    await persistQueue();
+    setPendingSaveCount(Object.keys(queueRef.current).length);
+  }, [persistQueue]);
+
+  const flushQueue = useCallback(async () => {
+    const entries = Object.entries(queueRef.current);
+    if (entries.length === 0) return;
+    for (const [key, entry] of entries) {
+      try {
+        const { data, error: rpcErr } = await supabase.rpc('upsert_b3o4_hole_score', {
+          p_group_id: entry.targetGroupId,
+          p_player_id: entry.playerId,
+          p_hole: entry.hole,
+          p_gross: entry.gross,
+        });
+        if (rpcErr || !data?.success) throw new Error(data?.message ?? rpcErr?.message ?? 'Save failed');
+        delete queueRef.current[key];
+      } catch {
+        // Keep in queue — retried on the next connectivity check.
+      }
+    }
+    await persistQueue();
+    setPendingSaveCount(Object.keys(queueRef.current).length);
+  }, [persistQueue]);
+
+  // Load any queue persisted from a previous session for this group.
+  useEffect(() => {
+    queueKeyRef.current = `groupScoreQueue:${groupId}`;
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(queueKeyRef.current);
+        queueRef.current = raw ? JSON.parse(raw) : {};
+      } catch {
+        queueRef.current = {};
+      }
+      setPendingSaveCount(Object.keys(queueRef.current).length);
+    })();
+  }, [groupId]);
+
+  // Poll connectivity and auto-flush the queue whenever we're back online.
+  useEffect(() => {
+    let mounted = true;
+    const poll = async () => {
+      try {
+        const state = await Network.getNetworkStateAsync();
+        const online = !!(state?.isConnected && state?.isInternetReachable !== false);
+        if (mounted) setIsOnline(online);
+        if (online) await flushQueue();
+      } catch { /* assume online; RPC calls will enqueue on failure */ }
+    };
+    poll();
+    connectivityIntervalRef.current = setInterval(poll, 5000);
+    return () => {
+      mounted = false;
+      if (connectivityIntervalRef.current) clearInterval(connectivityIntervalRef.current);
+    };
+  }, [flushQueue]);
 
   // For any player on a combo tee (name contains '/'), fetch which tee box each
   // hole plays from so the player badge can show the current hole's tee.
@@ -362,6 +445,14 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
         return a.player_name.localeCompare(b.player_name);
       });
 
+      // Overlay any locally-queued (not yet synced) scores so a reload triggered
+      // by a realtime event or navigation doesn't make an unsynced entry appear
+      // to vanish from the UI while it's still waiting to flush.
+      Object.values(queueRef.current).forEach(entry => {
+        if (!mergedScores[entry.playerId]) mergedScores[entry.playerId] = {};
+        mergedScores[entry.playerId][entry.hole] = entry.gross;
+      });
+
       setPlayerGroupMap(pgMap);
       setPlayers(mergedPlayers);
       setScores(mergedScores);
@@ -480,9 +571,14 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
     const gross = parseInt(rawValue, 10);
     if (!rawValue || isNaN(gross) || gross <= 0) return;
     const key = `${playerId}-${hole}`;
+    const targetGroupId = playerGroupMap[playerId] ?? groupId;
+    const entry = { targetGroupId, playerId, hole, gross };
     setSaving(key);
     try {
-      const targetGroupId = playerGroupMap[playerId] ?? groupId;
+      if (!isOnline) {
+        await enqueueSave(entry);
+        return;
+      }
       const { data, error: rpcErr } = await supabase.rpc('upsert_b3o4_hole_score', {
         p_group_id: targetGroupId,
         p_player_id: playerId,
@@ -490,12 +586,21 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
         p_gross: gross,
       });
       if (rpcErr || !data?.success) throw new Error(data?.message ?? rpcErr?.message ?? 'Save failed');
+      // Clear any stale queued entry for this hole now that it's confirmed saved.
+      const qKey = `${targetGroupId}:${playerId}:${hole}`;
+      if (queueRef.current[qKey]) {
+        delete queueRef.current[qKey];
+        await persistQueue();
+        setPendingSaveCount(Object.keys(queueRef.current).length);
+      }
     } catch (err) {
-      Alert.alert('Save Error', err.message ?? 'Failed to save score');
+      // Don't drop the score — queue it for automatic retry once connectivity
+      // returns, rather than silently losing it on the next reload.
+      await enqueueSave(entry);
     } finally {
       setSaving(null);
     }
-  }, [groupId, playerGroupMap]);
+  }, [groupId, playerGroupMap, isOnline, enqueueSave, persistQueue]);
 
   const handleScoreChange = useCallback((playerId, hole, value) => {
     setScores(prev => ({
@@ -556,6 +661,17 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
           onPress: async () => {
             setSubmitting(true);
             try {
+              // Make sure every entered score has actually reached the server
+              // before locking the scorecard — otherwise a queued-but-unsynced
+              // hole would be silently dropped once submission locks editing.
+              await flushQueue();
+              if (Object.keys(queueRef.current).length > 0) {
+                Alert.alert(
+                  'Scores Still Syncing',
+                  'Some scores haven\'t synced yet. Check your connection and try again in a moment.'
+                );
+                return;
+              }
               const { data, error: rpcErr } = await supabase.rpc('submit_playing_group', { p_group_id: groupId });
               if (rpcErr || !data?.success) throw new Error(data?.message ?? rpcErr?.message ?? 'Submit failed');
               setIsSubmitted(true);
@@ -1113,6 +1229,14 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
       )}
 
       {isLandscape ? renderLandscape() : renderPortrait()}
+
+      {pendingSaveCount > 0 && (
+        <View style={{ backgroundColor: '#b45309', paddingVertical: 6, paddingHorizontal: Spacing.md, alignItems: 'center' }}>
+          <Text style={{ color: '#fff', fontWeight: '600', fontSize: 12 }}>
+            ⚠️ {pendingSaveCount} score{pendingSaveCount === 1 ? '' : 's'} waiting to sync — keep the app open
+          </Text>
+        </View>
+      )}
 
       {!isLandscape && canEdit && (
         <View style={[styles.footer, { paddingBottom: insets.bottom + Spacing.md }]}>

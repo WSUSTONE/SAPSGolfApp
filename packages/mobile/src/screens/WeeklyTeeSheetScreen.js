@@ -32,6 +32,7 @@ export default function WeeklyTeeSheetScreen({ route }) {
   const [loadingMatches, setLoadingMatches] = useState(false);
   const [error, setError] = useState(null);
   const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
+  const [tournamentSections, setTournamentSections] = useState([]);
 
   const weekScrollRef = useRef(null);
   const weekChipXRef = useRef({});
@@ -106,6 +107,30 @@ export default function WeeklyTeeSheetScreen({ route }) {
         is_done: allDone,
       }));
 
+      // Add tournament days (dates with no league week) so a tournament-only
+      // week (e.g. a year-end scramble) is selectable here too.
+      const { data: trounds } = await supabase
+        .from('tournament_rounds')
+        .select('date, tournaments!inner(name, season_id)')
+        .eq('tournaments.season_id', seasonId)
+        .not('date', 'is', null);
+      const leagueDates = new Set(seasonWeeks.map((w) => w.match_date).filter(Boolean));
+      const seenTournDates = new Set();
+      let synthetic = -1;
+      (trounds || []).forEach((tr) => {
+        const d = tr.date;
+        if (!d || leagueDates.has(d) || seenTournDates.has(d)) return;
+        seenTournDates.add(d);
+        seasonWeeks.push({
+          week_number: synthetic--,
+          label: tr.tournaments?.name || 'Tournament',
+          match_date: d,
+          is_done: false,
+          tournament_only: true,
+        });
+      });
+      seasonWeeks.sort((a, b) => (a.match_date || '').localeCompare(b.match_date || ''));
+
       setWeeks(seasonWeeks);
 
       const upcomingWeek = initialWeek ?? playerData?.upcomingMatches?.[0]?.week_number ?? null;
@@ -146,6 +171,48 @@ export default function WeeklyTeeSheetScreen({ route }) {
       setLoadingMatches(false);
     }
   }, [selectedSeasonId, selectedWeek]);
+
+  // Load tournament tee-time groups for the selected week's date (matched by date).
+  useEffect(() => {
+    const selDate = weeks.find((w) => w.week_number === selectedWeek)?.match_date || null;
+    if (!selectedSeasonId || !selDate) { setTournamentSections([]); return; }
+    let cancelled = false;
+    (async () => {
+      const { data: rounds } = await supabase
+        .from('tournament_rounds')
+        .select('id, tournament_id, name, round_number, tournaments!inner(name, scoring_type, season_id)')
+        .eq('tournaments.season_id', selectedSeasonId)
+        .eq('date', selDate);
+      const roundList = rounds || [];
+      if (roundList.length === 0) { if (!cancelled) setTournamentSections([]); return; }
+      const sections = [];
+      for (const r of roundList) {
+        const { data: pg } = await supabase.rpc('get_playing_groups', {
+          p_tournament_id: r.tournament_id,
+          p_round_id: r.id,
+        });
+        const groups = (pg || [])
+          .map((g) => ({
+            teeTime: g.tee_time || null,
+            startingHole: g.starting_hole ?? null,
+            players: (g.players || []).map((p) => ({ name: p.player_name || 'Unknown', teamName: p.team_name || null })),
+          }))
+          .sort((a, b) => (a.teeTime || 'zz').localeCompare(b.teeTime || 'zz'));
+        if (groups.length > 0) {
+          sections.push({
+            roundId: r.id,
+            roundName: r.name || `Round ${r.round_number}`,
+            tournamentId: r.tournament_id,
+            tournamentName: r.tournaments?.name || 'Tournament',
+            scoringType: r.tournaments?.scoring_type || '',
+            groups,
+          });
+        }
+      }
+      if (!cancelled) setTournamentSections(sections);
+    })();
+    return () => { cancelled = true; };
+  }, [selectedSeasonId, selectedWeek, weeks]);
 
   useEffect(() => {
     resolveSeasonAndWeeks();
@@ -377,6 +444,30 @@ export default function WeeklyTeeSheetScreen({ route }) {
             </View>
           );
         })}
+
+        {/* Tournament tee times on this date (scramble / best-ball / b3o4). */}
+        {!loadingWeeks && tournamentSections.map((section) => (
+          <View key={section.roundId} style={[styles.groupCard, styles.tournamentCard]}>
+            <View style={styles.groupHeader}>
+              <Text style={styles.groupTitle}>🏆 {section.tournamentName} · {section.roundName}</Text>
+              {section.scoringType ? (
+                <Text style={styles.groupCourse}>{section.scoringType.replace(/_/g, ' ')}</Text>
+              ) : null}
+            </View>
+            {section.groups.map((g, gi) => {
+              const teamName = g.players.find((p) => p.teamName)?.teamName || null;
+              return (
+                <View key={gi} style={[styles.row, gi === 0 && styles.rowFirst]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+                    <Text style={styles.groupTitle}>{g.teeTime ? formatTeeTime(g.teeTime) : 'Unassigned'}</Text>
+                    {teamName ? <Text style={styles.playerSuffix}>{teamName}</Text> : null}
+                  </View>
+                  <Text style={styles.rowSub}>{g.players.map((p) => p.name).join(' · ') || '—'}</Text>
+                </View>
+              );
+            })}
+          </View>
+        ))}
       </ScrollView>
     </View>
   );
@@ -484,6 +575,10 @@ const makeStyles = (colors) => StyleSheet.create({
     borderRadius: 12,
     padding: Spacing.md,
     marginBottom: Spacing.sm,
+  },
+  tournamentCard: {
+    borderLeftWidth: 4,
+    borderLeftColor: Colors.primary,
   },
   groupHeader: {
     flexDirection: 'row',

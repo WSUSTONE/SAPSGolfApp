@@ -8,6 +8,13 @@ jest.mock(
   () => require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
+// expo-network — used by the offline score-save queues (ScoringScreen,
+// PlayingGroupScorecardScreen) to poll connectivity. Default to "online" so
+// tests exercise the normal save path unless a test explicitly overrides it.
+jest.mock('expo-network', () => ({
+  getNetworkStateAsync: jest.fn(() => Promise.resolve({ isConnected: true, isInternetReachable: true })),
+}));
+
 // react-native-safe-area-context — screens call useSafeAreaInsets(); provide
 // a minimal manual mock with zeroed insets/frame.
 jest.mock('react-native-safe-area-context', () => {
