@@ -22,6 +22,8 @@ import {
   MenuItem,
   FormControl,
   InputLabel,
+  Switch,
+  FormControlLabel,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -60,6 +62,7 @@ interface TournamentPlayer {
   team_id: string | null;
   team_name: string | null;
   handicap_index: number | null;
+  preference?: string | null; // players.tee_time_preference
 }
 
 const TeeSheetBuilder: React.FC = () => {
@@ -75,6 +78,8 @@ const TeeSheetBuilder: React.FC = () => {
   const [allPlayers, setAllPlayers] = useState<TournamentPlayer[]>([]);
   // Teams selected to play THIS round (empty = whole field plays this round).
   const [roundTeamIds, setRoundTeamIds] = useState<Set<string>>(new Set());
+  // Admin toggle: overlay players' tee-time preferences (helps on Monday / match-week tournaments).
+  const [showPreferences, setShowPreferences] = useState(false);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [snack, setSnack] = useState<{ msg: string; sev: 'success' | 'error' } | null>(null);
@@ -157,7 +162,7 @@ const TeeSheetBuilder: React.FC = () => {
           player_id,
           team_id,
           index_override,
-          players!inner(name, handicap_index),
+          players!inner(name, handicap_index, tee_time_preference),
           tournament_teams!team_id(name)
         `)
         .eq('tournament_id', tournamentId)
@@ -166,6 +171,7 @@ const TeeSheetBuilder: React.FC = () => {
       const normalized: TournamentPlayer[] = (players ?? []).map((p: any) => ({
         player_id: p.player_id,
         player_name: p.players?.name ?? 'Unknown',
+        preference: p.players?.tee_time_preference ?? null,
         team_id: p.team_id ?? null,
         team_name: p.tournament_teams?.name ?? null,
         handicap_index: p.index_override ?? p.players?.handicap_index ?? null,
@@ -243,6 +249,27 @@ const TeeSheetBuilder: React.FC = () => {
       .sort((a, b) => a.player_name.localeCompare(b.player_name)),
     [roundPlayers, assignedPlayerIds]
   );
+
+  // player_id -> tee-time preference, for the preference overlay.
+  const prefByPlayerId = useMemo(() => {
+    const m = new Map<string, string | null>();
+    allPlayers.forEach(p => m.set(p.player_id, p.preference ?? null));
+    return m;
+  }, [allPlayers]);
+
+  const prefLabel = (pref: string | null | undefined): string | null => {
+    if (pref === 'before_4pm') return 'Before 4 PM';
+    if (pref === 'after_4pm') return 'After 4 PM';
+    return null; // null / dont_care -> no preference
+  };
+  // True when the player's preference is violated by a given tee time.
+  const teeConflict = (pref: string | null | undefined, teeTime: string | null | undefined): boolean => {
+    if (!pref || !teeTime) return false;
+    const hhmm = teeTime.slice(0, 5);
+    if (pref === 'before_4pm') return hhmm >= '16:00';
+    if (pref === 'after_4pm') return hhmm < '16:00';
+    return false;
+  };
 
   const hasTeammate = (group: PlayingGroup, player: TournamentPlayer) => {
     if (!player.team_id) return false;
@@ -572,6 +599,15 @@ const TeeSheetBuilder: React.FC = () => {
                     <Typography variant="caption" color="text.secondary">
                       {p.team_name ?? 'No team'} · Idx {p.handicap_index?.toFixed(1) ?? '—'}
                     </Typography>
+                    {showPreferences && prefLabel(p.preference) && (
+                      <Chip
+                        label={prefLabel(p.preference)}
+                        size="small"
+                        color="info"
+                        variant="outlined"
+                        sx={{ mt: 0.5, height: 18, fontSize: '0.65rem' }}
+                      />
+                    )}
                   </Box>
                 ))}
               </Box>
@@ -585,7 +621,14 @@ const TeeSheetBuilder: React.FC = () => {
             <Typography variant="subtitle1" fontWeight="bold">
               Tee Sheet ({groups.length} group{groups.length !== 1 ? 's' : ''} · {roundPlayers.length - unassignedPlayers.length}/{roundPlayers.length} assigned)
             </Typography>
-            <Box sx={{ display: 'flex', gap: 1 }}>
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Tooltip title="Overlay each player's tee-time preference and flag groups whose time conflicts — handy for Monday / match-week tournaments">
+                <FormControlLabel
+                  control={<Switch size="small" checked={showPreferences} onChange={(e) => setShowPreferences(e.target.checked)} />}
+                  label={<Typography variant="caption">Tee prefs</Typography>}
+                  sx={{ mr: 0.5 }}
+                />
+              </Tooltip>
               {!usesDraft && (
                 <Button
                   variant={scoringType === 'best_ball_2' ? 'contained' : 'outlined'}
@@ -851,13 +894,16 @@ const TeeSheetBuilder: React.FC = () => {
                       ) : (
                         group.players.map(p => {
                           const isMovingThisTeam = movingTeam?.teamId === p.team_id && movingTeam?.fromGroupId === group.group_id;
-                          return (
+                          const pref = showPreferences ? prefByPlayerId.get(p.player_id) : null;
+                          const pLabel = prefLabel(pref);
+                          const conflict = showPreferences && teeConflict(pref, group.tee_time);
+                          const baseLabel = p.team_name ? `${p.player_name} · ${p.team_name}` : p.player_name;
+                          const chip = (
                             <Chip
-                              key={p.player_id}
-                              label={p.team_name ? `${p.player_name} · ${p.team_name}` : p.player_name}
+                              label={pLabel ? `${baseLabel} — ${pLabel}` : baseLabel}
                               size="small"
-                              variant={isMovingThisTeam ? 'filled' : 'outlined'}
-                              color={isMovingThisTeam ? 'primary' : 'default'}
+                              variant={isMovingThisTeam || conflict ? 'filled' : 'outlined'}
+                              color={conflict ? 'warning' : isMovingThisTeam ? 'primary' : 'default'}
                               onClick={!movingTeam ? undefined : e => e.stopPropagation()}
                               onDelete={
                                 group.is_submitted || movingTeam
@@ -871,6 +917,18 @@ const TeeSheetBuilder: React.FC = () => {
                               }
                               sx={{ fontWeight: 500 }}
                             />
+                          );
+                          return pLabel ? (
+                            <Tooltip
+                              key={p.player_id}
+                              title={conflict
+                                ? `⚠ Prefers ${pLabel.toLowerCase()} — conflicts with this group's tee time`
+                                : `Prefers ${pLabel.toLowerCase()}`}
+                            >
+                              <span>{chip}</span>
+                            </Tooltip>
+                          ) : (
+                            <span key={p.player_id}>{chip}</span>
                           );
                         })
                       )}
