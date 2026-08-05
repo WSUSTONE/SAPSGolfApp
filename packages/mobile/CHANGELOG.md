@@ -1,3 +1,15 @@
+## v1.6.2 — August 5, 2026
+
+_Changes since v1.6.1_
+
+### Features
+- Add multi-round tournament tee time display and playing-group format support
+
+### Tests
+- Add expo-network mock and offline score queue tests for PlayingGroupScorecardScreen
+
+---
+
 ## v1.6.0 — August 1, 2026
 
 _Changes since v1.5.0_
