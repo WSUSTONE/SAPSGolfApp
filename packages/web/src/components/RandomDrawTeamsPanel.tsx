@@ -4,6 +4,7 @@ import {
   TableHead, TableRow, Chip, Dialog, DialogTitle, DialogContent, DialogActions,
   TextField, IconButton, Stack, Tooltip, CircularProgress, MenuItem,
   Select, InputLabel, FormControl, SelectChangeEvent,
+  ToggleButton, ToggleButtonGroup, TableContainer,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
@@ -11,9 +12,11 @@ import ShuffleIcon from '@mui/icons-material/Shuffle';
 import GroupsIcon from '@mui/icons-material/Groups';
 import {
   computeRandomDrawTeamScore,
+  computeStrokesOnHole,
   RandomDrawHole,
   RandomDrawPlayerInput,
   RandomDrawScoringMode,
+  RandomDrawTeamScoreResult,
 } from '@saps-golf/core';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -79,6 +82,8 @@ export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManag
 
   const [ghostTarget, setGhostTarget] = useState<{ teamId: string; bucketIndex: number } | null>(null);
   const [ghostPlayerId, setGhostPlayerId] = useState('');
+  const [viewMode, setViewMode] = useState<'standings' | 'scorecard'>('standings');
+  const [scorecardTeamIdx, setScorecardTeamIdx] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -334,55 +339,81 @@ export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManag
                   No teams drawn yet{canManage ? ' — use "Draw Teams" above.' : '.'}
                 </Typography>
               ) : (
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Team</TableCell>
-                      <TableCell>Players</TableCell>
-                      <TableCell align="right">Score</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {rankedTeamResults.map(({ team, result }, rank) => (
-                      <TableRow key={team.team_id} hover>
-                        <TableCell>
-                          {rank === 0 && result.score !== null
-                            ? <Chip size="small" color="success" label={`Team ${team.team_index + 1}`} />
-                            : `Team ${team.team_index + 1}`}
-                        </TableCell>
-                        <TableCell>
-                          <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-                            {team.slots.map((slot) => (
-                              slot.player_id ? (
-                                <Chip
-                                  key={slot.bucket_index}
-                                  size="small"
-                                  variant="outlined"
-                                  label={`${slot.player_name}${slot.handicap_index != null ? ` (${slot.handicap_index})` : ''}`}
-                                  onClick={canManage ? () => openGhostPicker(team.team_id, slot.bucket_index, slot.player_id) : undefined}
-                                />
-                              ) : (
-                                <Chip
-                                  key={slot.bucket_index}
-                                  size="small"
-                                  variant="outlined"
-                                  color="warning"
-                                  label="Ghost — open"
-                                  onClick={canManage ? () => openGhostPicker(team.team_id, slot.bucket_index, null) : undefined}
-                                />
-                              )
-                            ))}
-                          </Stack>
-                        </TableCell>
-                        <TableCell align="right">
-                          {result.score !== null
-                            ? <Typography variant="body2" fontWeight={600}>{result.score}</Typography>
-                            : <Typography variant="body2" color="text.secondary">—</Typography>}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <>
+                  <ToggleButtonGroup
+                    value={viewMode}
+                    exclusive
+                    size="small"
+                    onChange={(_, v) => v && setViewMode(v)}
+                    sx={{ mb: 1.5 }}
+                  >
+                    <ToggleButton value="standings">Standings</ToggleButton>
+                    {activeGame.scoring_mode === 'best_x_of_y_net' && (
+                      <ToggleButton value="scorecard">Scorecard</ToggleButton>
+                    )}
+                  </ToggleButtonGroup>
+
+                  {viewMode === 'standings' ? (
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Team</TableCell>
+                          <TableCell>Players</TableCell>
+                          <TableCell align="right">Score</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {rankedTeamResults.map(({ team, result }, rank) => (
+                          <TableRow key={team.team_id} hover>
+                            <TableCell>
+                              {rank === 0 && result.score !== null
+                                ? <Chip size="small" color="success" label={`Team ${team.team_index + 1}`} />
+                                : `Team ${team.team_index + 1}`}
+                            </TableCell>
+                            <TableCell>
+                              <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                                {team.slots.map((slot) => (
+                                  slot.player_id ? (
+                                    <Chip
+                                      key={slot.bucket_index}
+                                      size="small"
+                                      variant="outlined"
+                                      label={`${slot.player_name}${slot.handicap_index != null ? ` (${slot.handicap_index})` : ''}`}
+                                      onClick={canManage ? () => openGhostPicker(team.team_id, slot.bucket_index, slot.player_id) : undefined}
+                                    />
+                                  ) : (
+                                    <Chip
+                                      key={slot.bucket_index}
+                                      size="small"
+                                      variant="outlined"
+                                      color="warning"
+                                      label="Ghost — open"
+                                      onClick={canManage ? () => openGhostPicker(team.team_id, slot.bucket_index, null) : undefined}
+                                    />
+                                  )
+                                ))}
+                              </Stack>
+                            </TableCell>
+                            <TableCell align="right">
+                              {result.score !== null
+                                ? <Typography variant="body2" fontWeight={600}>{result.score}</Typography>
+                                : <Typography variant="body2" color="text.secondary">—</Typography>}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  ) : (
+                    <RandomDrawScorecardBreakdown
+                      teams={rankedTeamResults}
+                      holes={holes}
+                      playerById={playerById}
+                      game={activeGame}
+                      selectedIdx={scorecardTeamIdx}
+                      onSelectIdx={setScorecardTeamIdx}
+                    />
+                  )}
+                </>
               )}
             </Box>
           )}
@@ -482,5 +513,133 @@ export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManag
         </DialogActions>
       </Dialog>
     </Paper>
+  );
+}
+
+/* ── Scorecard breakdown sub-view ─────────────────────────────────────────── */
+
+interface ScorecardBreakdownProps {
+  teams: { team: GameTeam; result: RandomDrawTeamScoreResult }[];
+  holes: RandomDrawHole[];
+  playerById: Map<string, RoundPlayer>;
+  game: Game;
+  selectedIdx: number;
+  onSelectIdx: (n: number) => void;
+}
+
+function RandomDrawScorecardBreakdown({
+  teams, holes, playerById, game, selectedIdx, onSelectIdx,
+}: ScorecardBreakdownProps) {
+  const safeIdx = Math.min(selectedIdx, teams.length - 1);
+  const { team, result } = teams[safeIdx] ?? teams[0] ?? { team: null, result: null };
+  if (!team || !result) return <Typography variant="body2">No data.</Typography>;
+
+  const realPlayers: RandomDrawPlayerInput[] = team.slots
+    .filter((s) => s.player_id)
+    .map((s) => {
+      const p = playerById.get(s.player_id!);
+      return {
+        playerId: s.player_id!,
+        name: s.player_name ?? p?.player_name ?? 'Unknown',
+        courseHandicap: p?.course_handicap ?? null,
+        grossByHole: (p?.hole_scores ?? {}) as Record<number, number>,
+      };
+    });
+
+  const holeResults = result.holes ?? [];
+  const bestOf = game.best_of_count ?? 1;
+
+  return (
+    <Box>
+      <Stack direction="row" spacing={1} sx={{ mb: 1.5, flexWrap: 'wrap', gap: 0.5 }}>
+        {teams.map(({ team: t, result: r }, i) => (
+          <Chip
+            key={t.team_id}
+            size="small"
+            label={`Team ${t.team_index + 1}${r.score !== null ? ` (${r.score})` : ''}`}
+            color={i === safeIdx ? 'primary' : 'default'}
+            onClick={() => onSelectIdx(i)}
+          />
+        ))}
+      </Stack>
+
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+        Best {bestOf} of {realPlayers.length} net per hole. Cells show gross/net. Highlighted = counted toward team total.
+      </Typography>
+
+      <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
+        <Table size="small" stickyHeader>
+          <TableHead>
+            <TableRow>
+              <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 2 }}>Player</TableCell>
+              {holes.map((h) => (
+                <TableCell key={h.holeNumber} align="center" sx={{ minWidth: 36 }}>
+                  <Box>{h.holeNumber}</Box>
+                  <Typography variant="caption" color="text.secondary">{h.strokeIndex}</Typography>
+                </TableCell>
+              ))}
+              <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'grey.100', position: 'sticky' }}>Total</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {realPlayers.map((p) => {
+              const pTotal = result.playerTotals.find((pt) => pt.playerId === p.playerId);
+              return (
+                <TableRow key={p.playerId}>
+                  <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 1, fontWeight: 600 }}>
+                    <Tooltip title={`CH: ${p.courseHandicap ?? 0}`}>
+                      <span>{p.name}</span>
+                    </Tooltip>
+                  </TableCell>
+                  {holes.map((hole, hi) => {
+                    const gross = p.grossByHole[hole.holeNumber];
+                    const hasGross = gross !== null && gross !== undefined && !Number.isNaN(Number(gross));
+                    const strokes = computeStrokesOnHole(p.courseHandicap ?? 0, hole.strokeIndex);
+                    const net = hasGross ? Number(gross) - strokes : null;
+                    const hr = holeResults[hi];
+                    const countedSet = new Set(hr?.countedPlayerIds ?? []);
+                    const isCounted = countedSet.has(p.playerId);
+                    return (
+                      <TableCell
+                        key={hole.holeNumber}
+                        align="center"
+                        sx={{
+                          bgcolor: isCounted ? 'success.light' : undefined,
+                          fontWeight: isCounted ? 700 : 400,
+                          color: isCounted ? 'success.contrastText' : undefined,
+                        }}
+                      >
+                        {hasGross ? (
+                          <Box sx={{ lineHeight: 1.1 }}>
+                            <Typography variant="caption" color="text.secondary" component="span">{Number(gross)}</Typography>
+                            <Typography variant="caption" component="span">/{net}</Typography>
+                          </Box>
+                        ) : '—'}
+                      </TableCell>
+                    );
+                  })}
+                  <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'grey.100' }}>
+                    {pTotal ? pTotal.net : '—'}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+            <TableRow sx={{ borderTop: '2px solid', borderColor: 'divider' }}>
+              <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'grey.200', fontWeight: 700 }}>
+                Team
+              </TableCell>
+              {holeResults.map((hr) => (
+                <TableCell key={hr?.holeNumber} align="center" sx={{ fontWeight: 700, bgcolor: 'grey.100' }}>
+                  {hr?.teamTotal !== null && hr?.teamTotal !== undefined ? hr.teamTotal : '—'}
+                </TableCell>
+              ))}
+              <TableCell align="center" sx={{ fontWeight: 700, fontSize: '1.1em', bgcolor: 'grey.200' }}>
+                {result.score ?? '—'}
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Box>
   );
 }
