@@ -1257,7 +1257,7 @@ const TeeSheetBuilder: React.FC = () => {
         </Box>
       )}
 
-      {tournamentId && roundId && (scoringType === 'net' || scoringType === 'gross') && (
+      {tournamentId && roundId && (scoringType === 'net' || scoringType === 'gross' || scoringType === 'best_3_of_4_net') && (
         <Box sx={{ mt: 3 }}>
           <RandomDrawTeamsPanel tournamentId={tournamentId} roundId={roundId} allowManage />
         </Box>

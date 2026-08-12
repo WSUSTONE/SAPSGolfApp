@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Paper, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Button, CircularProgress, Chip,
-  ToggleButton, ToggleButtonGroup,
+  ToggleButton, ToggleButtonGroup, Collapse, Stack, Tooltip, useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { ArrowBack as ArrowBackIcon, Print as PrintIcon, Refresh as RefreshIcon, ScoreboardOutlined as ScorecardIcon } from '@mui/icons-material';
@@ -63,6 +63,7 @@ const TournamentScorecardViewer = () => {
   const [scramblePercentages, setScramblePercentages] = useState<number[] | null>(null);
   const [individualData, setIndividualData] = useState<{ holes: any[]; players: any[] } | null>(null);
   const [individualSort, setIndividualSort] = useState<'gross' | 'net'>('net');
+  const [expandedB3o4Team, setExpandedB3o4Team] = useState<string | null>(null);
 
   const formatTeeTime = (time: string | null | undefined) => {
     if (!time) return null;
@@ -547,13 +548,37 @@ const TournamentScorecardViewer = () => {
                     const posLabel = r.pos == null ? '—' : `${r.tied ? 'T' : ''}${r.pos}`;
                     const thruLabel = r.thru === 0 ? '—' : (r.thru >= r.totalHoles ? 'F' : String(r.thru));
                     const isLeader = r.pos === 1;
+                    const isExpanded = expandedB3o4Team === r.teamId;
                     return (
-                      <TableRow key={r.teamId} hover selected={isLeader}>
-                        <TableCell sx={{ fontWeight: isLeader ? 700 : 400 }}>{posLabel}</TableCell>
-                        <TableCell sx={{ fontWeight: isLeader ? 700 : 400 }}>{r.teamName}</TableCell>
-                        <TableCell align="center" sx={{ color: 'text.secondary' }}>{thruLabel}</TableCell>
-                        <TableCell align="center" sx={{ fontWeight: 700 }}>{r.score ?? '—'}</TableCell>
-                      </TableRow>
+                      <React.Fragment key={r.teamId}>
+                        <TableRow
+                          hover
+                          selected={isLeader}
+                          onClick={() => setExpandedB3o4Team(isExpanded ? null : r.teamId)}
+                          sx={{ cursor: 'pointer' }}
+                        >
+                          <TableCell sx={{ fontWeight: isLeader ? 700 : 400 }}>{posLabel}</TableCell>
+                          <TableCell>
+                            <Stack direction="row" spacing={0.5} alignItems="center">
+                              <Box sx={{ fontWeight: isLeader ? 700 : 400 }}>{r.teamName}</Box>
+                              <Tooltip title={isExpanded ? 'Hide breakdown' : 'Show per-hole breakdown'}>
+                                <Chip size="small" label={isExpanded ? '−' : '+'} sx={{ height: 18, width: 18, fontSize: '0.7rem' }} />
+                              </Tooltip>
+                            </Stack>
+                          </TableCell>
+                          <TableCell align="center" sx={{ color: 'text.secondary' }}>{thruLabel}</TableCell>
+                          <TableCell align="center" sx={{ fontWeight: 700 }}>{r.score ?? '—'}</TableCell>
+                        </TableRow>
+                        {isExpanded && (
+                          <TableRow>
+                            <TableCell colSpan={4} sx={{ py: 1, borderBottom: '2px solid', borderColor: 'divider' }}>
+                              <Collapse in={isExpanded}>
+                                <B3o4TeamHoleBreakdown teamId={r.teamId} individualData={individualData} />
+                              </Collapse>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </React.Fragment>
                     );
                   })}
                 </TableBody>
@@ -876,3 +901,134 @@ const TournamentScorecardViewer = () => {
 };
 
 export default TournamentScorecardViewer;
+
+/* ── B3O4 Team Hole Breakdown (client-side from individualData) ───────────── */
+
+function B3o4TeamHoleBreakdown({
+  teamId,
+  individualData,
+}: {
+  teamId: string;
+  individualData: { holes: any[]; players: any[] } | null;
+}) {
+  const theme = useTheme();
+  const holes = individualData?.holes ?? [];
+  const teamPlayers = (individualData?.players ?? []).filter((p: any) => p.team_id === teamId);
+
+  if (teamPlayers.length === 0) {
+    return <Typography variant="body2" color="text.secondary">No players found for this team.</Typography>;
+  }
+
+  const holeNumbers = holes.map((h: any) => h.hole_number).sort((a: number, b: number) => a - b);
+
+  // Compute per-player per-hole gross + nets and per-hole throw-out + team total
+  const playerGross: Record<string, Record<number, number | null>> = {};
+  const playerNets: Record<string, Record<number, number | null>> = {};
+  const holeTotals: Record<number, number | null> = {};
+  const throwOuts: Record<number, string | null> = {};
+  let totalScore = 0;
+
+  for (const p of teamPlayers) {
+    playerGross[p.player_id] = {};
+    playerNets[p.player_id] = {};
+  }
+
+  for (const h of holes) {
+    const inputs = teamPlayers.map((m: any) => {
+      const g = (m.hole_scores ?? {})[h.hole_number];
+      const gross = g == null ? null : Number(g);
+      const net = gross == null ? null : gross - computeStrokesOnHole(m.course_handicap ?? 0, h.stroke_index);
+      playerGross[m.player_id][h.hole_number] = gross;
+      playerNets[m.player_id][h.hole_number] = net;
+      return {
+        id: m.player_id as string,
+        net,
+        handicapIndex: m.handicap_index ?? 0,
+      };
+    });
+    const { total, thrownOutId } = computeB3O4HoleResult(inputs);
+    holeTotals[h.hole_number] = total;
+    throwOuts[h.hole_number] = thrownOutId;
+    if (total != null) totalScore += total;
+  }
+
+  return (
+    <Box>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+        Green = counted toward team total. Grey/strikethrough = thrown out (highest net). Format: gross/net. Total: {totalScore}
+      </Typography>
+      <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
+        <Table size="small" stickyHeader>
+          <TableHead>
+            <TableRow>
+              <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 2 }}>Player</TableCell>
+              {holeNumbers.map((h: number) => (
+                <TableCell key={h} align="center" sx={{ minWidth: 44 }}>{h}</TableCell>
+              ))}
+              <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'grey.100' }}>Net</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {teamPlayers.map((p: any) => {
+              const nets = playerNets[p.player_id] ?? {};
+              const playerTotal = holeNumbers.reduce((sum: number, h: number) => {
+                const n = nets[h];
+                return n !== null && n !== undefined ? sum + n : sum;
+              }, 0);
+              return (
+                <TableRow key={p.player_id}>
+                  <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 1, fontWeight: 600 }}>
+                    <Tooltip title={`CH: ${p.course_handicap ?? '—'}`}>
+                      <span>{p.player_name ?? 'Unknown'}</span>
+                    </Tooltip>
+                  </TableCell>
+                  {holeNumbers.map((h: number) => {
+                    const gross = playerGross[p.player_id]?.[h];
+                    const net = nets[h];
+                    const isThrownOut = throwOuts[h] === p.player_id;
+                    const hasNet = net !== null && net !== undefined;
+                    return (
+                      <TableCell
+                        key={h}
+                        align="center"
+                        sx={{
+                          bgcolor: hasNet && !isThrownOut ? alpha(theme.palette.success.main, 0.18) : undefined,
+                          fontWeight: hasNet && !isThrownOut ? 700 : 400,
+                          textDecoration: isThrownOut ? 'line-through' : 'none',
+                          opacity: isThrownOut ? 0.5 : 1,
+                        }}
+                      >
+                        {hasNet ? (
+                          <Box>
+                            <Typography component="span" variant="caption" color="text.disabled" sx={{ fontSize: '0.7rem' }}>{gross}</Typography>
+                            <Typography component="span" variant="caption" color="text.primary" sx={{ fontSize: '0.7rem', ml: 0.25 }}>/{net}</Typography>
+                          </Box>
+                        ) : '—'}
+                      </TableCell>
+                    );
+                  })}
+                  <TableCell align="center" sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.08) }}>
+                    {playerTotal || '—'}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+            <TableRow sx={{ borderTop: '2px solid', borderColor: 'divider' }}>
+              <TableCell sx={{ position: 'sticky', left: 0, bgcolor: alpha(theme.palette.primary.main, 0.12), fontWeight: 700 }}>
+                Team
+              </TableCell>
+              {holeNumbers.map((h: number) => (
+                <TableCell key={h} align="center" sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.08) }}>
+                  {holeTotals[h] ?? '—'}
+                </TableCell>
+              ))}
+              <TableCell align="center" sx={{ fontWeight: 700, fontSize: '1.1em', bgcolor: alpha(theme.palette.primary.main, 0.12) }}>
+                {totalScore}
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Box>
+  );
+}

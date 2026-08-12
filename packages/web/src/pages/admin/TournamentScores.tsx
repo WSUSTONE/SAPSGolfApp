@@ -263,7 +263,28 @@ const TournamentScores = () => {
             }));
           setScores([...existingScores, ...fieldBlanks]);
         } else if (existingScores.length > 0) {
-          setScores(existingScores);
+          // Non-scramble team format with existing scores: keep all saved
+          // scores and add blank rows for players on assigned teams who
+          // haven't been scored yet (so they still appear for entry).
+          const scoredIds = new Set(existingScores.map(s => s.player_id));
+          let playersForBlanks = playersData;
+          if (teamsData.length > 0) {
+            const assignedTeamIds = new Set(teamsData.map(t => t.id));
+            playersForBlanks = playersData.filter(p => p.team_id && assignedTeamIds.has(p.team_id));
+          }
+          const fieldBlanks: PlayerScore[] = playersForBlanks
+            .filter(p => p.player_id && !scoredIds.has(p.player_id))
+            .map(p => ({
+              tournament_id: tournamentId,
+              round_id: roundId,
+              player_id: p.player_id,
+              team_id: p.team_id ?? undefined,
+              gross_score: null,
+              net_score: null,
+              hole_scores: {},
+              dnf: false,
+            }));
+          setScores([...existingScores, ...fieldBlanks]);
         } else {
           // Create a score entry for each player
           const newScores: PlayerScore[] = playersData
@@ -654,7 +675,8 @@ const TournamentScores = () => {
                                 updateHoleScore(group.representative.player_id, hole.hole_number, value);
                               }}
                               disabled={teamScore.dnf}
-                              style={{ width: '30px', textAlign: 'center' }}
+                              style={{ width: '30px', textAlign: 'center', MozAppearance: 'textfield' as any }}
+                              className="no-spin-buttons"
                             />
                           </TableCell>
                         ))}
@@ -709,7 +731,8 @@ const TournamentScores = () => {
                                       updateHoleScore(tournamentPlayer.player_id, hole.hole_number, value);
                                     }}
                                     disabled={playerScore.dnf}
-                                    style={{ width: '30px', textAlign: 'center' }}
+                                    style={{ width: '30px', textAlign: 'center', MozAppearance: 'textfield' as any }}
+                                    className="no-spin-buttons"
                                   />
                                 </TableCell>
                               ))}

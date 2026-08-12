@@ -290,18 +290,22 @@ const TournamentRoundsTab: React.FC<Props> = ({
         </Box>
       )}
 
-      {rounds.map((round) => (
-        <Box key={`skins-${round.id}`} sx={{ mt: 2 }}>
-          <SkinsPanel tournamentId={tournament.id} roundId={round.id} />
-        </Box>
-      ))}
+      {rounds.map((round) => {
+        const roundName = round.name?.trim() || `Round ${round.round_number}`;
+        return (
+          <Box key={`skins-${round.id}`} sx={{ mt: 2 }}>
+            <SkinsPanel tournamentId={tournament.id} roundId={round.id} allowManage={false} roundName={roundName} />
+          </Box>
+        );
+      })}
 
       {rounds.map((round) => {
         const effType = effectiveScoringType(round, tournament.scoring_type);
-        if (effType !== 'net' && effType !== 'gross') return null;
+        if (effType !== 'net' && effType !== 'gross' && effType !== 'best_3_of_4_net') return null;
+        const roundName = round.name?.trim() || `Round ${round.round_number}`;
         return (
           <Box key={`random-draw-${round.id}`} sx={{ mt: 2 }}>
-            <RandomDrawTeamsPanel tournamentId={tournament.id} roundId={round.id} allowManage={isAdmin} />
+            <RandomDrawTeamsPanel tournamentId={tournament.id} roundId={round.id} allowManage={false} roundName={roundName} />
           </Box>
         );
       })}

@@ -22,16 +22,18 @@ interface RoundPlayer {
 }
 interface RoundHole { hole_number: number; par: number; stroke_index: number; }
 interface RoundSkinsData { holes: RoundHole[]; players: RoundPlayer[]; }
-interface SkinsGame { id: string; name: string; player_ids: string[]; }
+interface SkinsGame { id: string; name: string; player_ids: string[]; visible_to_players?: boolean; }
 
 interface Props {
   tournamentId: string;
   roundId: string;
   /** Whether admin management controls may be shown (still requires admin mode). */
   allowManage?: boolean;
+  /** Round name to display in the panel title. */
+  roundName?: string;
 }
 
-export default function SkinsPanel({ tournamentId, roundId, allowManage = false }: Props) {
+export default function SkinsPanel({ tournamentId, roundId, allowManage = false, roundName }: Props) {
   const supabase = useSupabase();
   const { isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
   const canManage = allowManage && hasAdminRole && adminModeEnabled;
@@ -40,6 +42,7 @@ export default function SkinsPanel({ tournamentId, roundId, allowManage = false 
   const [data, setData] = useState<RoundSkinsData | null>(null);
   const [games, setGames] = useState<SkinsGame[]>([]);
   const [mode, setMode] = useState<SkinsMode>('gross');
+  const [carryover, setCarryover] = useState(true);
   const [tab, setTab] = useState(0);
   const [busy, setBusy] = useState(false);
 
@@ -57,7 +60,7 @@ export default function SkinsPanel({ tournamentId, roundId, allowManage = false 
         (supabase as any).rpc('get_skins_games', { p_round_id: roundId }),
       ]);
       setData(dRes.data ?? { holes: [], players: [] });
-      setGames((gRes.data ?? []).map((g: any) => ({ id: g.id, name: g.name, player_ids: g.player_ids ?? [] })));
+      setGames((gRes.data ?? []).map((g: any) => ({ id: g.id, name: g.name, player_ids: g.player_ids ?? [], visible_to_players: g.visible_to_players ?? false })));
     } catch (e) {
       console.error('Error loading skins:', e);
     } finally {
@@ -79,7 +82,8 @@ export default function SkinsPanel({ tournamentId, roundId, allowManage = false 
     [data],
   );
 
-  const activeGame = games[tab] ?? null;
+  const visibleGames = canManage ? games : games.filter(g => g.visible_to_players);
+  const activeGame = visibleGames[tab] ?? null;
 
   const result = useMemo(() => {
     if (!activeGame || !data) return null;
@@ -92,8 +96,8 @@ export default function SkinsPanel({ tournamentId, roundId, allowManage = false 
         courseHandicap: p.course_handicap,
         grossByHole: (p.hole_scores ?? {}) as Record<number, number>,
       }));
-    return computeSkins(roster, holes, mode);
-  }, [activeGame, data, playerById, holes, mode]);
+    return computeSkins(roster, holes, mode, carryover);
+  }, [activeGame, data, playerById, holes, mode, carryover]);
 
   // ── admin actions ───────────────────────────────────────────────────────────
   const createGame = async () => {
@@ -124,6 +128,16 @@ export default function SkinsPanel({ tournamentId, roundId, allowManage = false 
     setBusy(true);
     try {
       await (supabase as any).rpc('admin_delete_skins_game', { p_game_id: g.id });
+      await load();
+    } finally { setBusy(false); }
+  };
+
+  const toggleVisibility = async (g: SkinsGame) => {
+    setBusy(true);
+    try {
+      await (supabase as any).rpc('admin_set_skins_game_visibility', {
+        p_game_id: g.id, p_visible: !g.visible_to_players,
+      });
       await load();
     } finally { setBusy(false); }
   };
@@ -172,7 +186,7 @@ export default function SkinsPanel({ tournamentId, roundId, allowManage = false 
   }
 
   // Read-only with no games configured: render nothing rather than an empty card.
-  if (!canManage && games.length === 0) return null;
+  if (!canManage && visibleGames.length === 0) return null;
 
   const noField = (data?.players.length ?? 0) === 0;
 
@@ -180,15 +194,21 @@ export default function SkinsPanel({ tournamentId, roundId, allowManage = false 
     <Paper variant="outlined" sx={{ p: 2 }}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
         <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-          <EmojiEventsIcon fontSize="small" /> Skins
+          <EmojiEventsIcon fontSize="small" /> Skins{roundName ? ` — ${roundName}` : ''}
         </Typography>
-        <ToggleButtonGroup size="small" exclusive value={mode} onChange={(_, v) => v && setMode(v)}>
-          <ToggleButton value="gross">Gross</ToggleButton>
-          <ToggleButton value="net">Net</ToggleButton>
-        </ToggleButtonGroup>
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+          <ToggleButtonGroup size="small" exclusive value={mode} onChange={(_, v) => v && setMode(v)}>
+            <ToggleButton value="gross">Gross</ToggleButton>
+            <ToggleButton value="net">Net</ToggleButton>
+          </ToggleButtonGroup>
+          <ToggleButtonGroup size="small" exclusive value={carryover ? 'carryover' : 'individual'} onChange={(_, v) => v && setCarryover(v === 'carryover')}>
+            <ToggleButton value="carryover">Carryover</ToggleButton>
+            <ToggleButton value="individual">Individual</ToggleButton>
+          </ToggleButtonGroup>
+        </Stack>
       </Stack>
 
-      {games.length === 0 ? (
+      {canManage && games.length === 0 ? (
         <Box sx={{ py: 2 }}>
           <Typography color="text.secondary" variant="body2">
             {canManage
@@ -205,7 +225,7 @@ export default function SkinsPanel({ tournamentId, roundId, allowManage = false 
         <>
           <Stack direction="row" alignItems="center" sx={{ mt: 1 }}>
             <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ flex: 1, minHeight: 40 }}>
-              {games.map(g => <Tab key={g.id} label={`${g.name} (${g.player_ids.length})`} sx={{ minHeight: 40 }} />)}
+              {visibleGames.map(g => <Tab key={g.id} label={`${g.name} (${g.player_ids.length})`} sx={{ minHeight: 40 }} />)}
             </Tabs>
             {canManage && (
               <Tooltip title="New skins game">
@@ -217,11 +237,25 @@ export default function SkinsPanel({ tournamentId, roundId, allowManage = false 
           {activeGame && result && (
             <Box sx={{ mt: 1.5 }}>
               {canManage && (
-                <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
+                <Stack direction="row" spacing={1} sx={{ mb: 1 }} alignItems="center" flexWrap="wrap">
                   <Button size="small" startIcon={<EditIcon />} onClick={() => openRoster(activeGame)}>Players</Button>
                   <Button size="small" onClick={() => renameGame(activeGame)}>Rename</Button>
                   <Button size="small" color="error" startIcon={<DeleteIcon />} onClick={() => deleteGame(activeGame)}>Delete</Button>
+                  <Button
+                    size="small"
+                    color={activeGame.visible_to_players ? 'success' : 'warning'}
+                    variant={activeGame.visible_to_players ? 'contained' : 'outlined'}
+                    onClick={() => toggleVisibility(activeGame)}
+                    disabled={busy}
+                  >
+                    {activeGame.visible_to_players ? 'Published' : 'Publish'}
+                  </Button>
                 </Stack>
+              )}
+              {!canManage && !activeGame.visible_to_players && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  (Not yet published)
+                </Typography>
               )}
 
               {activeGame.player_ids.length === 0 ? (
@@ -233,7 +267,7 @@ export default function SkinsPanel({ tournamentId, roundId, allowManage = false 
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                     {result.totalSkinsAwarded} skin{result.totalSkinsAwarded === 1 ? '' : 's'} awarded
                     {result.carriedAtEnd > 0 && ` · ${result.carriedAtEnd} still in the pot (carryover)`}
-                    {` · ${mode === 'net' ? 'net' : 'gross'}`}
+                    {` · ${mode === 'net' ? 'net' : 'gross'} · ${carryover ? 'carryover' : 'individual'}`}
                   </Typography>
 
                   {/* Totals */}

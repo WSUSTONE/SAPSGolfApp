@@ -75,6 +75,7 @@ export function computeSkins(
   players: SkinsPlayerInput[],
   holes: SkinsHole[],
   mode: SkinsMode,
+  carryover: boolean = true,
 ): SkinsResult {
   const totals = new Map<string, SkinsPlayerTotal>();
   for (const p of players) {
@@ -99,7 +100,7 @@ export function computeSkins(
     }
 
     const complete = players.length > 0 && scores.length === players.length;
-    const atStake = carried + 1;
+    const atStake = carryover ? carried + 1 : 1;
 
     if (!complete) {
       // Undecided: don't award and don't fold this hole's skin into the pot
@@ -137,8 +138,11 @@ export function computeSkins(
         complete: true,
       });
     } else {
-      // Tie — the hole's skin (plus anything carried in) rolls forward.
-      carried = atStake;
+      // Tie — in carryover mode the hole's skin (plus anything carried in) rolls forward.
+      // In individual mode, no carry: the hole is simply lost.
+      if (carryover) {
+        carried = atStake;
+      }
       holeResults.push({
         holeNumber: hole.holeNumber,
         winnerId: null,

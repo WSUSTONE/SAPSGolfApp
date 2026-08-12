@@ -37,6 +37,7 @@ import TournamentOverviewTab from './tournament-details/TournamentOverviewTab';
 import TournamentPlayersTab from './tournament-details/TournamentPlayersTab';
 import TournamentTeamsTab from './tournament-details/TournamentTeamsTab';
 import TournamentRoundsTab from './tournament-details/TournamentRoundsTab';
+import TournamentOverallStandings from './tournament-details/TournamentOverallStandings';
 import TournamentHorseRaceBracket from './tournament-details/TournamentHorseRaceBracket';
 import { SessionProjection, formatDate, getStatusLabel, getStatusChipColor } from './tournament-details/utils';
 
@@ -762,6 +763,7 @@ const TournamentDetails = () => {
             ) : (
               <Tab label="Rounds" id="tournament-tab-3" />
             )}
+            {!isTeamCupTournament && <Tab label="Standings" id="tournament-tab-standings" />}
           </Tabs>
         </Box>
 
@@ -835,6 +837,16 @@ const TournamentDetails = () => {
             getRoundTeeTimeDisplay={getRoundTeeTimeDisplay}
           />
         </TabPanel>
+
+        {!isTeamCupTournament && (
+          <TabPanel value={tabValue} index={teams.length > 0 && tournament.scoring_type !== 'best_ball_2' ? 4 : 3}>
+            <TournamentOverallStandings
+              tournamentScoringType={tournament.scoring_type}
+              rounds={rounds as any}
+              teams={teams as any}
+            />
+          </TabPanel>
+        )}
 
       </Paper>
       )}

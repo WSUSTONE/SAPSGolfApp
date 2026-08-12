@@ -533,6 +533,28 @@ const TournamentRounds = () => {
     }
   };
 
+  // Toggle whether a round's scores count toward the overall tournament standings.
+  const handleToggleRoundOverall = async (round: TournamentRound, nextCounts: boolean) => {
+    const original = (round as any).counts_toward_overall ?? true;
+    setRounds((prev) =>
+      prev.map((r) => (r.id === round.id ? ({ ...r, counts_toward_overall: nextCounts } as any) : r))
+    );
+    try {
+      const { error } = await (supabase as any).rpc(
+        'admin_set_round_counts_toward_overall',
+        { p_round_id: round.id, p_counts: nextCounts }
+      );
+      if (error) throw error;
+      setSaveError(null);
+    } catch (err) {
+      console.error('Error toggling counts_toward_overall:', err);
+      setRounds((prev) =>
+        prev.map((r) => (r.id === round.id ? ({ ...r, counts_toward_overall: original } as any) : r))
+      );
+      setSaveError(err instanceof Error ? err.message : 'Failed to update round');
+    }
+  };
+
   const handleDeleteRound = async () => {
     if (!roundToDelete || !id) return;
     
@@ -656,6 +678,7 @@ const TournamentRounds = () => {
                   <TableCell>Holes</TableCell>
                   <TableCell align="center">Counts toward index?</TableCell>
                   <TableCell align="center">Index weight</TableCell>
+                  <TableCell align="center">Counts toward overall?</TableCell>
                   <TableCell align="right">Actions</TableCell>
                 </TableRow>
               </TableHead>
@@ -719,6 +742,22 @@ const TournamentRounds = () => {
                             <MenuItem value={3}>3×</MenuItem>
                           </Select>
                         </span>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell align="center">
+                      <Tooltip
+                        title={
+                          ((round as any).counts_toward_overall ?? true)
+                            ? 'Counts toward the overall tournament standings'
+                            : 'Excluded from the overall standings (e.g. a practice round)'
+                        }
+                      >
+                        <Switch
+                          size="small"
+                          color="success"
+                          checked={(round as any).counts_toward_overall ?? true}
+                          onChange={(_e, checked) => handleToggleRoundOverall(round, checked)}
+                        />
                       </Tooltip>
                     </TableCell>
                     <TableCell align="right">

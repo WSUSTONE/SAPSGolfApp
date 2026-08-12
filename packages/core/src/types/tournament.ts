@@ -521,6 +521,12 @@ export interface TournamentRound {
    */
   scoring_type?: TournamentScoringType | null;
 
+  /**
+   * Whether this round's scores count toward the overall tournament standings.
+   * Defaults true; admins uncheck rounds that shouldn't count (e.g. practice).
+   */
+  counts_toward_overall?: boolean;
+
   /** Timestamp when the record was created */
   created_at: string;
   

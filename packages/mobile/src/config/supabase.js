@@ -826,8 +826,6 @@ export const tournamentService = {
     const PLAYING_GROUP_SCORING_TYPES = new Set([
       'best_3_of_4_net',
       'best_ball_2',
-      'scramble_2',
-      'scramble_4',
       'net',
       'gross',
       'horse_race',

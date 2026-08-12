@@ -112,7 +112,34 @@ export function computeRandomDrawTeamScore(
 
   if (mode === 'best_net') {
     const score = withScores.length ? Math.min(...withScores.map((t) => t.net)) : null;
-    return { mode, score, playerTotals };
+    // Per-hole: best (lowest) net among players who scored this hole.
+    const holeResults: RandomDrawHoleResult[] = [];
+    let runningTotal = 0;
+    for (const hole of holes) {
+      const scored = players
+        .map((p) => ({ playerId: p.playerId, net: perHoleNet(p, hole) }))
+        .filter((s): s is { playerId: string; net: number } => s.net !== null);
+      if (scored.length === 0) {
+        holeResults.push({ holeNumber: hole.holeNumber, teamTotal: null, countedPlayerIds: [], complete: false });
+        continue;
+      }
+      const sorted = [...scored].sort((a, b) => a.net - b.net);
+      const best = sorted[0];
+      runningTotal += best.net;
+      holeResults.push({
+        holeNumber: hole.holeNumber,
+        teamTotal: best.net,
+        countedPlayerIds: [best.playerId],
+        complete: true,
+      });
+    }
+    const anyComplete = holeResults.some((h) => h.complete);
+    return {
+      mode,
+      score: anyComplete ? runningTotal : score,
+      playerTotals,
+      holes: holeResults,
+    };
   }
 
   // best_x_of_y_net — per-hole, take the X lowest nets among players scored on that hole.

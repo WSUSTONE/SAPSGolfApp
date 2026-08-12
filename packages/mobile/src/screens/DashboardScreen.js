@@ -417,7 +417,7 @@ export default function DashboardScreen({ navigation }) {
   const enterTournamentScore = async (tournament, round = null) => {
     try {
       // Playing-group formats: find the player's playing group and go straight to it
-      if (['best_ball_2', 'best_3_of_4_net', 'scramble_2', 'scramble_4'].includes(tournament.scoring_type)) {
+      if (['best_ball_2', 'best_3_of_4_net', 'net', 'gross', 'horse_race'].includes(tournament.scoring_type)) {
         // The dashboard already resolved each round's group, so use the one
         // whose button was tapped. Without this a multi-round tournament
         // matches more than one group and falls through to the rounds tab.
@@ -864,7 +864,7 @@ export default function DashboardScreen({ navigation }) {
                         : '';
                     const locked = round.date && !(isAdmin && adminModeEnabled) &&
                       new Date().toLocaleDateString('en-CA') < String(round.date).slice(0, 10);
-                    const canScore = ['scramble_6', 'best_ball_2', 'best_3_of_4_net', 'scramble_2', 'scramble_4']
+                    const canScore = ['scramble_6', 'best_ball_2', 'best_3_of_4_net', 'scramble_2', 'scramble_4', 'net', 'gross', 'horse_race']
                       .includes(tournament.scoring_type);
                     return (
                       <View key={round.id} style={{ marginTop: Spacing.xs }}>

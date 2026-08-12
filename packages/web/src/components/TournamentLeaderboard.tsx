@@ -18,7 +18,9 @@ import {
   Grid,
   Tabs,
   Tab,
-  Tooltip
+  Tooltip,
+  Collapse,
+  Stack
 } from '@mui/material';
 import { 
   EmojiEvents as TrophyIcon, 
@@ -26,6 +28,8 @@ import {
   Groups as GroupsIcon 
 } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { useTheme } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import {
   Tournament,
   TournamentPlayer,
@@ -90,6 +94,46 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
     ScoringTypeRequiresTeams(tournament.scoring_type) ? 'team' : 'individual'
   );
   const [extendedRounds, setExtendedRounds] = useState<ExtendedTournamentRound[]>([]);
+  const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null);
+  const [teamScorecards, setTeamScorecards] = useState<Record<string, any>>({});
+  const [scorecardLoading, setScorecardLoading] = useState(false);
+
+  const isB3O4 = (tournament.scoring_type as ExtendedScoringType) === 'best_3_of_4' ||
+    (tournament.scoring_type as ExtendedScoringType) === 'best_3_of_4_net';
+
+  const fetchTeamScorecard = async (teamId: string, roundId: string) => {
+    const cacheKey = `${teamId}:${roundId}`;
+    if (teamScorecards[cacheKey]) return;
+    setScorecardLoading(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('get_team_scorecard_b3o4', {
+        p_team_id: teamId,
+        p_round_id: roundId,
+      });
+      if (error) throw error;
+      setTeamScorecards(prev => ({ ...prev, [cacheKey]: data }));
+    } catch (e) {
+      console.error('Error fetching team scorecard:', e);
+    } finally {
+      setScorecardLoading(false);
+    }
+  };
+
+  const handleTeamClick = (teamId: string) => {
+    if (!isB3O4) return;
+    if (expandedTeamId === teamId) {
+      setExpandedTeamId(null);
+      return;
+    }
+    setExpandedTeamId(teamId);
+    const roundsToFetch = roundFilter === 'all'
+      ? extendedRounds.filter(r => {
+          const team = teamScores.find(t => t.id === teamId);
+          return team && team.round_scores[r.id] !== null && team.round_scores[r.id] !== undefined;
+        })
+      : extendedRounds.filter(r => r.id === roundFilter);
+    roundsToFetch.forEach(r => fetchTeamScorecard(teamId, r.id));
+  };
 
   // Stable primitive keys — prevent re-fetching when parent re-renders with same data
   const tournamentId = tournament?.id;
@@ -684,12 +728,34 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
                 const displayTotal = roundFilter === 'all'
                   ? (team.total_score || null)
                   : ((team as any).filtered_total as number | null);
+                const isExpanded = expandedTeamId === team.id;
+                const roundsToShow = roundFilter === 'all'
+                  ? extendedRounds.filter(r => team.round_scores[r.id] !== null && team.round_scores[r.id] !== undefined)
+                  : extendedRounds.filter(r => r.id === roundFilter);
                 return (
-                  <TableRow key={team.id} hover>
+                  <React.Fragment key={team.id}>
+                  <TableRow
+                    hover
+                    onClick={() => handleTeamClick(team.id)}
+                    sx={{ cursor: isB3O4 ? 'pointer' : 'default' }}
+                  >
                     <TableCell>
                       {getPositionDisplay(team.position, teamPositions)}
                     </TableCell>
-                    <TableCell>{team.name}</TableCell>
+                    <TableCell>
+                      <Stack direction="row" spacing={0.5} alignItems="center">
+                        {team.name}
+                        {isB3O4 && (
+                          <Tooltip title={isExpanded ? 'Hide breakdown' : 'Show per-hole breakdown'}>
+                            <Chip
+                              size="small"
+                              label={isExpanded ? '−' : '+'}
+                              sx={{ height: 18, width: 18, fontSize: '0.7rem', cursor: 'pointer' }}
+                            />
+                          </Tooltip>
+                        )}
+                      </Stack>
+                    </TableCell>
                     <TableCell>
                       {team.players.length === 0 ? (
                         <Typography variant="caption" color="text.secondary">
@@ -747,8 +813,7 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
                           {displayTotal !== null ? displayTotal : '-'}
                         </Typography>
                         {(() => {
-                          const scoringType = tournament.scoring_type as ExtendedScoringType;
-                          if (scoringType !== 'best_3_of_4_net' && scoringType !== 'best_3_of_4') return null;
+                          if (!isB3O4) return null;
                           const checkRound = roundFilter !== 'all' ? roundFilter : null;
                           const anyLive = checkRound
                             ? (team as any).round_status?.[checkRound] === 'in_progress'
@@ -760,6 +825,39 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
                       </Box>
                     </TableCell>
                   </TableRow>
+                  {isB3O4 && isExpanded && (
+                    <TableRow>
+                      <TableCell colSpan={roundFilter === 'all' ? extendedRounds.length + 4 : 4} sx={{ py: 1, borderBottom: '2px solid', borderColor: 'divider' }}>
+                        <Collapse in={isExpanded}>
+                          {scorecardLoading ? (
+                            <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
+                              <CircularProgress size={24} />
+                            </Box>
+                          ) : (
+                            <Stack spacing={2}>
+                              {roundsToShow.map(round => {
+                                const cacheKey = `${team.id}:${round.id}`;
+                                const sc = teamScorecards[cacheKey];
+                                if (!sc || sc.error) return (
+                                  <Typography key={round.id} variant="body2" color="text.secondary">
+                                    {round.name}: No data
+                                  </Typography>
+                                );
+                                return (
+                                  <B3O4TeamBreakdown
+                                    key={round.id}
+                                    roundName={round.name}
+                                    scorecard={sc}
+                                  />
+                                );
+                              })}
+                            </Stack>
+                          )}
+                        </Collapse>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  </React.Fragment>
                 );
               });
               })()}
@@ -900,3 +998,95 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
 };
 
 export default TournamentLeaderboard;
+
+/* ── B3O4 Team Scorecard Breakdown ────────────────────────────────────────── */
+
+function B3O4TeamBreakdown({ roundName, scorecard }: { roundName: string; scorecard: any }) {
+  const theme = useTheme();
+  const players: any[] = scorecard.players ?? [];
+  const holeTotals: Record<string, number | null> = scorecard.hole_totals ?? {};
+  const throwOuts: Record<string, string | null> = scorecard.throw_outs ?? {};
+
+  const holeNumbers = Object.keys(holeTotals).map(Number).sort((a, b) => a - b);
+  const totalScore = holeNumbers.reduce((sum, h) => sum + (holeTotals[String(h)] ?? 0), 0);
+
+  return (
+    <Box>
+      <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+        {roundName} — Best 3 of 4 Net Per Hole
+      </Typography>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+        Green = counted toward team total. Grey/strikethrough = thrown out (highest net). Total: {totalScore}
+      </Typography>
+      <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
+        <Table size="small" stickyHeader>
+          <TableHead>
+            <TableRow>
+              <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 2 }}>Player</TableCell>
+              {holeNumbers.map(h => (
+                <TableCell key={h} align="center" sx={{ minWidth: 36 }}>{h}</TableCell>
+              ))}
+              <TableCell align="center" sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.08) }}>Net</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {players.map((p) => {
+              const nets: Record<string, number | null> = p.hole_nets ?? {};
+              const playerTotal = p.net_score ?? holeNumbers.reduce((sum, h) => {
+                const n = nets[String(h)];
+                return n !== null && n !== undefined ? sum + n : sum;
+              }, 0);
+              return (
+                <TableRow key={p.player_id}>
+                  <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 1, fontWeight: 600 }}>
+                    <Tooltip title={`CH: ${p.course_handicap ?? '—'}${p.is_ghost ? ' (ghost)' : ''}`}>
+                      <span>
+                        {p.player_name}
+                        {p.is_ghost && <Typography variant="caption" color="text.secondary"> (ghost)</Typography>}
+                      </span>
+                    </Tooltip>
+                  </TableCell>
+                  {holeNumbers.map(h => {
+                    const net = nets[String(h)];
+                    const isThrownOut = throwOuts[String(h)] === p.player_id;
+                    const hasNet = net !== null && net !== undefined;
+                    return (
+                      <TableCell
+                        key={h}
+                        align="center"
+                        sx={{
+                          bgcolor: hasNet && !isThrownOut ? alpha(theme.palette.success.main, 0.18) : undefined,
+                          fontWeight: hasNet && !isThrownOut ? 700 : 400,
+                          textDecoration: isThrownOut ? 'line-through' : 'none',
+                          opacity: isThrownOut ? 0.5 : 1,
+                        }}
+                      >
+                        {hasNet ? net : '—'}
+                      </TableCell>
+                    );
+                  })}
+                  <TableCell align="center" sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.08) }}>
+                    {playerTotal ?? '—'}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+            <TableRow sx={{ borderTop: '2px solid', borderColor: 'divider' }}>
+              <TableCell sx={{ position: 'sticky', left: 0, bgcolor: alpha(theme.palette.primary.main, 0.12), fontWeight: 700 }}>
+                Team
+              </TableCell>
+              {holeNumbers.map(h => (
+                <TableCell key={h} align="center" sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.08) }}>
+                  {holeTotals[String(h)] ?? '—'}
+                </TableCell>
+              ))}
+              <TableCell align="center" sx={{ fontWeight: 700, fontSize: '1.1em', bgcolor: alpha(theme.palette.primary.main, 0.12) }}>
+                {totalScore}
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Box>
+  );
+}

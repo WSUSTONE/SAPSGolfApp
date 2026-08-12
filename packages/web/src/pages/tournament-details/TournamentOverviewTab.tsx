@@ -121,6 +121,169 @@ const TournamentOverviewTab: React.FC<Props> = ({
         </Paper>
       )}
 
+      {/* My Scorecard — action item, high priority for players */}
+      {rounds.length > 0 && Object.keys(playerGroupByRound).length > 0 && (
+        <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
+          <Typography variant="subtitle1" fontWeight="bold" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+            <ScorecardIcon color="primary" fontSize="small" />
+            My Scorecard
+          </Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            {rounds.map(round => {
+              const groupId = playerGroupByRound[round.id];
+              if (!groupId) return null;
+              return (
+                <Button
+                  key={round.id}
+                  component={Link}
+                  to={`/tournaments/${tournament.id}/rounds/${round.id}/group/${groupId}`}
+                  variant="contained"
+                  size="small"
+                  startIcon={<ScorecardIcon />}
+                  sx={{ alignSelf: 'flex-start' }}
+                >
+                  {round.name || `Round ${round.round_number}`} — {isSessionLocked(round.date, isAdmin) ? 'View Scorecard' : 'Enter Scores'}
+                </Button>
+              );
+            })}
+          </Box>
+        </Paper>
+      )}
+
+      {/* Rounds summary — round dates with leaderboard links */}
+      {rounds.length > 0 ? (
+        <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
+          <Typography variant="subtitle1" fontWeight="bold" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+            <CalendarIcon color="primary" fontSize="small" />
+            Rounds
+          </Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            {rounds.map((round, idx) => (
+              <Box key={round.id}>
+                {idx > 0 && <Divider sx={{ mb: 1 }} />}
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+                  <Box>
+                    <Typography variant="body2" fontWeight="bold">
+                      {round.name || `Round ${round.round_number}`}
+                    </Typography>
+                    {round.date && (
+                      <Typography variant="caption" color="text.secondary">
+                        {formatDate(round.date)}
+                      </Typography>
+                    )}
+                  </Box>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <Chip
+                      label={(round as any).status ?? 'scheduled'}
+                      size="small"
+                      color={(round as any).status === 'complete' ? 'success' : (round as any).status === 'in_progress' ? 'warning' : 'default'}
+                    />
+                    <Button
+                      component={Link}
+                      to={tournament.scoring_type === 'best_ball_2'
+                        ? `/tournaments/${tournament.id}/best-ball-leaderboard`
+                        : `/tournaments/${tournament.id}/rounds/${round.id}/scores`}
+                      variant="outlined"
+                      size="small"
+                      startIcon={<LeaderboardIcon />}
+                    >
+                      Leaderboard
+                    </Button>
+                  </Box>
+                </Box>
+              </Box>
+            ))}
+          </Box>
+        </Paper>
+      ) : computedStatus === 'scheduled' ? (
+        <Box sx={{ textAlign: 'center', py: 3 }}>
+          <Typography variant="body1">
+            This tournament is scheduled to start on {formatDate(tournament.start_date)}.
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            Check back once the tournament begins for live scores and results.
+          </Typography>
+        </Box>
+      ) : !isTeamCupTournament ? (
+        <Box sx={{ textAlign: 'center', py: 3 }}>
+          <Typography variant="body2" color="text.secondary">
+            No rounds have been added to this tournament yet.
+          </Typography>
+        </Box>
+      ) : null}
+
+      {/* Tee Times — when/where to play */}
+      {rounds.map(round => {
+        const groups: any[] = playingGroupsByRound[round.id] ?? [];
+        if (groups.length === 0) return null;
+        const myGroupId = playerGroupByRound[round.id];
+        return (
+          <Paper key={`teesheet-${round.id}`} variant="outlined" sx={{ p: 2, mb: 2 }}>
+            <Typography variant="subtitle1" fontWeight="bold" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+              <TeeTimeIcon color="primary" fontSize="small" />
+              Tee Sheet — {round.name || `Round ${round.round_number}`}
+            </Typography>
+            {/* Grid header */}
+            <Box sx={{
+              display: 'grid',
+              gridTemplateColumns: '80px 1fr',
+              px: 1, py: 0.5,
+              bgcolor: 'grey.800',
+              color: 'common.white',
+              borderRadius: '4px 4px 0 0',
+            }}>
+              <Typography variant="caption" fontWeight="bold" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>Time</Typography>
+              <Typography variant="caption" fontWeight="bold" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>Players</Typography>
+            </Box>
+            {groups.map((group: any, idx: number) => {
+              const isMyGroup = group.group_id === myGroupId;
+              const isMyGroupByPlayer = !myGroupId && authPlayerId &&
+                group.players?.some((p: any) => p.player_id === authPlayerId);
+              const highlight = isMyGroup || isMyGroupByPlayer;
+              return (
+                <Box
+                  key={group.group_id}
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: '80px 1fr',
+                    px: 1,
+                    py: 1,
+                    bgcolor: highlight ? 'primary.50' : idx % 2 === 0 ? 'background.paper' : 'action.hover',
+                    borderBottom: '1px solid',
+                    borderColor: highlight ? 'primary.main' : 'divider',
+                    borderLeft: highlight ? '3px solid' : '3px solid transparent',
+                    borderLeftColor: highlight ? 'primary.main' : 'transparent',
+                  }}
+                >
+                  <Box>
+                    <Typography variant="body2" fontWeight={highlight ? 'bold' : 'medium'} color={group.tee_time ? 'text.primary' : 'text.disabled'}>
+                      {formatTeeTimeFull(group.tee_time)}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">Hole {group.starting_hole}</Typography>
+                  </Box>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
+                    {(group.players ?? []).map((p: any) => {
+                      const isMe = p.player_id === authPlayerId;
+                      return (
+                        <Chip
+                          key={p.player_id}
+                          label={p.player_name}
+                          size="small"
+                          variant={isMe ? 'filled' : 'outlined'}
+                          color={isMe ? 'primary' : 'default'}
+                          sx={{ fontSize: '0.7rem' }}
+                        />
+                      );
+                    })}
+                  </Box>
+                </Box>
+              );
+            })}
+          </Paper>
+        );
+      })}
+
+      {/* Team Standings — results, below action items */}
       {isTeamCupTournament && teams.length === 2 && (
         <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
           <Typography
@@ -152,6 +315,7 @@ const TournamentOverviewTab: React.FC<Props> = ({
         </Paper>
       )}
 
+      {/* Top Scorers — results */}
       {isTeamCupTournament && Object.keys(playerPoints).length > 0 && (
         <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
           <Typography
@@ -221,168 +385,6 @@ const TournamentOverviewTab: React.FC<Props> = ({
           </TableContainer>
         </Paper>
       )}
-
-      {/* Tee Sheet */}
-      {rounds.map(round => {
-        const groups: any[] = playingGroupsByRound[round.id] ?? [];
-        if (groups.length === 0) return null;
-        const myGroupId = playerGroupByRound[round.id];
-        return (
-          <Paper key={`teesheet-${round.id}`} variant="outlined" sx={{ p: 2, mb: 2 }}>
-            <Typography variant="subtitle1" fontWeight="bold" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-              <TeeTimeIcon color="primary" fontSize="small" />
-              Tee Sheet — {round.name || `Round ${round.round_number}`}
-            </Typography>
-            {/* Grid header */}
-            <Box sx={{
-              display: 'grid',
-              gridTemplateColumns: '80px 1fr',
-              px: 1, py: 0.5,
-              bgcolor: 'grey.800',
-              color: 'common.white',
-              borderRadius: '4px 4px 0 0',
-            }}>
-              <Typography variant="caption" fontWeight="bold" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>Time</Typography>
-              <Typography variant="caption" fontWeight="bold" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>Players</Typography>
-            </Box>
-            {groups.map((group: any, idx: number) => {
-              const isMyGroup = group.group_id === myGroupId;
-              const isMyGroupByPlayer = !myGroupId && authPlayerId &&
-                group.players?.some((p: any) => p.player_id === authPlayerId);
-              const highlight = isMyGroup || isMyGroupByPlayer;
-              return (
-                <Box
-                  key={group.group_id}
-                  sx={{
-                    display: 'grid',
-                    gridTemplateColumns: '80px 1fr',
-                    px: 1,
-                    py: 1,
-                    bgcolor: highlight ? 'primary.50' : idx % 2 === 0 ? 'background.paper' : 'action.hover',
-                    borderBottom: '1px solid',
-                    borderColor: highlight ? 'primary.main' : 'divider',
-                    borderLeft: highlight ? '3px solid' : '3px solid transparent',
-                    borderLeftColor: highlight ? 'primary.main' : 'transparent',
-                  }}
-                >
-                  <Box>
-                    <Typography variant="body2" fontWeight={highlight ? 'bold' : 'medium'} color={group.tee_time ? 'text.primary' : 'text.disabled'}>
-                      {formatTeeTimeFull(group.tee_time)}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">Hole {group.starting_hole}</Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
-                    {(group.players ?? []).map((p: any) => {
-                      const isMe = p.player_id === authPlayerId;
-                      return (
-                        <Chip
-                          key={p.player_id}
-                          label={p.team_name ? `${p.player_name} · ${p.team_name}` : p.player_name}
-                          size="small"
-                          variant={isMe ? 'filled' : 'outlined'}
-                          color={isMe ? 'primary' : 'default'}
-                          sx={{ fontSize: '0.7rem' }}
-                        />
-                      );
-                    })}
-                  </Box>
-                </Box>
-              );
-            })}
-          </Paper>
-        );
-      })}
-
-      {/* My Scorecard */}
-      {rounds.length > 0 && Object.keys(playerGroupByRound).length > 0 && (
-        <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-          <Typography variant="subtitle1" fontWeight="bold" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-            <ScorecardIcon color="primary" fontSize="small" />
-            My Scorecard
-          </Typography>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            {rounds.map(round => {
-              const groupId = playerGroupByRound[round.id];
-              if (!groupId) return null;
-              return (
-                <Button
-                  key={round.id}
-                  component={Link}
-                  to={`/tournaments/${tournament.id}/rounds/${round.id}/group/${groupId}`}
-                  variant="contained"
-                  size="small"
-                  startIcon={<ScorecardIcon />}
-                  sx={{ alignSelf: 'flex-start' }}
-                >
-                  {round.name || `Round ${round.round_number}`} — {isSessionLocked(round.date, isAdmin) ? 'View Scorecard' : 'Enter Scores'}
-                </Button>
-              );
-            })}
-          </Box>
-        </Paper>
-      )}
-
-      {/* Rounds summary */}
-      {rounds.length > 0 ? (
-        <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-          <Typography variant="subtitle1" fontWeight="bold" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-            <CalendarIcon color="primary" fontSize="small" />
-            Rounds
-          </Typography>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            {rounds.map((round, idx) => (
-              <Box key={round.id}>
-                {idx > 0 && <Divider sx={{ mb: 1 }} />}
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
-                  <Box>
-                    <Typography variant="body2" fontWeight="bold">
-                      {round.name || `Round ${round.round_number}`}
-                    </Typography>
-                    {round.date && (
-                      <Typography variant="caption" color="text.secondary">
-                        {formatDate(round.date)}
-                      </Typography>
-                    )}
-                  </Box>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <Chip
-                      label={(round as any).status ?? 'scheduled'}
-                      size="small"
-                      color={(round as any).status === 'complete' ? 'success' : (round as any).status === 'in_progress' ? 'warning' : 'default'}
-                    />
-                    <Button
-                      component={Link}
-                      to={tournament.scoring_type === 'best_ball_2'
-                        ? `/tournaments/${tournament.id}/best-ball-leaderboard`
-                        : `/tournaments/${tournament.id}/rounds/${round.id}/scores`}
-                      variant="outlined"
-                      size="small"
-                      startIcon={<LeaderboardIcon />}
-                    >
-                      Leaderboard
-                    </Button>
-                  </Box>
-                </Box>
-              </Box>
-            ))}
-          </Box>
-        </Paper>
-      ) : computedStatus === 'scheduled' ? (
-        <Box sx={{ textAlign: 'center', py: 3 }}>
-          <Typography variant="body1">
-            This tournament is scheduled to start on {formatDate(tournament.start_date)}.
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            Check back once the tournament begins for live scores and results.
-          </Typography>
-        </Box>
-      ) : !isTeamCupTournament ? (
-        <Box sx={{ textAlign: 'center', py: 3 }}>
-          <Typography variant="body2" color="text.secondary">
-            No rounds have been added to this tournament yet.
-          </Typography>
-        </Box>
-      ) : null}
     </Box>
   );
 };

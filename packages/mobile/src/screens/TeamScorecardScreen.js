@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 import {
   View,
@@ -6,12 +6,14 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
   Alert,
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Dimensions,
 } from 'react-native';
+import * as Network from 'expo-network';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import ScorePad from '../components/golf/ScorePad';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../config/supabase';
@@ -19,14 +21,19 @@ import { useAuth } from '../contexts/AuthContext';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import { formatDateWithWeekday } from '../utils/dateUtils';
 
-// 6-man scramble handicap percentages (lowest to highest index)
-const SCRAMBLE_6_PCTS = [0.25, 0.20, 0.15, 0.10, 0.05, 0.05];
+// Default scramble handicap percentages by team size (lowest to highest index)
+const DEFAULT_SCRAMBLE_PCTS = {
+  6: [0.25, 0.20, 0.15, 0.10, 0.05, 0.05],
+  4: [0.35, 0.25, 0.20, 0.20],
+  2: [0.50, 0.50],
+};
 
-function calcTeamHandicap(members) {
+function calcTeamHandicap(members, customPcts = null) {
   if (!members || members.length === 0) return 0;
   const sorted = [...members].sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99));
+  const pcts = customPcts ?? DEFAULT_SCRAMBLE_PCTS[sorted.length] ?? DEFAULT_SCRAMBLE_PCTS[6];
   const sum = sorted.reduce((acc, p, i) => {
-    const pct = SCRAMBLE_6_PCTS[i] ?? 0.05;
+    const pct = pcts[i] ?? 0.05;
     return acc + (p.index_override ?? 0) * pct;
   }, 0);
   return Math.round(sum);
@@ -301,11 +308,86 @@ export default function TeamScorecardScreen({ route, navigation }) {
   const [savedNet, setSavedNet] = useState(null);
   const [padVisible, setPadVisible] = useState(false);
   const [padHole, setPadHole] = useState(null);
+  const [isOnline, setIsOnline] = useState(true);
+  const [pendingSaveCount, setPendingSaveCount] = useState(0);
+  const queueKeyRef = useRef(`teamScoreQueue:${tournamentId}:${roundId}`);
+  const queueRef = useRef({});
 
   const [tournamentFormat, setTournamentFormat] = useState(null);
+  const [scramblePcts, setScramblePcts] = useState(null);
 
-  const teamHandicap = useMemo(() => calcTeamHandicap(members), [members]);
+  const teamHandicap = useMemo(() => calcTeamHandicap(members, scramblePcts), [members, scramblePcts]);
   const isScramble = tournamentFormat?.toLowerCase().includes('scramble');
+
+  // ── Offline save queue (mirrors PlayingGroupScorecardScreen) ────────────────
+  const persistQueue = useCallback(async () => {
+    try {
+      await AsyncStorage.setItem(queueKeyRef.current, JSON.stringify(queueRef.current));
+    } catch { /* best-effort */ }
+  }, []);
+
+  const enqueueSave = useCallback(async (entry) => {
+    const key = `${entry.hole}`;
+    queueRef.current[key] = entry;
+    await persistQueue();
+    setPendingSaveCount(Object.keys(queueRef.current).length);
+  }, [persistQueue]);
+
+  const flushQueue = useCallback(async () => {
+    const entries = Object.values(queueRef.current);
+    for (const entry of entries) {
+      try {
+        const { data, error: rpcErr } = await supabase.rpc('upsert_team_score', {
+          p_tournament_id: entry.tournamentId,
+          p_round_id: entry.roundId,
+          p_player_id: entry.playerId,
+          p_team_id: entry.teamId,
+          p_gross_score: entry.totalGross,
+          p_net_score: entry.isScramble ? null : entry.totalNet,
+          p_hole_scores: entry.allHoles,
+          p_dnf: false,
+          p_score_id: entry.scoreId ?? null,
+        });
+        if (rpcErr || !data?.success) throw new Error(data?.message ?? rpcErr?.message ?? 'Save failed');
+        if (data?.id) setExistingScoreId(data.id);
+        delete queueRef.current[`${entry.hole}`];
+      } catch {
+        // Keep in queue — retried on next connectivity check.
+      }
+    }
+    await persistQueue();
+    setPendingSaveCount(Object.keys(queueRef.current).length);
+  }, [persistQueue]);
+
+  // Monitor connectivity and flush when back online.
+  useEffect(() => {
+    const checkConn = async () => {
+      const state = await Network.getNetworkStateAsync();
+      const online = !!state.isConnected && !!state.isInternetReachable;
+      setIsOnline(online);
+      if (online && Object.keys(queueRef.current).length > 0) {
+        flushQueue();
+      }
+    };
+    checkConn();
+    const id = setInterval(checkConn, 5000);
+    return () => clearInterval(id);
+  }, [flushQueue]);
+
+  // Load any queue persisted from a previous session.
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(queueKeyRef.current);
+        if (raw) {
+          queueRef.current = JSON.parse(raw) || {};
+          setPendingSaveCount(Object.keys(queueRef.current).length);
+        }
+      } catch {
+        queueRef.current = {};
+      }
+    })();
+  }, []);
 
   const representative = useMemo(
     () => [...members].sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99))[0] ?? null,
@@ -393,13 +475,15 @@ export default function TeamScorecardScreen({ route, navigation }) {
         }
       }
 
-      // Fetch tournament to check format
-      const { data: tournamentData } = await supabase
-        .from('tournaments')
-        .select('scoring_type')
-        .eq('id', tournamentId)
-        .single();
-      setTournamentFormat(tournamentData?.scoring_type);
+      // Fetch tournament to check format + scramble percentages (parallel)
+      const [tournamentRes, cfgRes] = await Promise.all([
+        supabase.from('tournaments').select('scoring_type').eq('id', tournamentId).single(),
+        supabase.from('tournament_individual_configs').select('scramble_percentages').eq('tournament_id', tournamentId).maybeSingle(),
+      ]);
+      setTournamentFormat(tournamentRes.data?.scoring_type);
+      if (cfgRes.data?.scramble_percentages) {
+        setScramblePcts(cfgRes.data.scramble_percentages);
+      }
 
       // Get team info
       const { data: teamData } = await supabase
@@ -462,6 +546,61 @@ export default function TeamScorecardScreen({ route, navigation }) {
       navigation.setOptions({ title: myTeam.name });
     }
   }, [myTeam?.name, navigation]);
+
+  const handleSaveHole = useCallback(async (hole, gross) => {
+    if (!representative || !myTeam) return;
+    // Build full hole_scores from current state + the new hole.
+    const allHoles = {};
+    for (const h of displayedHoles) {
+      const v = h.hole_number === hole ? gross : parseInt(holeInputs[h.hole_number] ?? '', 10);
+      if (!isNaN(v) && v > 0) allHoles[String(h.hole_number)] = v;
+    }
+    const totalGross = Object.values(allHoles).reduce((s, v) => s + v, 0);
+    const totalNet = totalGross - teamHandicap;
+    const entry = {
+      tournamentId,
+      roundId,
+      playerId: representative.player_id,
+      teamId: myTeam.id,
+      hole,
+      gross,
+      allHoles,
+      totalGross,
+      totalNet,
+      isScramble,
+      scoreId: existingScoreId ?? null,
+    };
+    try {
+      if (!isOnline) {
+        await enqueueSave(entry);
+        return;
+      }
+      const { data, error: rpcErr } = await supabase.rpc('upsert_team_score', {
+        p_tournament_id: tournamentId,
+        p_round_id: roundId,
+        p_player_id: representative.player_id,
+        p_team_id: myTeam.id,
+        p_gross_score: totalGross,
+        p_net_score: isScramble ? null : totalNet,
+        p_hole_scores: allHoles,
+        p_dnf: false,
+        p_score_id: existingScoreId ?? null,
+      });
+      if (rpcErr || !data?.success) throw new Error(data?.message ?? rpcErr?.message ?? 'Save failed');
+      if (data?.id) setExistingScoreId(data.id);
+      setSavedGross(totalGross);
+      setSavedNet(isScramble ? null : totalNet);
+      // Clear any stale queued entry for this hole.
+      const qKey = `${hole}`;
+      if (queueRef.current[qKey]) {
+        delete queueRef.current[qKey];
+        await persistQueue();
+        setPendingSaveCount(Object.keys(queueRef.current).length);
+      }
+    } catch {
+      await enqueueSave(entry);
+    }
+  }, [representative, myTeam, tournamentId, roundId, existingScoreId, isOnline, enqueueSave, persistQueue, displayedHoles, holeInputs, teamHandicap, isScramble]);
 
   const handleSave = async () => {
     if (!representative || !myTeam) return;
@@ -732,6 +871,7 @@ export default function TeamScorecardScreen({ route, navigation }) {
         onConfirm={(strokes) => {
           if (padHole != null) {
             setHoleInputs(prev => ({ ...prev, [padHole]: String(strokes) }));
+            if (strokes > 0) handleSaveHole(padHole, strokes);
           }
           setPadVisible(false);
           setPadHole(null);
@@ -741,6 +881,14 @@ export default function TeamScorecardScreen({ route, navigation }) {
           setPadHole(null);
         }}
       />
+
+      {pendingSaveCount > 0 && (
+        <View style={{ backgroundColor: '#b45309', paddingVertical: 6, paddingHorizontal: Spacing.md, alignItems: 'center' }}>
+          <Text style={{ color: '#fff', fontWeight: '600', fontSize: 12 }}>
+            ⚠️ {pendingSaveCount} score{pendingSaveCount === 1 ? '' : 's'} waiting to sync — keep the app open
+          </Text>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }

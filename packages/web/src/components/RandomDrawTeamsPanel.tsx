@@ -8,6 +8,8 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
+import { useTheme } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import ShuffleIcon from '@mui/icons-material/Shuffle';
 import GroupsIcon from '@mui/icons-material/Groups';
 import {
@@ -48,6 +50,7 @@ interface Game {
   team_size: number;
   scoring_mode: RandomDrawScoringMode;
   best_of_count: number | null;
+  visible_to_players?: boolean;
 }
 
 const MODE_LABELS: Record<RandomDrawScoringMode, string> = {
@@ -60,9 +63,11 @@ interface Props {
   tournamentId: string;
   roundId: string;
   allowManage?: boolean;
+  /** Round name to display in the panel title. */
+  roundName?: string;
 }
 
-export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManage = false }: Props) {
+export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManage = false, roundName }: Props) {
   const supabase = useSupabase();
   const { isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
   const canManage = allowManage && hasAdminRole && adminModeEnabled;
@@ -102,6 +107,7 @@ export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManag
         team_size: g.team_size,
         scoring_mode: g.scoring_mode,
         best_of_count: g.best_of_count,
+        visible_to_players: g.visible_to_players ?? false,
       }));
       setGames(gameRows);
 
@@ -139,7 +145,8 @@ export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManag
     [roundData],
   );
 
-  const activeGame = games[tab] ?? null;
+  const visibleGames = canManage ? games : games.filter(g => g.visible_to_players);
+  const activeGame = visibleGames[tab] ?? null;
   const activeTeams = activeGame ? (teamsByGame[activeGame.id] ?? []) : [];
 
   // Mirrors the server's bucket split in admin_generate_random_draw_teams:
@@ -242,6 +249,16 @@ export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManag
     } finally { setBusy(false); }
   };
 
+  const toggleVisibility = async (g: Game) => {
+    setBusy(true);
+    try {
+      await (supabase as any).rpc('admin_set_random_draw_game_visibility', {
+        p_game_id: g.id, p_visible: !g.visible_to_players,
+      });
+      await load();
+    } finally { setBusy(false); }
+  };
+
   const generateTeams = async (g: Game) => {
     const isRegenerate = (teamsByGame[g.id]?.length ?? 0) > 0;
     if (isRegenerate && !window.confirm('Re-drawing teams will replace the current teams. Continue?')) return;
@@ -277,7 +294,7 @@ export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManag
     return allowManage ? <Box sx={{ p: 3, textAlign: 'center' }}><CircularProgress size={24} /></Box> : null;
   }
 
-  if (!canManage && games.length === 0) return null;
+  if (!canManage && visibleGames.length === 0) return null;
 
   const noField = (roundData?.players.length ?? 0) === 0;
 
@@ -285,11 +302,11 @@ export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManag
     <Paper variant="outlined" sx={{ p: 2 }}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
         <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-          <GroupsIcon fontSize="small" /> Random Draw Teams
+          <GroupsIcon fontSize="small" /> Random Draw Teams{roundName ? ` — ${roundName}` : ''}
         </Typography>
       </Stack>
 
-      {games.length === 0 ? (
+      {canManage && games.length === 0 ? (
         <Box sx={{ py: 2 }}>
           <Typography color="text.secondary" variant="body2">
             {canManage
@@ -306,7 +323,7 @@ export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManag
         <>
           <Stack direction="row" alignItems="center" sx={{ mt: 1 }}>
             <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ flex: 1, minHeight: 40 }}>
-              {games.map((g) => <Tab key={g.id} label={g.name} sx={{ minHeight: 40 }} />)}
+              {visibleGames.map((g) => <Tab key={g.id} label={g.name} sx={{ minHeight: 40 }} />)}
             </Tabs>
             {canManage && (
               <Tooltip title="New random draw game">
@@ -325,13 +342,27 @@ export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManag
               </Typography>
 
               {canManage && (
-                <Stack direction="row" spacing={1} sx={{ mb: 1.5 }}>
+                <Stack direction="row" spacing={1} sx={{ mb: 1.5 }} alignItems="center" flexWrap="wrap">
                   <Button size="small" startIcon={<ShuffleIcon />} onClick={() => generateTeams(activeGame)} disabled={busy}>
                     {activeTeams.length > 0 ? 'Re-draw Teams' : 'Draw Teams'}
                   </Button>
                   <Button size="small" onClick={() => renameGame(activeGame)}>Rename</Button>
                   <Button size="small" color="error" startIcon={<DeleteIcon />} onClick={() => deleteGame(activeGame)}>Delete</Button>
+                  <Button
+                    size="small"
+                    color={activeGame.visible_to_players ? 'success' : 'warning'}
+                    variant={activeGame.visible_to_players ? 'contained' : 'outlined'}
+                    onClick={() => toggleVisibility(activeGame)}
+                    disabled={busy}
+                  >
+                    {activeGame.visible_to_players ? 'Published' : 'Publish'}
+                  </Button>
                 </Stack>
+              )}
+              {!canManage && !activeGame.visible_to_players && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  (Not yet published)
+                </Typography>
               )}
 
               {activeTeams.length === 0 ? (
@@ -348,7 +379,7 @@ export default function RandomDrawTeamsPanel({ tournamentId, roundId, allowManag
                     sx={{ mb: 1.5 }}
                   >
                     <ToggleButton value="standings">Standings</ToggleButton>
-                    {activeGame.scoring_mode === 'best_x_of_y_net' && (
+                    {(activeGame.scoring_mode === 'best_x_of_y_net' || activeGame.scoring_mode === 'best_net') && (
                       <ToggleButton value="scorecard">Scorecard</ToggleButton>
                     )}
                   </ToggleButtonGroup>
@@ -527,9 +558,8 @@ interface ScorecardBreakdownProps {
   onSelectIdx: (n: number) => void;
 }
 
-function RandomDrawScorecardBreakdown({
-  teams, holes, playerById, game, selectedIdx, onSelectIdx,
-}: ScorecardBreakdownProps) {
+function RandomDrawScorecardBreakdown({ teams, holes, playerById, game, selectedIdx, onSelectIdx }: ScorecardBreakdownProps) {
+  const theme = useTheme();
   const safeIdx = Math.min(selectedIdx, teams.length - 1);
   const { team, result } = teams[safeIdx] ?? teams[0] ?? { team: null, result: null };
   if (!team || !result) return <Typography variant="body2">No data.</Typography>;
@@ -564,7 +594,9 @@ function RandomDrawScorecardBreakdown({
       </Stack>
 
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-        Best {bestOf} of {realPlayers.length} net per hole. Cells show gross/net. Highlighted = counted toward team total.
+        {game.scoring_mode === 'best_net'
+          ? 'Best net per hole (1 of {n} counted). Cells show gross/net. Highlighted = counted toward team total.'.replace('{n}', String(realPlayers.length))
+          : `Best ${bestOf} of ${realPlayers.length} net per hole. Cells show gross/net. Highlighted = counted toward team total.`}
       </Typography>
 
       <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
@@ -578,7 +610,7 @@ function RandomDrawScorecardBreakdown({
                   <Typography variant="caption" color="text.secondary">{h.strokeIndex}</Typography>
                 </TableCell>
               ))}
-              <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'grey.100', position: 'sticky' }}>Total</TableCell>
+              <TableCell align="center" sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.08), position: 'sticky' }}>Total</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -604,36 +636,35 @@ function RandomDrawScorecardBreakdown({
                         key={hole.holeNumber}
                         align="center"
                         sx={{
-                          bgcolor: isCounted ? 'success.light' : undefined,
+                          bgcolor: isCounted ? alpha(theme.palette.success.main, 0.18) : undefined,
                           fontWeight: isCounted ? 700 : 400,
-                          color: isCounted ? 'success.contrastText' : undefined,
                         }}
                       >
                         {hasGross ? (
                           <Box sx={{ lineHeight: 1.1 }}>
-                            <Typography variant="caption" color="text.secondary" component="span">{Number(gross)}</Typography>
-                            <Typography variant="caption" component="span">/{net}</Typography>
+                            <Typography variant="caption" color="text.disabled" component="span">{Number(gross)}</Typography>
+                            <Typography variant="caption" color="text.primary" component="span">/{net}</Typography>
                           </Box>
                         ) : '—'}
                       </TableCell>
                     );
                   })}
-                  <TableCell align="center" sx={{ fontWeight: 700, bgcolor: 'grey.100' }}>
+                  <TableCell align="center" sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.08) }}>
                     {pTotal ? pTotal.net : '—'}
                   </TableCell>
                 </TableRow>
               );
             })}
             <TableRow sx={{ borderTop: '2px solid', borderColor: 'divider' }}>
-              <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'grey.200', fontWeight: 700 }}>
+              <TableCell sx={{ position: 'sticky', left: 0, bgcolor: alpha(theme.palette.primary.main, 0.12), fontWeight: 700 }}>
                 Team
               </TableCell>
               {holeResults.map((hr) => (
-                <TableCell key={hr?.holeNumber} align="center" sx={{ fontWeight: 700, bgcolor: 'grey.100' }}>
+                <TableCell key={hr?.holeNumber} align="center" sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.08) }}>
                   {hr?.teamTotal !== null && hr?.teamTotal !== undefined ? hr.teamTotal : '—'}
                 </TableCell>
               ))}
-              <TableCell align="center" sx={{ fontWeight: 700, fontSize: '1.1em', bgcolor: 'grey.200' }}>
+              <TableCell align="center" sx={{ fontWeight: 700, fontSize: '1.1em', bgcolor: alpha(theme.palette.primary.main, 0.12) }}>
                 {result.score ?? '—'}
               </TableCell>
             </TableRow>

@@ -1177,9 +1177,10 @@ function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwi
     const override = round?.scoring_type;
     return (override && String(override).trim() !== '' ? override : tournament?.scoring_type) ?? null;
   };
-  // Every format routes through PlayingGroupScorecard except scramble_6,
-  // which has its own dedicated team-score screen (TeamScorecardScreen).
-  const isPlayingGroupType = (scoringType) => !!scoringType && scoringType !== 'scramble_6';
+  // Every format routes through PlayingGroupScorecard except scramble team types
+  // (scramble_2, scramble_4, scramble_6), which use TeamScorecardScreen.
+  const SCRAMBLE_TEAM_TYPES = new Set(['scramble_2', 'scramble_4', 'scramble_6']);
+  const isPlayingGroupType = (scoringType) => !!scoringType && !SCRAMBLE_TEAM_TYPES.has(scoringType);
 
   const enterableRounds = rounds.filter((r) =>
     r.status !== 'completed' && isPlayingGroupType(effectiveRoundScoringType(r))
@@ -2426,12 +2427,12 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
         const statusConfig = getStatusConfig(round.status);
         const roundLabel = round.name || `Round ${round.round_number}`;
         const roundScoringType = effectiveRoundScoringType(round);
-        const isScramble6 = roundScoringType === 'scramble_6';
-        // Every other format routes through PlayingGroupScorecard; scramble_6
-        // has its own dedicated team-score screen (TeamScorecardScreen) below.
-        const isPlayingGroup = !!roundScoringType && roundScoringType !== 'scramble_6';
+        const isScrambleTeam = SCRAMBLE_TEAM_TYPES.has(roundScoringType);
+        // Every other format routes through PlayingGroupScorecard; scramble team
+        // types (2/4/6) have their own dedicated team-score screen (TeamScorecardScreen).
+        const isPlayingGroup = !!roundScoringType && !SCRAMBLE_TEAM_TYPES.has(roundScoringType);
         const assignedIds = roundTeamIds[round.id] || [];
-        const canEnterScore = isScramble6 && myTeamId &&
+        const canEnterScore = isScrambleTeam && myTeamId &&
           (assignedIds.length === 0 || assignedIds.includes(myTeamId));
 
         const handleEnterBestBall = async () => {
@@ -2493,7 +2494,7 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
                 </TouchableOpacity>
               </View>
             )}
-            {isScramble6 && navigation && (
+            {isScrambleTeam && navigation && (
               <View style={styles.roundActions}>
                 {canEnterScore && (
                   <TouchableOpacity
