@@ -1,3 +1,15 @@
+## v1.6.3 — August 12, 2026
+
+_Changes since v1.6.2_
+
+### Other Changes
+- last major update for today
+- team view
+- more fixes
+- large last min checkin..
+
+---
+
 ## v1.6.2 — August 5, 2026
 
 _Changes since v1.6.1_
