@@ -76,6 +76,7 @@ const TournamentScores = () => {
   const [snackbarOpen, setSnackbarOpen] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
   const [confirmCalculateOpen, setConfirmCalculateOpen] = useState(false);
+  const [dirty, setDirty] = useState(false);
 
   const supabase = useSupabase();
 

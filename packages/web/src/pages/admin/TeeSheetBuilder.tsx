@@ -39,6 +39,8 @@ import {
   DeleteOutline as DeleteIcon,
   Shuffle as ShuffleIcon,
   Search as SearchIcon,
+  GolfCourse as GolfCourseIcon,
+  Cake as CakeIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
@@ -65,6 +67,7 @@ interface TournamentPlayer {
   team_name: string | null;
   handicap_index: number | null;
   preference?: string | null; // players.tee_time_preference
+  date_of_birth?: string | null;
 }
 
 const TeeSheetBuilder: React.FC = () => {
@@ -112,6 +115,28 @@ const TeeSheetBuilder: React.FC = () => {
   const [auditRoundId, setAuditRoundId] = useState('');
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditResult, setAuditResult] = useState<any>(null);
+
+  // Round Tees dialog — round-scoped tee overrides (multi-course tournaments)
+  const [roundTeesOpen, setRoundTeesOpen] = useState(false);
+  const [roundTeesLoading, setRoundTeesLoading] = useState(false);
+  const [roundTeesSaving, setRoundTeesSaving] = useState(false);
+  const [roundCourseTees, setRoundCourseTees] = useState<
+    { id: string; name: string; slope: number | null; rating: number | null; par_total: number | null }[]
+  >([]);
+  const [roundPlayerTees, setRoundPlayerTees] = useState<
+    { player_id: string; player_name: string; explicit_tee_id: string | null; resolved_tee_id: string | null }[]
+  >([]);
+  // Pending edits: player_id -> tee_id ('' means "use automatic resolution")
+  const [pendingRoundTees, setPendingRoundTees] = useState<Record<string, string>>({});
+
+  // Assign-by-age dialog — bulk-fills pendingRoundTees for review in Round Tees
+  const [ageTeeDialogOpen, setAgeTeeDialogOpen] = useState(false);
+  const [ageTeeRules, setAgeTeeRules] = useState<Array<{
+    teeId: string;
+    operator: '<' | '>=';
+    age: string;
+  }>>([{ teeId: '', operator: '<', age: '60' }]);
+  const [ageTeeDefaultTeeId, setAgeTeeDefaultTeeId] = useState('');
 
   // Inline tee-time editing
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
@@ -169,7 +194,7 @@ const TeeSheetBuilder: React.FC = () => {
           player_id,
           team_id,
           index_override,
-          players!inner(name, handicap_index, tee_time_preference),
+          players!inner(name, handicap_index, tee_time_preference, date_of_birth),
           tournament_teams!team_id(name)
         `)
         .eq('tournament_id', tournamentId)
@@ -182,6 +207,7 @@ const TeeSheetBuilder: React.FC = () => {
         team_id: p.team_id ?? null,
         team_name: p.tournament_teams?.name ?? null,
         handicap_index: p.index_override ?? p.players?.handicap_index ?? null,
+        date_of_birth: p.players?.date_of_birth ?? null,
       }));
       setAllPlayers(normalized);
 
@@ -393,6 +419,158 @@ const TeeSheetBuilder: React.FC = () => {
       setSnack({ msg: err.message ?? 'Error running audit', sev: 'error' });
     } finally {
       setAuditLoading(false);
+    }
+  };
+
+  const loadRoundTeeData = async (): Promise<{
+    tees: typeof roundCourseTees;
+    playerTees: typeof roundPlayerTees;
+  }> => {
+    if (!roundId) return { tees: [], playerTees: [] };
+    setRoundTeesLoading(true);
+    try {
+      // Round's actual course (falls back to tournament course for single-course tournaments)
+      const { data: r } = await (supabase as any)
+        .from('tournament_rounds')
+        .select('course_id, tournaments!inner(course_id)')
+        .eq('id', roundId)
+        .single();
+      const courseId = r?.course_id ?? r?.tournaments?.course_id ?? null;
+
+      const [teesRes, playerTeesRes] = await Promise.all([
+        courseId
+          ? (supabase as any)
+              .from('tees')
+              .select('id, name, slope, rating, par_total')
+              .eq('course_id', courseId)
+              .order('rating', { ascending: false })
+          : Promise.resolve({ data: [] }),
+        (supabase as any).rpc('get_round_player_tees', { p_round_id: roundId }),
+      ]);
+
+      const tees = teesRes.data ?? [];
+      const playerTees = Array.isArray(playerTeesRes.data) ? playerTeesRes.data : [];
+      setRoundCourseTees(tees);
+      setRoundPlayerTees(playerTees);
+      return { tees, playerTees };
+    } catch (err) {
+      console.error('Error loading round tees:', err);
+      setSnack({ msg: 'Failed to load round tee assignments', sev: 'error' });
+      return { tees: [], playerTees: [] };
+    } finally {
+      setRoundTeesLoading(false);
+    }
+  };
+
+  const openRoundTees = async () => {
+    setRoundTeesOpen(true);
+    setPendingRoundTees({});
+    await loadRoundTeeData();
+  };
+
+  const calcAgeFromDob = (dob: string | null | undefined): number | null => {
+    if (!dob) return null;
+    const birth = new Date(dob);
+    if (isNaN(birth.getTime())) return null;
+    const today = new Date();
+    let age = today.getFullYear() - birth.getFullYear();
+    if (
+      today.getMonth() < birth.getMonth() ||
+      (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())
+    ) age--;
+    return age;
+  };
+
+  const roundPlayersMissingDob = useMemo(
+    () => roundPlayers.filter(p => calcAgeFromDob(p.date_of_birth) === null).length,
+    [roundPlayers]
+  );
+
+  const handleOpenAgeTeeDialog = async () => {
+    setPendingRoundTees({});
+    const { tees } = await loadRoundTeeData();
+    if (tees.length > 0 && ageTeeRules.every(r => !r.teeId)) {
+      setAgeTeeRules([
+        { teeId: tees[0]?.id ?? '', operator: '<', age: '60' },
+        { teeId: tees[Math.min(1, tees.length - 1)]?.id ?? '', operator: '>=', age: '60' },
+      ]);
+    }
+    setAgeTeeDialogOpen(true);
+  };
+
+  const handleApplyAgeTees = () => {
+    const validRules = ageTeeRules.filter(r => r.teeId && r.age.trim() !== '');
+    if (validRules.length === 0) {
+      setSnack({ msg: 'Add at least one valid rule', sev: 'error' });
+      return;
+    }
+    const next: Record<string, string> = {};
+    let matched = 0;
+    let defaulted = 0;
+    let skipped = 0;
+    for (const p of roundPlayers) {
+      const knownAge = calcAgeFromDob(p.date_of_birth);
+      if (knownAge === null) {
+        if (ageTeeDefaultTeeId) {
+          next[p.player_id] = ageTeeDefaultTeeId;
+          defaulted++;
+        } else {
+          skipped++;
+        }
+        continue;
+      }
+      // Find the LAST matching rule (lower rules override earlier ones)
+      let matchedTeeId: string | null = null;
+      for (const rule of validRules) {
+        const ruleAge = parseInt(rule.age, 10);
+        if (isNaN(ruleAge)) continue;
+        const matches = rule.operator === '<' ? knownAge < ruleAge : knownAge >= ruleAge;
+        if (matches) matchedTeeId = rule.teeId;
+      }
+      if (matchedTeeId) {
+        next[p.player_id] = matchedTeeId;
+        matched++;
+      } else {
+        skipped++;
+      }
+    }
+    setPendingRoundTees(prev => ({ ...prev, ...next }));
+    setAgeTeeDialogOpen(false);
+    setRoundTeesOpen(true);
+    const defaultedNote = defaulted > 0 ? `, ${defaulted} defaulted (no DOB)` : '';
+    const skippedNote = skipped > 0 ? `, ${skipped} left automatic` : '';
+    setSnack({ msg: `Matched ${matched} players by age${defaultedNote}${skippedNote} — review and Save`, sev: 'success' });
+  };
+
+  const handleSaveRoundTees = async () => {
+    if (!roundId) return;
+    const changedPlayerIds = Object.keys(pendingRoundTees);
+    if (changedPlayerIds.length === 0) {
+      setRoundTeesOpen(false);
+      return;
+    }
+    setRoundTeesSaving(true);
+    try {
+      const assignments = changedPlayerIds.map(playerId => ({
+        player_id: playerId,
+        tee_id: pendingRoundTees[playerId] || null,
+      }));
+      // Bulk RPC replaces ALL explicit overrides for the round, so merge in
+      // any existing ones that weren't touched in this edit session.
+      const untouched = roundPlayerTees
+        .filter(p => !(p.player_id in pendingRoundTees) && p.explicit_tee_id)
+        .map(p => ({ player_id: p.player_id, tee_id: p.explicit_tee_id }));
+      const { error } = await (supabase as any).rpc('admin_bulk_set_round_player_tees', {
+        p_round_id: roundId,
+        p_assignments: [...untouched, ...assignments],
+      });
+      if (error) throw new Error(error.message);
+      setSnack({ msg: 'Round tee assignments saved', sev: 'success' });
+      setRoundTeesOpen(false);
+    } catch (err: any) {
+      setSnack({ msg: err.message ?? 'Error saving round tees', sev: 'error' });
+    } finally {
+      setRoundTeesSaving(false);
     }
   };
 
@@ -704,6 +882,22 @@ const TeeSheetBuilder: React.FC = () => {
                 onClick={openAudit}
               >
                 Audit Patterns
+              </Button>
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<GolfCourseIcon />}
+                onClick={openRoundTees}
+              >
+                Round Tees
+              </Button>
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<CakeIcon />}
+                onClick={handleOpenAgeTeeDialog}
+              >
+                Assign Tees by Age
               </Button>
               <Button
                 variant={scoringType === 'best_ball_2' ? 'outlined' : 'contained'}
@@ -1291,6 +1485,186 @@ const TeeSheetBuilder: React.FC = () => {
             disabled={creatingGroup}
           >
             {creatingGroup ? <CircularProgress size={20} /> : 'Create'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Assign Tees by Age dialog — bulk-fills the Round Tees review dialog */}
+      <Dialog open={ageTeeDialogOpen} onClose={() => setAgeTeeDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Assign Round Tees by Age</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Rules are evaluated top-to-bottom for this round's course. The last matching rule wins.
+            Results are staged in Round Tees for review before saving.
+          </Typography>
+          {ageTeeRules.map((rule, idx) => (
+            <Box key={idx} sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1.5 }}>
+              <TextField
+                select
+                label="Tee"
+                size="small"
+                sx={{ flex: 2 }}
+                value={rule.teeId}
+                onChange={e => setAgeTeeRules(prev => prev.map((r, i) => i === idx ? { ...r, teeId: e.target.value } : r))}
+              >
+                {roundCourseTees.map(t => (
+                  <MenuItem key={t.id} value={t.id}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                      <span>{t.name}</span>
+                      <Typography variant="caption" color="text.secondary">
+                        {`${t.slope ?? '—'}/${t.rating ?? '—'}`}
+                      </Typography>
+                    </Box>
+                  </MenuItem>
+                ))}
+              </TextField>
+              <Typography sx={{ flexShrink: 0 }}>if age</Typography>
+              <TextField
+                select
+                size="small"
+                sx={{ width: 72 }}
+                value={rule.operator}
+                onChange={e => setAgeTeeRules(prev => prev.map((r, i) => i === idx ? { ...r, operator: e.target.value as '<' | '>=' } : r))}
+              >
+                <MenuItem value="<">&lt;</MenuItem>
+                <MenuItem value=">=">&ge;</MenuItem>
+              </TextField>
+              <TextField
+                size="small"
+                label="Age"
+                type="number"
+                sx={{ width: 80 }}
+                value={rule.age}
+                onChange={e => setAgeTeeRules(prev => prev.map((r, i) => i === idx ? { ...r, age: e.target.value } : r))}
+                inputProps={{ min: 0, max: 120 }}
+              />
+              <IconButton
+                size="small"
+                color="error"
+                disabled={ageTeeRules.length === 1}
+                onClick={() => setAgeTeeRules(prev => prev.filter((_, i) => i !== idx))}
+              >
+                <DeleteIcon fontSize="small" />
+              </IconButton>
+            </Box>
+          ))}
+          <Button
+            size="small"
+            startIcon={<AddIcon />}
+            onClick={() => setAgeTeeRules(prev => [...prev, { teeId: roundCourseTees[0]?.id ?? '', operator: '>=', age: '60' }])}
+          >
+            Add Rule
+          </Button>
+          <Alert severity="info" sx={{ mt: 2 }}>
+            Example: <strong>Blue if age &lt; 60</strong> → <strong>White if age ≥ 60</strong> → <strong>Pink if age ≥ 70</strong>
+          </Alert>
+
+          <FormControl fullWidth size="small" sx={{ mt: 2 }}>
+            <InputLabel id="age-tee-default-label">Default tee for players with no date of birth</InputLabel>
+            <Select
+              labelId="age-tee-default-label"
+              label="Default tee for players with no date of birth"
+              value={ageTeeDefaultTeeId}
+              onChange={e => setAgeTeeDefaultTeeId(e.target.value)}
+            >
+              <MenuItem value="">
+                <em>Leave automatic (don't change)</em>
+              </MenuItem>
+              {roundCourseTees.map(t => (
+                <MenuItem key={t.id} value={t.id}>
+                  {t.name} ({t.slope ?? '—'}/{t.rating ?? '—'})
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          {roundPlayersMissingDob > 0 && (
+            <Alert severity={ageTeeDefaultTeeId ? 'warning' : 'info'} sx={{ mt: 2 }}>
+              <strong>{roundPlayersMissingDob}</strong> of {roundPlayers.length} players in this round have no date of birth.
+              {ageTeeDefaultTeeId
+                ? ' They will be set to the default tee above.'
+                : ' They will be left on automatic resolution.'}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAgeTeeDialogOpen(false)}>Cancel</Button>
+          <Button onClick={handleApplyAgeTees} variant="contained">
+            {`Apply to ${roundPlayers.length} Players`}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Round Tees dialog — round-scoped tee overrides */}
+      <Dialog open={roundTeesOpen} onClose={() => setRoundTeesOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Round Tees</DialogTitle>
+        <DialogContent sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Typography variant="body2" color="text.secondary">
+            Each player's tee for THIS round is resolved automatically (matching their
+            tournament-wide tee color to this round's course, or the round's default tee).
+            Only set an override below if a player needs a specific tee for this round.
+          </Typography>
+
+          {roundCourseTees.length === 0 && !roundTeesLoading && (
+            <Alert severity="warning">
+              No tees found for this round's course. Add tees to the course before assigning.
+            </Alert>
+          )}
+
+          {roundTeesLoading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
+              <CircularProgress size={24} />
+            </Box>
+          ) : (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, maxHeight: '50vh', overflowY: 'auto' }}>
+              {roundPlayerTees.map(p => {
+                const resolvedTee = roundCourseTees.find(t => t.id === p.resolved_tee_id);
+                const currentValue = p.player_id in pendingRoundTees
+                  ? pendingRoundTees[p.player_id]
+                  : (p.explicit_tee_id ?? '');
+                return (
+                  <Box
+                    key={p.player_id}
+                    sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}
+                  >
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="body2">{p.player_name}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Auto: {resolvedTee ? `${resolvedTee.name} (${resolvedTee.slope ?? '—'}/${resolvedTee.rating ?? '—'})` : '—'}
+                      </Typography>
+                    </Box>
+                    <FormControl size="small" sx={{ minWidth: 180 }}>
+                      <Select
+                        value={currentValue}
+                        displayEmpty
+                        onChange={e =>
+                          setPendingRoundTees(prev => ({ ...prev, [p.player_id]: e.target.value }))
+                        }
+                      >
+                        <MenuItem value="">
+                          <em>Automatic</em>
+                        </MenuItem>
+                        {roundCourseTees.map(t => (
+                          <MenuItem key={t.id} value={t.id}>
+                            {t.name} ({t.slope ?? '—'}/{t.rating ?? '—'})
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  </Box>
+                );
+              })}
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRoundTeesOpen(false)} disabled={roundTeesSaving}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={handleSaveRoundTees}
+            disabled={roundTeesSaving || roundTeesLoading}
+            startIcon={roundTeesSaving ? <CircularProgress size={16} /> : undefined}
+          >
+            Save
           </Button>
         </DialogActions>
       </Dialog>
