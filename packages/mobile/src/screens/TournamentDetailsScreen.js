@@ -1169,12 +1169,21 @@ function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwi
   // A session is view-only until its date; admins in admin mode are exempt.
   const isLocked = (round) => !!round?.date && !(isAdmin && adminModeEnabled) &&
     new Date().toLocaleDateString('en-CA') < String(round.date).slice(0, 10);
-  const isPlayingGroup = ['best_ball_2', 'best_3_of_4_net', 'scramble_2', 'scramble_4'].includes(tournament?.scoring_type);
 
-  // Only formats that use the PlayingGroupScorecard route are linked from here today.
-  if (!isPlayingGroup) return null;
+  // A round's own scoring_type override (e.g. an individual practice round
+  // nested in a team tournament) takes precedence over the tournament's —
+  // mirrors @saps-golf/core effectiveScoringType (mobile doesn't link core).
+  const effectiveRoundScoringType = (round) => {
+    const override = round?.scoring_type;
+    return (override && String(override).trim() !== '' ? override : tournament?.scoring_type) ?? null;
+  };
+  // Every format routes through PlayingGroupScorecard except scramble_6,
+  // which has its own dedicated team-score screen (TeamScorecardScreen).
+  const isPlayingGroupType = (scoringType) => !!scoringType && scoringType !== 'scramble_6';
 
-  const enterableRounds = rounds.filter((r) => r.status !== 'completed');
+  const enterableRounds = rounds.filter((r) =>
+    r.status !== 'completed' && isPlayingGroupType(effectiveRoundScoringType(r))
+  );
   if (enterableRounds.length === 0) return null;
 
   const handleEnter = async (round) => {
@@ -2394,8 +2403,13 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
   // A session is view-only until its date; admins in admin mode are exempt.
   const isLocked = (round) => !!round?.date && !(isAdmin && adminModeEnabled) &&
     new Date().toLocaleDateString('en-CA') < String(round.date).slice(0, 10);
-  const isScramble6 = tournament?.scoring_type === 'scramble_6';
-  const isPlayingGroup = ['best_ball_2', 'best_3_of_4_net', 'scramble_2', 'scramble_4'].includes(tournament?.scoring_type);
+  // A round's own scoring_type override (e.g. an individual practice round
+  // nested in a team tournament) takes precedence over the tournament's —
+  // mirrors @saps-golf/core effectiveScoringType (mobile doesn't link core).
+  const effectiveRoundScoringType = (round) => {
+    const override = round?.scoring_type;
+    return (override && String(override).trim() !== '' ? override : tournament?.scoring_type) ?? null;
+  };
 
   if (rounds.length === 0) {
     return (
@@ -2411,6 +2425,11 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
       {rounds.map((round) => {
         const statusConfig = getStatusConfig(round.status);
         const roundLabel = round.name || `Round ${round.round_number}`;
+        const roundScoringType = effectiveRoundScoringType(round);
+        const isScramble6 = roundScoringType === 'scramble_6';
+        // Every other format routes through PlayingGroupScorecard; scramble_6
+        // has its own dedicated team-score screen (TeamScorecardScreen) below.
+        const isPlayingGroup = !!roundScoringType && roundScoringType !== 'scramble_6';
         const assignedIds = roundTeamIds[round.id] || [];
         const canEnterScore = isScramble6 && myTeamId &&
           (assignedIds.length === 0 || assignedIds.includes(myTeamId));

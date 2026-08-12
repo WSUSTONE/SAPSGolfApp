@@ -67,6 +67,7 @@ const TournamentForm = () => {
     notes: '',
     hole_count: '18',
     nine_hole_selection: 'front',
+    scramble_percentages: [],
   });
   const [schedule, setSchedule] = useState<ScheduleDayState[]>([]);
   const [loading, setLoading] = useState(false);
@@ -214,6 +215,9 @@ const TournamentForm = () => {
               hole_count: (individual_config.hole_count as '9' | '18') ?? '18',
               nine_hole_selection: (individual_config.nine_hole_selection as 'front' | 'back') ?? 'front',
               max_handicap: individual_config.max_handicap?.toString() ?? '',
+              scramble_percentages: ((individual_config as any).scramble_percentages ?? []).map(
+                (p: number) => Math.round(p * 100).toString()
+              ),
             });
           }
         }
@@ -381,9 +385,10 @@ const TournamentForm = () => {
         if (teamSizeValue) {
           setTeamConfig((config) => ({ ...config, team_size: teamSizeValue }));
         }
-        const excludeFromIndex = scoringType === 'scramble_6' ? true : prev.exclude_from_index;
+        const isScrambleType = scoringType === 'scramble_2' || scoringType === 'scramble_4' || scoringType === 'scramble_6';
+        const excludeFromIndex = isScrambleType ? true : prev.exclude_from_index;
         const autoSubtype =
-          scoringType === 'scramble_6' ? 'scramble' :
+          isScrambleType ? 'scramble' :
           scoringType === 'best_3_of_4_net' ? 'best_3_of_4' :
           scoringType === 'horse_race' ? 'horse_race' :
           prev.format_subtype;
@@ -613,6 +618,14 @@ const TournamentForm = () => {
 
   const sanitizeIndividualConfig = (): UpsertTournamentIndividualConfigInput | undefined => {
     if (formatCategory !== 'individual') return undefined;
+    const isScrambleType = tournament.scoring_type === 'scramble_2'
+      || tournament.scoring_type === 'scramble_4'
+      || tournament.scoring_type === 'scramble_6';
+    const parsedPercentages = (individualConfig.scramble_percentages ?? [])
+      .map((p) => (p === undefined || p === '' ? NaN : Number(p) / 100));
+    const hasValidPercentages = isScrambleType
+      && parsedPercentages.length > 0
+      && parsedPercentages.every((p) => !Number.isNaN(p));
     return {
       tee_time_interval_minutes: individualConfig.tee_time_interval_minutes
         ? Number(individualConfig.tee_time_interval_minutes)
@@ -623,6 +636,7 @@ const TournamentForm = () => {
       hole_count: individualConfig.hole_count || undefined,
       nine_hole_selection: individualConfig.nine_hole_selection || undefined,
       max_handicap: individualConfig.max_handicap ? Number(individualConfig.max_handicap) : null,
+      scramble_percentages: hasValidPercentages ? parsedPercentages : null,
     };
   };
 

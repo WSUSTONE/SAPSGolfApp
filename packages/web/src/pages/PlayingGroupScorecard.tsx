@@ -180,7 +180,7 @@ const PlayingGroupScorecard: React.FC = () => {
       // Fetch tournament + round + group metadata in parallel
       const [tRes, rRes, gRes, icRes] = await Promise.all([
         (supabase as any).from('tournaments').select('name, scoring_type').eq('id', tournamentId).single(),
-        (supabase as any).from('tournament_rounds').select('name, round_number, course_id, date').eq('id', roundId).single(),
+        (supabase as any).from('tournament_rounds').select('name, round_number, course_id, date, scoring_type').eq('id', roundId).single(),
         (supabase as any).from('tournament_playing_groups').select('tee_time, starting_hole, is_submitted').eq('id', groupId).single(),
         (supabase as any).from('tournament_individual_configs').select('hole_count').eq('tournament_id', tournamentId).maybeSingle(),
       ]);
@@ -190,7 +190,11 @@ const PlayingGroupScorecard: React.FC = () => {
       const g = gRes.data;
       const ic = icRes.data;
 
-      if (t) { setTournamentName(t.name); setTournamentScoringType(t.scoring_type ?? null); }
+      // Per-round scoring override wins over the tournament's type, so an
+      // individual round inside a team tournament scores as individual (no
+      // best-ball allowance / team aggregation).
+      const effType = (r?.scoring_type || t?.scoring_type) ?? null;
+      if (t) { setTournamentName(t.name); setTournamentScoringType(effType); }
       setHoleCount(ic?.hole_count === '9' ? 9 : 18);
       if (r) { setRoundName(r.name ?? `Round ${r.round_number}`); setRoundDate(r.date ?? null); }
       if (g) { setTeeTime(g.tee_time); setStartingHole(g.starting_hole ?? 1); setIsSubmitted(g.is_submitted); }
@@ -216,7 +220,7 @@ const PlayingGroupScorecard: React.FC = () => {
       // team — or every team in the group, for admins — pull any teammates who
       // are playing in a *different* group via get_team_live_scorecard, so a
       // 2-man team split across tee times shows one live combined best ball.
-      const isBB2 = t?.scoring_type === 'best_ball_2';
+      const isBB2 = effType === 'best_ball_2';
 
       const localRes = await (supabase as any)
         .rpc('get_playing_group_scorecard', { p_group_id: groupId });

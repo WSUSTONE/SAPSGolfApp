@@ -42,7 +42,7 @@ import {
   Score as ScoreIcon,
   Visibility as VisibilityIcon,
 } from '@mui/icons-material';
-import { Tournament, TournamentRound, TournamentTeam, TournamentStatus, TEAM_SCORING_TYPES, formatDateForDB, parseDateLocal } from '@saps-golf/core';
+import { Tournament, TournamentRound, TournamentTeam, TournamentStatus, TEAM_SCORING_TYPES, ScoringTypeLabels, formatDateForDB, parseDateLocal } from '@saps-golf/core';
 import { TableChart as TeeSheetIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
@@ -105,6 +105,8 @@ const TournamentRounds = () => {
   const [teeTimeGapMinutes, setTeeTimeGapMinutes] = useState<number>(10);
   const [indivStartTime, setIndivStartTime] = useState<string>('');
   const [indivIntervalMinutes, setIndivIntervalMinutes] = useState<number>(10);
+  // '' = inherit the tournament's scoring type; a value overrides it for this round.
+  const [roundScoringType, setRoundScoringType] = useState<string>('');
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [deleteRoundDialogOpen, setDeleteRoundDialogOpen] = useState(false);
   const [roundToDelete, setRoundToDelete] = useState<TournamentRound | null>(null);
@@ -242,6 +244,7 @@ const TournamentRounds = () => {
     setTeamTeeTimes({});
     setIndivStartTime('');
     setIndivIntervalMinutes(tournament?.individual_config?.tee_time_interval_minutes ?? 10);
+    setRoundScoringType('');
     setSaveError(null);
     setErrors({});
     setOpenRoundDialog(true);
@@ -318,6 +321,7 @@ const TournamentRounds = () => {
     setTeeTimeGapMinutes(10);
     setIndivStartTime('');
     setIndivIntervalMinutes(tournament?.individual_config?.tee_time_interval_minutes ?? 10);
+    setRoundScoringType((round as any)?.scoring_type ?? '');
 
     // Load existing round tees if editing
     if (round?.id) {
@@ -394,6 +398,7 @@ const TournamentRounds = () => {
         p_num_holes: numHoles,
         p_status: currentRound?.status ?? 'scheduled',
         p_team_ids: teams.length > 0 ? selectedTeamIds : null,
+        p_scoring_type: roundScoringType || null,
       };
 
       if (teams.length > 0) {
@@ -432,13 +437,15 @@ const TournamentRounds = () => {
       }
 
       // Backward-compatible fallback while DB function signature rolls out
-      if (error && payload.p_team_tee_times) {
+      if (error && (payload.p_team_tee_times || payload.p_scoring_type)) {
         const message = (error as any)?.message || '';
         if (
           message.includes('p_team_tee_times') ||
+          message.includes('p_scoring_type') ||
           message.includes('admin_upsert_tournament_round')
         ) {
           delete payload.p_team_tee_times;
+          delete payload.p_scoring_type;
           const fallbackResult = await (supabase as any).rpc('admin_upsert_tournament_round', payload);
           data = fallbackResult.data;
           error = fallbackResult.error;
@@ -450,8 +457,11 @@ const TournamentRounds = () => {
       const result = (data || {}) as { success?: boolean; message?: string; id?: string };
       if (!result.success) throw new Error(result.message || 'Failed to save round');
 
-      // For individual formats: auto-generate sequential playing groups if a start time was set
-      const isIndividual = !tournament?.scoring_type || !TEAM_SCORING_TYPES.includes(tournament.scoring_type as any);
+      // For individual formats: auto-generate sequential playing groups if a start time was set.
+      // Honors a per-round scoring override so an individual round inside a team
+      // tournament still generates individual playing groups.
+      const effRoundType = roundScoringType || tournament?.scoring_type;
+      const isIndividual = !effRoundType || !TEAM_SCORING_TYPES.includes(effRoundType as any);
       const genRoundId = (result as any)?.id ?? currentRound?.id;
       if (isIndividual && genRoundId && indivStartTime) {
         await (supabase as any).rpc('admin_generate_playing_groups_individual', {
@@ -723,7 +733,9 @@ const TournamentRounds = () => {
                           <VisibilityIcon />
                         </IconButton>
                       </Tooltip>
-                      {tournament.scoring_type !== 'scramble_6' && (
+                      {tournament.scoring_type !== 'scramble_2'
+                        && tournament.scoring_type !== 'scramble_4'
+                        && tournament.scoring_type !== 'scramble_6' && (
                         <Tooltip title="Build Tee Sheet">
                           <IconButton
                             color="primary"
@@ -884,6 +896,33 @@ const TournamentRounds = () => {
                   ))}
                 </Select>
                 {errors.courseId && <FormHelperText>{errors.courseId}</FormHelperText>}
+              </FormControl>
+            </Grid>
+
+            <Grid item xs={12}>
+              <FormControl fullWidth margin="dense">
+                <InputLabel id="round-scoring-type-label">Scoring Type</InputLabel>
+                <Select
+                  labelId="round-scoring-type-label"
+                  // 'gross' collapses onto the single Individual option (identical
+                  // data — the leaderboard shows both net and gross regardless).
+                  value={roundScoringType === 'gross' ? 'net' : roundScoringType}
+                  onChange={(e) => setRoundScoringType(e.target.value as string)}
+                  label="Scoring Type"
+                >
+                  <MenuItem value="">
+                    Same as tournament{tournament?.scoring_type ? ` (${ScoringTypeLabels[tournament.scoring_type] ?? tournament.scoring_type})` : ''}
+                  </MenuItem>
+                  <MenuItem value="net">Individual — stroke play (shows net &amp; gross)</MenuItem>
+                  {Object.entries(ScoringTypeLabels)
+                    .filter(([value]) => value !== 'net' && value !== 'gross')
+                    .map(([value, label]) => (
+                      <MenuItem key={value} value={value}>{label}</MenuItem>
+                    ))}
+                </Select>
+                <FormHelperText>
+                  Override the format for just this round — e.g. an individual stroke-play round inside a team tournament.
+                </FormHelperText>
               </FormControl>
             </Grid>
 

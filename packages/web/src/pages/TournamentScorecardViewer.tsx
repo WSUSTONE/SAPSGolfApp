@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Paper, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Button, CircularProgress, Chip,
+  ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { ArrowBack as ArrowBackIcon, Print as PrintIcon, Refresh as RefreshIcon, ScoreboardOutlined as ScorecardIcon } from '@mui/icons-material';
@@ -14,7 +15,9 @@ import {
   getScramblePercentages,
   parseDateLocal,
   computeStrokesOnHole,
+  computeB3O4HoleResult,
   TEAM_SCORING_TYPES,
+  effectiveScoringType,
 } from '@saps-golf/core';
 import type {
   Tournament,
@@ -45,7 +48,21 @@ const TournamentScorecardViewer = () => {
   const supabase = useSupabase();
   const tournamentRepo = useMemo(() => new TournamentRepository(supabase), [supabase]);
 
-  const isScramble6 = tournament?.scoring_type === 'scramble_6';
+  // Resolve the round's effective scoring type (per-round override wins) so an
+  // individual round inside a team tournament renders as an individual leaderboard.
+  const viewScoringType = effectiveScoringType(round, tournament?.scoring_type);
+  const isScramble6 = viewScoringType === 'scramble_6';
+  const isScrambleTeam = viewScoringType === 'scramble_2'
+    || viewScoringType === 'scramble_4'
+    || viewScoringType === 'scramble_6';
+  // Own-ball individual round (net/gross) — its own-score leaderboard, sortable
+  // by either metric (both are always captured; the type only sets the default).
+  const isIndividual = viewScoringType === 'net' || viewScoringType === 'gross';
+  // Live Best-3-of-4 team leaderboard, computed from entered holes (not submit-gated).
+  const isB3o4 = viewScoringType === 'best_3_of_4_net';
+  const [scramblePercentages, setScramblePercentages] = useState<number[] | null>(null);
+  const [individualData, setIndividualData] = useState<{ holes: any[]; players: any[] } | null>(null);
+  const [individualSort, setIndividualSort] = useState<'gross' | 'net'>('net');
 
   const formatTeeTime = (time: string | null | undefined) => {
     if (!time) return null;
@@ -69,7 +86,7 @@ const TournamentScorecardViewer = () => {
   }, [courseHoles, round?.num_holes, round?.name]);
 
   const teamGroups = useMemo(() => {
-    if (!isScramble6 || !teams.length || !tournamentPlayers.length) return [];
+    if (!isScrambleTeam || !teams.length || !tournamentPlayers.length) return [];
     return teams.map(team => {
       const members = tournamentPlayers
         .filter(p => p.team_id === team.id)
@@ -83,11 +100,11 @@ const TournamentScorecardViewer = () => {
       }));
       const { teamHandicap } = calculateSessionHandicaps(playerInputs, {
         format: 'scramble',
-        scramblePercentages: getScramblePercentages(members.length),
+        scramblePercentages: scramblePercentages ?? getScramblePercentages(members.length),
       });
       return { team, members, representative, teamHandicap: teamHandicap ?? 0 };
     });
-  }, [isScramble6, teams, tournamentPlayers]);
+  }, [isScrambleTeam, teams, tournamentPlayers, scramblePercentages]);
 
   // Sort teams for leaderboard display.
   // For scramble_6 we rank by gross score (UI hides net/handicap and users expect gross ordering).
@@ -116,7 +133,7 @@ const TournamentScorecardViewer = () => {
   }, [teamGroups, scores, isScramble6]);
 
   // ── 2-person best ball (best_ball_2) ──────────────────────────────────────────
-  const isBestBall2 = tournament?.scoring_type === 'best_ball_2';
+  const isBestBall2 = viewScoringType === 'best_ball_2';
 
   // Per-player tee lookup (slope/rating/par_total) for course-handicap math.
   const teesById = useMemo(() => {
@@ -201,6 +218,112 @@ const TournamentScorecardViewer = () => {
 
   const anyBestBallScores = useMemo(() => bestBallGroups.some(g => g.thru > 0), [bestBallGroups]);
 
+  // Individual (own-ball) standings — one row per player, gross & net computed
+  // from the round's per-hole scores, ranked by the active sort metric.
+  const rankedIndividuals = useMemo(() => {
+    const holes = individualData?.holes ?? [];
+    const rows = (individualData?.players ?? []).map((p: any) => {
+      const hs = p.hole_scores ?? {};
+      let gross = 0, strokes = 0, thru = 0;
+      for (const h of holes) {
+        const g = hs[h.hole_number];
+        if (g == null) continue;
+        gross += Number(g);
+        strokes += computeStrokesOnHole(p.course_handicap ?? 0, h.stroke_index);
+        thru += 1;
+      }
+      return {
+        player_id: p.player_id as string,
+        name: (p.player_name as string) ?? 'Unknown',
+        handicap: p.course_handicap ?? null,
+        gross: thru > 0 ? gross : null,
+        net: thru > 0 ? gross - strokes : null,
+        thru,
+        totalHoles: holes.length,
+        pos: null as number | null,
+        tied: false,
+      };
+    });
+    const sorted = rows.sort((a: any, b: any) => {
+      const av = individualSort === 'gross' ? a.gross : a.net;
+      const bv = individualSort === 'gross' ? b.gross : b.net;
+      if (av == null && bv == null) return a.name.localeCompare(b.name);
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      return av - bv || a.name.localeCompare(b.name);
+    });
+    // Assign standard positions with ties sharing a place (T2, T2, 4…).
+    let lastVal: number | null = null, lastPos = 0, seen = 0;
+    const counts = new Map<number, number>();
+    for (const r of sorted) {
+      const v = individualSort === 'gross' ? r.gross : r.net;
+      if (v == null) { r.pos = null; continue; }
+      seen += 1;
+      if (v !== lastVal) { lastPos = seen; lastVal = v; }
+      r.pos = lastPos;
+      counts.set(lastPos, (counts.get(lastPos) ?? 0) + 1);
+    }
+    for (const r of sorted) r.tied = r.pos != null && (counts.get(r.pos) ?? 0) > 1;
+    return sorted;
+  }, [individualData, individualSort]);
+
+  // Live Best-3-of-4 standings — for each team, per hole take the 3 lowest of
+  // the 4 members' nets (via core computeB3O4HoleResult) and sum across holes.
+  // Computed from entered holes, so it updates live (unlike get_b3o4_leaderboard,
+  // which only counts submitted players). A hole counts once all 4 have scored it.
+  const rankedB3o4 = useMemo(() => {
+    if (!isB3o4) return [];
+    const holes = individualData?.holes ?? [];
+    const byTeam = new Map<string, { teamId: string; teamName: string; members: any[] }>();
+    for (const p of (individualData?.players ?? [])) {
+      if (!p.team_id) continue;
+      if (!byTeam.has(p.team_id)) byTeam.set(p.team_id, { teamId: p.team_id, teamName: p.team_name ?? 'Team', members: [] });
+      byTeam.get(p.team_id)!.members.push(p);
+    }
+    const rows = [...byTeam.values()].map((team) => {
+      let total = 0, thru = 0;
+      for (const h of holes) {
+        const inputs = team.members.map((m) => {
+          const g = (m.hole_scores ?? {})[h.hole_number];
+          return {
+            id: m.player_id as string,
+            net: g == null ? null : Number(g) - computeStrokesOnHole(m.course_handicap ?? 0, h.stroke_index),
+            handicapIndex: m.handicap_index ?? 0,
+          };
+        });
+        const { total: holeTotal } = computeB3O4HoleResult(inputs);
+        if (holeTotal != null) { total += holeTotal; thru += 1; }
+      }
+      return {
+        teamId: team.teamId,
+        teamName: team.teamName,
+        members: team.members.length,
+        score: thru > 0 ? total : null,
+        thru,
+        totalHoles: holes.length,
+        pos: null as number | null,
+        tied: false,
+      };
+    });
+    const sorted = rows.sort((a, b) => {
+      if (a.score == null && b.score == null) return a.teamName.localeCompare(b.teamName);
+      if (a.score == null) return 1;
+      if (b.score == null) return -1;
+      return a.score - b.score || a.teamName.localeCompare(b.teamName);
+    });
+    let lastVal: number | null = null, lastPos = 0, seen = 0;
+    const counts = new Map<number, number>();
+    for (const r of sorted) {
+      if (r.score == null) { r.pos = null; continue; }
+      seen += 1;
+      if (r.score !== lastVal) { lastPos = seen; lastVal = r.score; }
+      r.pos = lastPos;
+      counts.set(lastPos, (counts.get(lastPos) ?? 0) + 1);
+    }
+    for (const r of sorted) r.tied = r.pos != null && (counts.get(r.pos) ?? 0) > 1;
+    return sorted;
+  }, [isB3o4, individualData]);
+
   useEffect(() => {
     const fetchData = async () => {
       if (!tournamentId || !roundId) return;
@@ -219,7 +342,9 @@ const TournamentScorecardViewer = () => {
         setTournamentPlayers(players);
         setScores(existingScores);
 
-        if (tournamentData.scoring_type && TEAM_SCORING_TYPES.includes(tournamentData.scoring_type)) {
+        const loadType = effectiveScoringType(roundData, tournamentData.scoring_type);
+
+        if (loadType && TEAM_SCORING_TYPES.includes(loadType as any)) {
           const teamsData = await tournamentRepo.getTournamentTeams(tournamentId);
           let { data: roundTeamRows, error: roundTeamRowsError } = await supabase
             .from('tournament_round_teams' as any)
@@ -252,12 +377,31 @@ const TournamentScorecardViewer = () => {
             : teamsData);
         }
 
+        if (loadType === 'scramble_2' || loadType === 'scramble_4' || loadType === 'scramble_6') {
+          const { data: configRow } = await supabase
+            .from('tournament_individual_configs' as any)
+            .select('scramble_percentages')
+            .eq('tournament_id', tournamentId)
+            .maybeSingle();
+          setScramblePercentages((configRow as any)?.scramble_percentages ?? null);
+        }
+
+        // Individual (own-ball) round OR live Best-3-of-4: reuse the general
+        // per-round field read — it returns each player's team, course handicap
+        // + per-hole gross for the round's field, matching the scorecard's net
+        // math and updating live from entered holes (no submit gating).
+        if (loadType === 'net' || loadType === 'gross' || loadType === 'best_3_of_4_net') {
+          const { data: sd } = await (supabase as any).rpc('get_round_field_scores', { p_round_id: roundId });
+          setIndividualData(sd ?? { holes: [], players: [] });
+          if (loadType === 'gross') setIndividualSort('gross');
+        }
+
         if (roundData.course_id) {
           setCourseHoles(await tournamentRepo.getCourseHoles(roundData.course_id));
         }
 
         // Per-player tee slope/rating/par are needed to compute best-ball net.
-        if (roundData.course_id && tournamentData.scoring_type === 'best_ball_2') {
+        if (roundData.course_id && loadType === 'best_ball_2') {
           const { data: teesData } = await (supabase as any)
             .rpc('get_course_tees', { p_course_id: roundData.course_id });
           setCourseTees(Array.isArray(teesData) ? teesData : []);
@@ -321,7 +465,103 @@ const TournamentScorecardViewer = () => {
         customActions={headerActions}
       />
 
-      {displayedHoles.length === 0 ? (
+      {isIndividual ? (
+        <Paper elevation={2} sx={{ p: { xs: 1.5, sm: 2 } }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
+            <Typography variant="h6">Standings</Typography>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={individualSort}
+              onChange={(_, v) => v && setIndividualSort(v)}
+            >
+              <ToggleButton value="gross">Gross</ToggleButton>
+              <ToggleButton value="net">Net</ToggleButton>
+            </ToggleButtonGroup>
+          </Box>
+          {rankedIndividuals.length === 0 ? (
+            <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
+              No players in this round yet — generate playing groups on the tee sheet first.
+            </Typography>
+          ) : (
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Pos</TableCell>
+                    <TableCell>Player</TableCell>
+                    <TableCell align="center">Thru</TableCell>
+                    <TableCell align="center" sx={{ fontWeight: individualSort === 'gross' ? 700 : 400 }}>Gross</TableCell>
+                    <TableCell align="center">HCP</TableCell>
+                    <TableCell align="center" sx={{ fontWeight: individualSort === 'net' ? 700 : 400 }}>Net</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {rankedIndividuals.map((r) => {
+                    const started = r.thru > 0;
+                    const posLabel = r.pos == null ? '—' : `${r.tied ? 'T' : ''}${r.pos}`;
+                    const thruLabel = !started ? '—' : (r.thru >= r.totalHoles ? 'F' : String(r.thru));
+                    const isLeader = r.pos === 1;
+                    return (
+                      <TableRow key={r.player_id} hover selected={isLeader}>
+                        <TableCell sx={{ fontWeight: isLeader ? 700 : 400 }}>{posLabel}</TableCell>
+                        <TableCell><PlayerLink playerId={r.player_id} playerName={r.name} /></TableCell>
+                        <TableCell align="center" sx={{ color: 'text.secondary' }}>{thruLabel}</TableCell>
+                        <TableCell align="center" sx={{ fontWeight: individualSort === 'gross' ? 700 : 400 }}>{r.gross ?? '—'}</TableCell>
+                        <TableCell align="center" sx={{ color: 'text.secondary' }}>{r.handicap ?? '—'}</TableCell>
+                        <TableCell align="center" sx={{ fontWeight: individualSort === 'net' ? 700 : 400 }}>{r.net ?? '—'}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </Paper>
+      ) : isB3o4 ? (
+        <Paper elevation={2} sx={{ p: { xs: 1.5, sm: 2 } }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+            <Typography variant="h6">Best 3 of 4 — Standings</Typography>
+            <Chip size="small" color="success" variant="outlined" label="Live" />
+          </Box>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+            Best 3 of each team's 4 net scores per hole, summed. A hole counts once all four have posted it.
+          </Typography>
+          {rankedB3o4.length === 0 ? (
+            <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
+              No teams in this round yet — generate playing groups on the tee sheet first.
+            </Typography>
+          ) : (
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Pos</TableCell>
+                    <TableCell>Team</TableCell>
+                    <TableCell align="center">Thru</TableCell>
+                    <TableCell align="center" sx={{ fontWeight: 700 }}>Net (Best 3/4)</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {rankedB3o4.map((r) => {
+                    const posLabel = r.pos == null ? '—' : `${r.tied ? 'T' : ''}${r.pos}`;
+                    const thruLabel = r.thru === 0 ? '—' : (r.thru >= r.totalHoles ? 'F' : String(r.thru));
+                    const isLeader = r.pos === 1;
+                    return (
+                      <TableRow key={r.teamId} hover selected={isLeader}>
+                        <TableCell sx={{ fontWeight: isLeader ? 700 : 400 }}>{posLabel}</TableCell>
+                        <TableCell sx={{ fontWeight: isLeader ? 700 : 400 }}>{r.teamName}</TableCell>
+                        <TableCell align="center" sx={{ color: 'text.secondary' }}>{thruLabel}</TableCell>
+                        <TableCell align="center" sx={{ fontWeight: 700 }}>{r.score ?? '—'}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </Paper>
+      ) : displayedHoles.length === 0 ? (
         <Paper elevation={2} sx={{ p: 3, textAlign: 'center' }}>
           <Typography color="text.secondary">No hole data available for this round.</Typography>
         </Paper>

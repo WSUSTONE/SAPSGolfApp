@@ -28,6 +28,7 @@ import {
   getMatchFormatLabel,
   computeTournamentStatus,
   ScoringTypeLabels,
+  effectiveScoringType,
 } from '@saps-golf/core';
 import { useNavigate } from 'react-router-dom';
 
@@ -207,7 +208,7 @@ export const PlayerTournamentMatches: React.FC = () => {
 
           const { data: roundRows, error: roundsError } = await supabase
             .from('tournament_rounds' as any)
-            .select('id, round_number, tournament_id, date, status')
+            .select('id, round_number, tournament_id, date, status, scoring_type')
             .in('tournament_id', tournamentIds)
             .order('date', { ascending: true });
 
@@ -227,15 +228,20 @@ export const PlayerTournamentMatches: React.FC = () => {
           const playingGroupTypes = new Set([
             'best_3_of_4_net',
             'best_ball_2',
-            'scramble_2',
-            'scramble_4',
             'net',
             'gross',
             'horse_race',
           ]);
 
-          const playingGroupTournaments = visibleTournaments.filter(
-            t => playingGroupTypes.has(t.scoring_type)
+          const scrambleTeamTypes = new Set(['scramble_2', 'scramble_4', 'scramble_6']);
+
+          const playingGroupTournaments = visibleTournaments.filter(t =>
+            playingGroupTypes.has(t.scoring_type)
+            // Also include tournaments whose rounds override to a group format
+            // (e.g. an individual round inside a scramble tournament).
+            || (roundsByTournament.get(t.id) ?? []).some(
+              r => playingGroupTypes.has(effectiveScoringType(r, t.scoring_type))
+            )
           );
 
           // round_id -> the player's tee time for that round (group or scramble-6 team).
@@ -259,13 +265,13 @@ export const PlayerTournamentMatches: React.FC = () => {
             }
           }
 
-          const scramble6Tournaments = visibleTournaments.filter(t => t.scoring_type === 'scramble_6' && t.team_id);
+          const scrambleTeamTournaments = visibleTournaments.filter(t => scrambleTeamTypes.has(t.scoring_type) && t.team_id);
           const teamIdToTournamentId = new Map<string, string>();
-          for (const t of scramble6Tournaments) teamIdToTournamentId.set(t.team_id!, t.id);
+          for (const t of scrambleTeamTournaments) teamIdToTournamentId.set(t.team_id!, t.id);
 
           let teamRoundAssignments: Map<string, string[]> = new Map();
-          if (scramble6Tournaments.length > 0) {
-            const teamIds = scramble6Tournaments.map(t => t.team_id!);
+          if (scrambleTeamTournaments.length > 0) {
+            const teamIds = scrambleTeamTournaments.map(t => t.team_id!);
             let { data: rtRows, error: rtRowsError } = await supabase
               .from('tournament_round_teams' as any)
               .select('round_id, team_id, tee_time')
@@ -317,7 +323,11 @@ export const PlayerTournamentMatches: React.FC = () => {
               // "Round 1" alone doesn't say which day it falls on.
               const dateSuffix = rDate ? ` · ${format(rDate, 'MMM d')}` : '';
 
-              if (tournament.scoring_type === 'scramble_6' && tournament.team_id) {
+              // Honor a per-round scoring override so an individual round inside a
+              // team tournament routes to the right scorecard.
+              const effType = effectiveScoringType(round, tournament.scoring_type);
+
+              if (scrambleTeamTypes.has(effType) && tournament.team_id) {
                 const assigned = teamRoundAssignments.get(tournament.team_id) || [];
                 if (assigned.length === 0 || assigned.includes(round.id)) {
                   enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/enter`;
@@ -325,14 +335,14 @@ export const PlayerTournamentMatches: React.FC = () => {
                     ? `${locked ? 'View Scorecard' : 'Enter Score'}${dateSuffix}${teeSuffix}`
                     : `${locked ? 'View' : 'Enter'} – Round ${round.round_number}${dateSuffix}${teeSuffix}`;
                 }
-              } else if (playingGroupTypes.has(tournament.scoring_type)) {
+              } else if (playingGroupTypes.has(effType)) {
                 const groupId = playerGroupByRound[round.id];
                 if (groupId) {
                   enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/group/${groupId}`;
                   label = roundsToShow.length === 1
                     ? `${locked ? 'View Scorecard' : 'Enter Score'}${dateSuffix}${teeSuffix}`
                     : `${locked ? 'View' : 'Enter'} – Round ${round.round_number}${dateSuffix}${teeSuffix}`;
-                } else if (tournament.scoring_type === 'best_3_of_4_net' && tournament.team_id) {
+                } else if (effType === 'best_3_of_4_net' && tournament.team_id) {
                   enterUrl = `/tournaments/${tournament.id}/rounds/${round.id}/team/${tournament.team_id}/scorecard-b3o4`;
                   label = roundsToShow.length === 1
                     ? `${locked ? 'View Team Card' : 'Enter Team Score'}${dateSuffix}${teeSuffix}`

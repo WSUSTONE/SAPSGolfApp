@@ -40,6 +40,7 @@ import {
   TournamentTeam,
   TEAM_SCORING_TYPES,
   ScoringTypeRequiresTeams,
+  effectiveScoringType,
   PlayerScore,
 } from '@saps-golf/core/types';
 
@@ -63,6 +64,10 @@ const TournamentScores = () => {
   const [maxHandicapCap, setMaxHandicapCap] = useState<number | null>(null);
   const [round, setRound] = useState<TournamentRound | null>(null);
   const [tournamentPlayers, setTournamentPlayers] = useState<TournamentPlayer[]>([]);
+  // Full course handicap per player for an individual round (doubled profile
+  // index + slope/rating), from get_round_field_scores — the same value used by
+  // the scorecards and standings, so net here matches everywhere else.
+  const [courseHcpByPlayer, setCourseHcpByPlayer] = useState<Record<string, number>>({});
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
   const [scores, setScores] = useState<PlayerScore[]>([]);
@@ -79,8 +84,16 @@ const TournamentScores = () => {
     return new TournamentRepository(supabase);
   }, [supabase]);
 
-  const isScramble6 = tournament?.scoring_type === 'scramble_6';
-  const isTeamBased = tournament ? ScoringTypeRequiresTeams(tournament.scoring_type) : false;
+  // Resolve the round's effective scoring type (round override, falling back
+  // to the tournament's) so an individual round inside a team tournament
+  // renders/saves as individual rather than inheriting the team format.
+  const effScoringType = effectiveScoringType(round, tournament?.scoring_type);
+  const isScramble6 = effScoringType === 'scramble_6';
+  const isScrambleTeam = effScoringType === 'scramble_2'
+    || effScoringType === 'scramble_4'
+    || effScoringType === 'scramble_6';
+  const isTeamBased = ScoringTypeRequiresTeams(effScoringType);
+  const [scramblePercentages, setScramblePercentages] = useState<number[] | null>(null);
   const displayedHoles = useMemo(() => {
     const totalHoles = round?.num_holes ?? 18;
     if (totalHoles === 9) {
@@ -109,7 +122,7 @@ const TournamentScores = () => {
 
   // Group players by team for scramble scoring
   const teamGroups = useMemo(() => {
-    if (!isScramble6 || !teams.length || !tournamentPlayers.length) return [];
+    if (!isScrambleTeam || !teams.length || !tournamentPlayers.length) return [];
     return teams.map(team => {
       const members = playersByTeamId[team.id] ?? [];
       // Sort by handicap index (low to high) for USGA scramble formula
@@ -123,7 +136,7 @@ const TournamentScores = () => {
       }));
       const handicapResult = calculateSessionHandicaps(playerInputs, {
         format: 'scramble',
-        scramblePercentages: getScramblePercentages(sorted.length),
+        scramblePercentages: scramblePercentages ?? getScramblePercentages(sorted.length),
       });
       return {
         team,
@@ -133,7 +146,7 @@ const TournamentScores = () => {
         playerHandicaps: handicapResult.players,
       };
     });
-  }, [isScramble6, teams, tournamentPlayers]);
+  }, [isScrambleTeam, teams, tournamentPlayers, scramblePercentages]);
   
   useEffect(() => {
     const fetchTournamentData = async () => {
@@ -141,63 +154,76 @@ const TournamentScores = () => {
       
       setLoading(true);
       try {
-        // Use the repository to fetch tournament data
-        const tournamentData = await tournamentRepo.getTournamentById(tournamentId);
-        if (!tournamentData) {
-          throw new Error('Tournament not found');
-        }
+        // ── Phase 1: tournament + round + config (parallel) ──────────────────
+        // These are needed to resolve the round's effective scoring type before
+        // deciding what else to fetch.
+        const [tournamentData, roundData, indCfgRes] = await Promise.all([
+          tournamentRepo.getTournamentById(tournamentId),
+          tournamentRepo.getTournamentRoundById(roundId),
+          supabase
+            .from('tournament_individual_configs' as any)
+            .select('max_handicap, scramble_percentages')
+            .eq('tournament_id', tournamentId)
+            .maybeSingle(),
+        ]);
+        if (!tournamentData) throw new Error('Tournament not found');
+        if (!roundData) throw new Error('Tournament round not found');
         setTournament(tournamentData);
-
-        // Fetch individual config to get max handicap cap
-        const { data: indCfgData } = await supabase
-          .from('tournament_individual_configs' as any)
-          .select('max_handicap')
-          .eq('tournament_id', tournamentId)
-          .maybeSingle();
-        setMaxHandicapCap((indCfgData as any)?.max_handicap ?? null);
-
-        // Fetch round with course
-        const roundData = await tournamentRepo.getTournamentRoundById(roundId);
-        if (!roundData) {
-          throw new Error('Tournament round not found');
-        }
         setRound(roundData);
-        
-        // Fetch tournament players
-        const playersData = await tournamentRepo.getTournamentPlayers(tournamentId);
-        setTournamentPlayers(playersData);
-        
-        // Fetch teams if needed for team-based scoring types
-        let teamsData: TournamentTeam[] = [];
-        if (tournamentData.scoring_type && TEAM_SCORING_TYPES.includes(tournamentData.scoring_type)) {
-          teamsData = await tournamentRepo.getTournamentTeams(tournamentId);
+        setMaxHandicapCap((indCfgRes.data as any)?.max_handicap ?? null);
+        setScramblePercentages((indCfgRes.data as any)?.scramble_percentages ?? null);
 
-          // Fetch which teams are assigned to this specific round
-          const { data: roundTeamRows } = await supabase
-            .from('tournament_round_teams' as any)
-            .select('team_id')
-            .eq('round_id', roundId);
-          const assignedIds = (roundTeamRows ?? []).map((r: any) => r.team_id as string);
+        // Resolve this round's effective scoring type up front — a round override
+        // (e.g. an individual round inside a team tournament) takes precedence
+        // over the tournament's scoring_type for every fetch below.
+        const roundEffType = effectiveScoringType(roundData, tournamentData.scoring_type);
+
+        // ── Phase 2: players, holes, scores + (team formats) teams (parallel) ──
+        // Previously a 4-request waterfall; run them together to cut load time.
+        const [playersData, holesData, existingScores, teamsBundle, fieldRes] = await Promise.all([
+          tournamentRepo.getTournamentPlayers(tournamentId),
+          roundData.course_id
+            ? tournamentRepo.getCourseHoles(roundData.course_id)
+            : Promise.resolve([] as CourseHole[]),
+          tournamentRepo.getTournamentRoundScores(roundId),
+          TEAM_SCORING_TYPES.includes(roundEffType)
+            ? Promise.all([
+                tournamentRepo.getTournamentTeams(tournamentId),
+                supabase.from('tournament_round_teams' as any).select('team_id').eq('round_id', roundId),
+              ])
+            : Promise.resolve(null),
+          // The round's field — a lightweight lookup of who's assigned to a
+          // playing group this round. (Course handicaps are loaded separately,
+          // off the critical path, so this page opens fast.)
+          supabase.from('tournament_playing_group_players' as any).select('player_id').eq('round_id', roundId),
+        ]);
+
+        setTournamentPlayers(playersData);
+        setCourseHoles(holesData);
+
+        // The round's actual field (players assigned to a playing group this round).
+        const fieldIds = new Set<string>(
+          (((fieldRes as any)?.data) ?? []).map((r: any) => r.player_id as string),
+        );
+
+        // Team formats: filter to the teams actually assigned to this round.
+        let teamsData: TournamentTeam[] = [];
+        if (teamsBundle) {
+          const [allTeams, roundTeamRes] = teamsBundle;
+          const assignedIds = (((roundTeamRes as any)?.data) ?? []).map((r: any) => r.team_id as string);
           // null = no assignment rows exist → show all teams; array = filter to assigned
-          // Filter teams to only those playing this round
           const activeTeams = assignedIds.length > 0
-            ? teamsData.filter((t) => assignedIds.includes(t.id))
-            : teamsData;
+            ? allTeams.filter((t) => assignedIds.includes(t.id))
+            : allTeams;
           setTeams(activeTeams);
           teamsData = activeTeams;
         }
-        
-        // Fetch course holes if course_id exists
-        if (roundData.course_id) {
-          const holesData = await tournamentRepo.getCourseHoles(roundData.course_id);
-          setCourseHoles(holesData);
-        }
-        
-        // Fetch existing scores
-        const existingScores = await tournamentRepo.getTournamentRoundScores(roundId);
 
-        if (tournamentData.scoring_type === 'scramble_6' && teamsData.length > 0) {
-          // For scramble_6: one score slot per team — merge existing scores with placeholders
+        const isScrambleTeamType = roundEffType === 'scramble_2'
+          || roundEffType === 'scramble_4'
+          || roundEffType === 'scramble_6';
+        if (isScrambleTeamType && teamsData.length > 0) {
+          // For team scramble: one score slot per team — merge existing scores with placeholders
           // so all teams always appear even if some haven't been scored yet
           const allTeamScores: PlayerScore[] = teamsData.map((team: TournamentTeam) => {
             const teamMembers = playersData.filter(p => p.team_id === team.id);
@@ -218,6 +244,23 @@ const TournamentScores = () => {
             );
           }).filter(Boolean) as PlayerScore[];
           setScores(allTeamScores);
+        } else if (!TEAM_SCORING_TYPES.includes(roundEffType)) {
+          // Individual round: ALWAYS keep every existing score, then add blank rows
+          // for field players (playing-group members) who haven't scored yet. This
+          // scopes the table to the round's field without ever hiding a saved score.
+          const scoredIds = new Set(existingScores.map(s => s.player_id));
+          const fieldBlanks: PlayerScore[] = playersData
+            .filter(p => p.player_id && fieldIds.has(p.player_id) && !scoredIds.has(p.player_id))
+            .map(p => ({
+              tournament_id: tournamentId,
+              round_id: roundId,
+              player_id: p.player_id,
+              gross_score: null,
+              net_score: null,
+              hole_scores: {},
+              dnf: false,
+            }));
+          setScores([...existingScores, ...fieldBlanks]);
         } else if (existingScores.length > 0) {
           setScores(existingScores);
         } else {
@@ -247,6 +290,41 @@ const TournamentScores = () => {
     fetchTournamentData();
   }, [tournamentId, roundId, tournamentRepo]);
 
+  // Load per-player course handicaps for the individual net calc off the critical
+  // path — get_round_field_scores is a heavy read, so it must not block the entry
+  // table from rendering. Net uses round(index×2 × slope/113 + (rating−par)),
+  // matching the scorecards/standings.
+  useEffect(() => {
+    if (!round || TEAM_SCORING_TYPES.includes(effectiveScoringType(round, tournament?.scoring_type))) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await (supabase as any).rpc('get_round_field_scores', { p_round_id: roundId });
+        if (cancelled) return;
+        const map: Record<string, number> = {};
+        for (const fp of ((data?.players) ?? [])) {
+          if (fp?.player_id && fp.course_handicap != null) map[fp.player_id] = Number(fp.course_handicap);
+        }
+        setCourseHcpByPlayer(map);
+      } catch (e) {
+        console.error('Error loading course handicaps:', e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [round, tournament, roundId, supabase]);
+
+  // Warn before leaving with unsaved edits — covers tab close, refresh, and
+  // hard navigation (typing a URL / closing the window).
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
+
   const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
@@ -260,7 +338,8 @@ const TournamentScores = () => {
   };
 
   const updateScoreField = (playerId: string, field: keyof PlayerScore, value: string | number | boolean | null) => {
-    setScores(prevScores => 
+    setDirty(true);
+    setScores(prevScores =>
       prevScores.map(score => 
         score.player_id === playerId 
           ? { ...score, [field]: value }
@@ -270,7 +349,8 @@ const TournamentScores = () => {
   };
 
   const updateHoleScore = (playerId: string, holeNumber: number, value: string | null) => {
-    setScores(prevScores => 
+    setDirty(true);
+    setScores(prevScores =>
       prevScores.map(score => {
         if (score.player_id === playerId) {
           // Convert empty string to null, otherwise parse as integer
@@ -295,8 +375,8 @@ const TournamentScores = () => {
   };
 
   const calculateNetScores = () => {
-    if (isScramble6) {
-      // For scramble_6: team net = gross - team handicap
+    if (isScrambleTeam) {
+      // For team scramble: team net = gross - team handicap
       setScores(prevScores =>
         prevScores.map(score => {
           if (!score.gross_score) return score;
@@ -306,21 +386,38 @@ const TournamentScores = () => {
           return { ...score, net_score: netScore };
         })
       );
+    } else if (!isTeamBased) {
+      // Individual: net = gross − full course handicap, round(index×2 × slope/113
+      // + (rating−par)), sourced from get_round_field_scores so it matches the
+      // scorecards and standings exactly (uses the player's profile 9-hole index,
+      // doubled, unless a tournament index override is set).
+      if (Object.keys(courseHcpByPlayer).length === 0) {
+        showSnackbar('Handicaps are still loading — try again in a moment', 'error');
+        return;
+      }
+      setScores(prevScores =>
+        prevScores.map(score => {
+          if (!score.gross_score) return score;
+          const hcp = courseHcpByPlayer[score.player_id] ?? 0;
+          return { ...score, net_score: score.gross_score - hcp };
+        })
+      );
     } else {
-      // For each player, calculate net score based on gross score and handicap
-      setScores(prevScores => 
+      // Team stroke formats (best ball / b3o4): existing per-player calc.
+      setScores(prevScores =>
         prevScores.map(score => {
           const player = tournamentPlayers.find(p => p.player_id === score.player_id);
           if (!player || !score.gross_score) return score;
-          
+
           // Use shared function to calculate net score, applying tournament max handicap cap if set
           const netScore = calculateTournamentNetScore(score.gross_score, player.index_override ?? 0, 0.9, maxHandicapCap);
-          
+
           return { ...score, net_score: netScore };
         })
       );
     }
-    
+
+    setDirty(true);
     showSnackbar('Net scores calculated successfully', 'success');
   };
 
@@ -341,6 +438,7 @@ const TournamentScores = () => {
       const result = await tournamentRepo.savePlayerScores(scoresToSave);
       
       if (result.success) {
+        setDirty(false);
         showSnackbar('Scores saved successfully', 'success');
       } else {
         throw result.error;
@@ -401,6 +499,11 @@ const TournamentScores = () => {
             component={Link}
             to={`/admin/tournaments/${tournamentId}/rounds`}
             sx={{ mr: 2 }}
+            onClick={(e: React.MouseEvent) => {
+              if (dirty && !window.confirm('You have unsaved scores. Leave without saving?')) {
+                e.preventDefault();
+              }
+            }}
           >
             Back
           </Button>
@@ -475,7 +578,7 @@ const TournamentScores = () => {
             <Table stickyHeader size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ minWidth: 200 }}>{isScramble6 ? 'Team' : 'Player'}</TableCell>
+                  <TableCell sx={{ minWidth: 200 }}>{isScrambleTeam ? 'Team' : 'Player'}</TableCell>
                   <TableCell align="center">DNF</TableCell>
                   {displayedHoles.map(hole => (
                     <TableCell 
@@ -496,11 +599,12 @@ const TournamentScores = () => {
                     </TableCell>
                   ))}
                   <TableCell align="center" sx={{ minWidth: 80 }}>Total</TableCell>
+                  {!isTeamBased && <TableCell align="center" sx={{ minWidth: 60 }}>Net</TableCell>}
                 </TableRow>
               </TableHead>
               <TableBody>
-                {isScramble6 ? (
-                  /* ── Scramble 6: one row per team ── */
+                {isScrambleTeam ? (
+                  /* ── Team scramble: one row per team ── */
                   teamGroups.map((group) => {
                     const teamScore = scores.find(s => s.player_id === group.representative?.player_id);
                     if (!teamScore) return null;
@@ -622,15 +726,15 @@ const TournamentScores = () => {
                   tournamentPlayers.map((tournamentPlayer) => {
                     const playerScore = getPlayerScore(tournamentPlayer.player_id);
                     if (!playerScore) return null;
+                    const courseHcp = courseHcpByPlayer[tournamentPlayer.player_id];
                     return (
                       <TableRow key={tournamentPlayer.player_id} hover>
                         <TableCell>
                           {tournamentPlayer.player?.name || 'Unknown Player'}
-                          {tournamentPlayer.index_override !== null && tournamentPlayer.index_override !== undefined && (
-                            <Typography variant="caption" color="text.secondary" display="block">
-                              (HCP: {tournamentPlayer.index_override})
-                            </Typography>
-                          )}
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            HCP: {courseHcp != null ? courseHcp : '…'}
+                            {tournamentPlayer.index_override != null && ` (override ${tournamentPlayer.index_override})`}
+                          </Typography>
                         </TableCell>
                         <TableCell align="center">
                           <input
@@ -668,6 +772,13 @@ const TournamentScores = () => {
                         <TableCell align="center">
                           <strong>{playerScore.gross_score || ''}</strong>
                         </TableCell>
+                        <TableCell align="center">
+                          <strong>
+                            {playerScore.gross_score != null && courseHcp != null
+                              ? playerScore.gross_score - courseHcp
+                              : ''}
+                          </strong>
+                        </TableCell>
                       </TableRow>
                     );
                   })
@@ -684,7 +795,7 @@ const TournamentScores = () => {
             <Table>
               <TableHead>
                 <TableRow>
-                  <TableCell>{isScramble6 ? 'Team' : 'Player'}</TableCell>
+                  <TableCell>{isScrambleTeam ? 'Team' : 'Player'}</TableCell>
                   <TableCell align="center">DNF</TableCell>
                   <TableCell align="center">Gross Score</TableCell>
                   {!isScramble6 && (
@@ -696,8 +807,8 @@ const TournamentScores = () => {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {isScramble6 ? (
-                  /* ── Scramble 6 summary: one row per team ── */
+                {isScrambleTeam ? (
+                  /* ── Team scramble summary: one row per team ── */
                   teamGroups.map((group) => {
                     const teamScore = scores.find(s => s.player_id === group.representative?.player_id);
                     if (!teamScore) return null;

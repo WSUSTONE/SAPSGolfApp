@@ -43,6 +43,8 @@ export * from './services/logging';
 
 // Export utilities
 export * from './utils/b3o4';
+export * from './utils/skins';
+export * from './utils/randomDraw';
 export * from './utils/scoreCalculations';
 export * from './utils/scoreVsPar';
 export * from './utils/dateUtils';

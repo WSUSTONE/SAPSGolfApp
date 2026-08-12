@@ -21,6 +21,7 @@ import {
   ScoringTypeRequiresTeams,
   TournamentFormatCategory,
   parseDateLocal,
+  getScramblePercentages,
 } from '@saps-golf/core';
 import { FORMAT_SUBTYPE_OPTIONS, IndividualConfigState } from './types';
 
@@ -64,6 +65,13 @@ const BasicsStep: React.FC<BasicsStepProps> = ({
     max_participants: tournament.max_participants,
     entry_fee: tournament.entry_fee,
   });
+  const isScrambleType = tournament.scoring_type === 'scramble_2'
+    || tournament.scoring_type === 'scramble_4'
+    || tournament.scoring_type === 'scramble_6';
+  const scrambleTeamSize = tournament.scoring_type === 'scramble_2' ? 2
+    : tournament.scoring_type === 'scramble_4' ? 4
+    : 6;
+  const defaultScramblePercentages = getScramblePercentages(scrambleTeamSize);
   return (
     <Grid container spacing={3}>
       <Grid item xs={12}>
@@ -161,7 +169,7 @@ const BasicsStep: React.FC<BasicsStepProps> = ({
         </Grid>
       )}
       {/* Hole configuration for scramble tournaments */}
-      {tournament.scoring_type === 'scramble_6' && (
+      {isScrambleType && (
         <>
           <Grid item xs={12} sm={6}>
             <FormControl fullWidth>
@@ -200,6 +208,40 @@ const BasicsStep: React.FC<BasicsStepProps> = ({
               </FormControl>
             </Grid>
           )}
+          <Grid item xs={12}>
+            <Typography variant="body2" sx={{ mb: 1 }}>
+              Scramble Handicap Percentages
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+              Percentage of each player&apos;s index applied, ordered from lowest to highest
+              handicap on the team. Defaults to USGA percentages for a {scrambleTeamSize}-person
+              scramble.
+            </Typography>
+            <Grid container spacing={1.5}>
+              {Array.from({ length: scrambleTeamSize }).map((_, idx) => {
+                const defaultPct = Math.round(defaultScramblePercentages[idx] * 100);
+                const value = individualConfig.scramble_percentages?.[idx] ?? '';
+                return (
+                  <Grid item xs={6} sm={3} key={idx}>
+                    <TextField
+                      label={`Player ${idx + 1} (%)`}
+                      type="number"
+                      inputProps={{ min: 0, max: 100 }}
+                      value={value}
+                      placeholder={defaultPct.toString()}
+                      onChange={(e) => {
+                        const next = [...(individualConfig.scramble_percentages ?? [])];
+                        next[idx] = e.target.value;
+                        setIndividualConfig((prev) => ({ ...prev, scramble_percentages: next }));
+                      }}
+                      fullWidth
+                      size="small"
+                    />
+                  </Grid>
+                );
+              })}
+            </Grid>
+          </Grid>
         </>
       )}
       {/* Only show tournament-level team_size for non-Team Cup formats (e.g., fourball/foursomes) */}

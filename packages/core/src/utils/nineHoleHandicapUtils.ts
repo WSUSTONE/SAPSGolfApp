@@ -31,16 +31,21 @@ export async function getNineHoleTeeData(
       return null;
     }
 
-    // Use specific front/back data if available, otherwise fall back to 18-hole data
+    // Use specific front/back data if available, otherwise fall back to
+    // 18-hole data. Note the asymmetry: a nine-hole RATING is about half the
+    // 18-hole rating (front + back sum to it), but a nine-hole SLOPE is
+    // roughly the SAME magnitude as the 18-hole slope, not half of it —
+    // e.g. Great Blue GREEN is 140 over 18 and 137 over the front nine.
+    // Halving the slope here produced course handicaps about 50% too low.
     if (ninePlayed === 'front') {
       return {
-        slope: teeData.front_nine_slope || Math.round((teeData.slope || 113) / 2),
+        slope: teeData.front_nine_slope || teeData.slope || 113,
         rating: teeData.front_nine_rating || ((teeData.rating || 72) / 2),
         par: teeData.par_front || 36
       };
     } else {
       return {
-        slope: teeData.back_nine_slope || Math.round((teeData.slope || 113) / 2),
+        slope: teeData.back_nine_slope || teeData.slope || 113,
         rating: teeData.back_nine_rating || ((teeData.rating || 72) / 2),
         par: teeData.par_back || 36
       };

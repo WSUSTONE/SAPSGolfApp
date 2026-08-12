@@ -90,9 +90,16 @@ interface TeeOption {
   back_nine_rating: number | null;
   par_front: number | null;
   par_back: number | null;
+  par_total: number | null;
 }
 
-type NineSelection = 'front' | 'back' | 'both';
+type NineSelection = 'front' | 'back' | 'both' | 'full18';
+
+const nineLabel = (nine: NineSelection): string =>
+  nine === 'both' ? 'Front+Back'
+    : nine === 'front' ? 'Front'
+    : nine === 'back' ? 'Back'
+    : '18 Holes';
 
 interface HcpScenario {
   id: string;
@@ -109,15 +116,27 @@ function calcCourseHcp(index: number, slope: number, rating: number, par: number
   return Math.max(0, Math.round((index * slope / 113) + (rating - par)));
 }
 
-function scenarioHcps(scenario: HcpScenario, playerIndex: number): { front?: number; back?: number } {
+function scenarioHcps(
+  scenario: HcpScenario,
+  playerIndex: number
+): { front?: number; back?: number; full18?: number } {
   const t = scenario.teeData;
-  const frontSlope = t.front_nine_slope ?? Math.round((t.slope) / 2);
+  // A nine-hole slope is roughly the same magnitude as the 18-hole slope, not
+  // half of it, so fall back to the 18-hole slope when the per-nine value is
+  // missing. The rating genuinely does halve (front + back = 18-hole rating).
+  const frontSlope = t.front_nine_slope ?? t.slope;
   const frontRating = t.front_nine_rating ?? (t.rating / 2);
   const frontPar = t.par_front ?? 36;
-  const backSlope = t.back_nine_slope ?? Math.round((t.slope) / 2);
+  const backSlope = t.back_nine_slope ?? t.slope;
   const backRating = t.back_nine_rating ?? (t.rating / 2);
   const backPar = t.par_back ?? 36;
 
+  if (scenario.nine === 'full18') {
+    // SAPS carries nine-hole indexes, so double before the 18-hole WHS
+    // formula — same convention as the tournament course-handicap RPCs.
+    const par18 = t.par_total ?? ((t.par_front ?? 36) + (t.par_back ?? 36));
+    return { full18: calcCourseHcp(playerIndex * 2, t.slope, t.rating, par18) };
+  }
   if (scenario.nine === 'front') return { front: calcCourseHcp(playerIndex, frontSlope, frontRating, frontPar) };
   if (scenario.nine === 'back')  return { back: calcCourseHcp(playerIndex, backSlope, backRating, backPar) };
   return {
@@ -943,6 +962,7 @@ const HandicapManagement: React.FC = () => {
               <ToggleButton value="front">Front</ToggleButton>
               <ToggleButton value="back">Back</ToggleButton>
               <ToggleButton value="both">Both</ToggleButton>
+              <ToggleButton value="full18">18 Holes</ToggleButton>
             </ToggleButtonGroup>
 
             <Button
@@ -968,7 +988,7 @@ const HandicapManagement: React.FC = () => {
               {scenarios.map(s => (
                 <Chip
                   key={s.id}
-                  label={`${s.courseName} · ${s.teeName} · ${s.nine === 'both' ? 'Front+Back' : s.nine === 'front' ? 'Front' : 'Back'}`}
+                  label={`${s.courseName} · ${s.teeName} · ${nineLabel(s.nine)}`}
                   onDelete={() => handleRemoveScenario(s.id)}
                   deleteIcon={<DeleteIcon />}
                   color="primary"
@@ -1009,9 +1029,13 @@ const HandicapManagement: React.FC = () => {
                         <TableCell key={s.id} align="center">
                           <Box>
                             <Typography variant="caption" display="block" fontWeight={600}>{s.courseName}</Typography>
-                            <Typography variant="caption" display="block">{s.teeName} · {s.nine === 'front' ? 'Front' : 'Back'}</Typography>
+                            <Typography variant="caption" display="block">{s.teeName} · {nineLabel(s.nine)}</Typography>
                             <Typography variant="caption" color="text.secondary">
-                              slope {s.nine === 'front' ? (s.teeData.front_nine_slope ?? '—') : (s.teeData.back_nine_slope ?? '—')} / {s.nine === 'front' ? (s.teeData.front_nine_rating ?? '—') : (s.teeData.back_nine_rating ?? '—')}
+                              {s.nine === 'full18'
+                                ? `slope ${s.teeData.slope} / ${s.teeData.rating} · par ${s.teeData.par_total ?? '—'}`
+                                : s.nine === 'front'
+                                  ? `slope ${s.teeData.front_nine_slope ?? '—'} / ${s.teeData.front_nine_rating ?? '—'}`
+                                  : `slope ${s.teeData.back_nine_slope ?? '—'} / ${s.teeData.back_nine_rating ?? '—'}`}
                             </Typography>
                           </Box>
                         </TableCell>
@@ -1046,7 +1070,11 @@ const HandicapManagement: React.FC = () => {
                           ] : (
                             <TableCell key={s.id} align="center">
                               <Typography variant="body2" fontWeight={600} color="primary">
-                                {s.nine === 'front' ? (hcps.front ?? '—') : (hcps.back ?? '—')}
+                                {s.nine === 'full18'
+                                  ? (hcps.full18 ?? '—')
+                                  : s.nine === 'front'
+                                    ? (hcps.front ?? '—')
+                                    : (hcps.back ?? '—')}
                               </Typography>
                             </TableCell>
                           );

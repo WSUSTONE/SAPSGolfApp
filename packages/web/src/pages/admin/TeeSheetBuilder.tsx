@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import SkinsPanel from '../../components/SkinsPanel';
+import RandomDrawTeamsPanel from '../../components/RandomDrawTeamsPanel';
 import {
   Box,
   Typography,
@@ -147,13 +149,18 @@ const TeeSheetBuilder: React.FC = () => {
         setUsesDraft(!!t.uses_draft);
       }
 
-      // Load round name
+      // Load round name + per-round scoring override
       const { data: r } = await (supabase as any)
         .from('tournament_rounds')
-        .select('name, round_number')
+        .select('name, round_number, scoring_type')
         .eq('id', roundId)
         .single();
-      if (r) setRoundName(r.name ?? `Round ${r.round_number}`);
+      if (r) {
+        setRoundName(r.name ?? `Round ${r.round_number}`);
+        // Drive all tee-sheet logic off the round's effective scoring type so an
+        // individual round inside a team tournament generates individual groups.
+        setScoringType((r.scoring_type || t?.scoring_type) ?? null);
+      }
 
       // Load enrolled players with their team info
       const { data: players } = await (supabase as any)
@@ -1049,6 +1056,18 @@ const TeeSheetBuilder: React.FC = () => {
           )}
         </Grid>
       </Grid>
+
+      {tournamentId && roundId && (
+        <Box sx={{ mt: 3 }}>
+          <SkinsPanel tournamentId={tournamentId} roundId={roundId} allowManage />
+        </Box>
+      )}
+
+      {tournamentId && roundId && (scoringType === 'net' || scoringType === 'gross') && (
+        <Box sx={{ mt: 3 }}>
+          <RandomDrawTeamsPanel tournamentId={tournamentId} roundId={roundId} allowManage />
+        </Box>
+      )}
 
       {/* Quick-add team dialog (best_ball_2 only) */}
       {(() => {

@@ -152,51 +152,28 @@ export class TournamentRepository {
    * Save a tournament score (create or update)
    */
   async savePlayerScore(score: PlayerScore): Promise<PlayerScore | null> {
-    if (score.id) {
-      // Update existing score
-      const { data, error } = await this.supabase
-        .from('tournament_scores')
-        .update({
-          gross_score: score.gross_score,
-          net_score: score.net_score,
-          hole_scores: score.hole_scores,
-          dnf: score.dnf
-        })
-        .eq('id', score.id)
-        .select();
+    // Writes to tournament_scores must go through a SECURITY DEFINER RPC — direct
+    // inserts/updates are blocked by RLS (42501). Upserts by id, else by
+    // (round_id, player_id). Errors are thrown so batch saves can report failure
+    // rather than silently claiming success.
+    const { data, error } = await (this.supabase as any).rpc('admin_upsert_tournament_score', {
+      p_id: score.id ?? null,
+      p_tournament_id: score.tournament_id,
+      p_round_id: score.round_id,
+      p_player_id: score.player_id,
+      p_team_id: score.team_id ?? null,
+      p_gross_score: score.gross_score ?? null,
+      p_net_score: score.net_score ?? null,
+      p_hole_scores: score.hole_scores ?? {},
+      p_dnf: score.dnf ?? false,
+    });
 
-      if (error) {
-        console.error('Error updating tournament score:', error);
-        return null;
-      }
-
-      return data?.[0] as PlayerScore;
-    } else {
-      // Insert new score
-      const insertPayload: Record<string, unknown> = {
-        tournament_id: score.tournament_id,
-        round_id: score.round_id,
-        player_id: score.player_id,
-        gross_score: score.gross_score,
-        net_score: score.net_score,
-        hole_scores: score.hole_scores,
-        dnf: score.dnf,
-      };
-      if (score.team_id) {
-        insertPayload.team_id = score.team_id;
-      }
-      const { data, error } = await this.supabase
-        .from('tournament_scores')
-        .insert([insertPayload])
-        .select();
-
-      if (error) {
-        console.error('Error creating tournament score:', error);
-        return null;
-      }
-
-      return data?.[0] as PlayerScore;
+    if (error) {
+      console.error('Error saving tournament score:', error);
+      throw error;
     }
+
+    return { ...score, id: (data as string) ?? score.id } as PlayerScore;
   }
 
   /**

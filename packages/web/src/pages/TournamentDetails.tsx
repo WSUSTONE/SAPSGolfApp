@@ -159,7 +159,10 @@ const TournamentDetails = () => {
           const fetchedRounds = roundsResult.data || [];
           setRounds(fetchedRounds);
 
-          if (fetchedRounds.length > 0 && tournamentResult.data.scoring_type === 'scramble_6') {
+          const isScrambleTeamType = tournamentResult.data.scoring_type === 'scramble_2'
+            || tournamentResult.data.scoring_type === 'scramble_4'
+            || tournamentResult.data.scoring_type === 'scramble_6';
+          if (fetchedRounds.length > 0 && isScrambleTeamType) {
             let { data: rtRows, error: rtRowsError } = await supabase
               .from('tournament_round_teams' as any)
               .select('round_id, team_id, tee_time')

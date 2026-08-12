@@ -60,6 +60,12 @@ export interface TournamentIndividualConfig {
   nine_hole_selection?: 'front' | 'back' | null;
   /** Maximum course handicap allowed per player. Null = no cap. */
   max_handicap?: number | null;
+  /**
+   * Custom scramble handicap percentages, ordered lowest-index to highest-index
+   * (e.g. [0.25, 0.20, 0.15, 0.10] for a 4-person scramble). Null/undefined
+   * falls back to the USGA defaults from getScramblePercentages().
+   */
+  scramble_percentages?: number[] | null;
   created_at: string;
   updated_at: string;
 }
@@ -322,6 +328,8 @@ export interface UpsertTournamentIndividualConfigInput {
   nine_hole_selection?: 'front' | 'back' | null;
   /** Maximum course handicap cap per player for net scoring. Null = no cap. */
   max_handicap?: number | null;
+  /** Custom scramble handicap percentages, ordered lowest-index to highest-index. */
+  scramble_percentages?: number[] | null;
 }
 
 export interface UpsertTournamentSessionInput {
@@ -505,7 +513,14 @@ export interface TournamentRound {
   
   /** Number of holes for this round (9 or 18, default 18) */
   num_holes?: number;
-  
+
+  /**
+   * Optional per-round scoring type override. When null/undefined the round
+   * inherits the tournament's scoring_type. Lets one tournament mix formats
+   * (e.g. team days + an individual round). Resolve via effectiveScoringType().
+   */
+  scoring_type?: TournamentScoringType | null;
+
   /** Timestamp when the record was created */
   created_at: string;
   
@@ -655,6 +670,21 @@ export const TEAM_SCORING_TYPES: TournamentScoringType[] = [
  */
 export const ScoringTypeRequiresTeams = (scoringType: TournamentScoringType): boolean => {
   return TEAM_SCORING_TYPES.includes(scoringType);
+};
+
+/**
+ * Resolve the scoring type that actually governs a round: the round's own
+ * override when set, otherwise the tournament's scoring type. Every entry,
+ * scorecard, and leaderboard branch should route on this rather than reading
+ * tournament.scoring_type directly, so per-round overrides are honored.
+ */
+export const effectiveScoringType = (
+  round: { scoring_type?: TournamentScoringType | string | null } | null | undefined,
+  tournamentScoringType: TournamentScoringType | string | null | undefined,
+): TournamentScoringType => {
+  const override = round?.scoring_type;
+  return ((override && String(override).trim() !== '' ? override : tournamentScoringType) ??
+    'net') as TournamentScoringType;
 };
 
 /**

@@ -13,8 +13,11 @@ import {
   TournamentRound as SharedTournamentRound,
   TournamentDaySchedule,
   TournamentSessionMatch,
+  effectiveScoringType,
 } from '@saps-golf/core';
 import { formatDate, getStatusLabel, getStatusChipColor } from './utils';
+import SkinsPanel from '../../components/SkinsPanel';
+import RandomDrawTeamsPanel from '../../components/RandomDrawTeamsPanel';
 
 // Null becomes '—' in the schedule context (different from the global formatTeeTime)
 const formatScheduleTeeTime = (time: string | null): string => {
@@ -48,11 +51,15 @@ interface Props {
   getRoundTeeTimeDisplay: (roundId: string) => string;
 }
 
+const isScrambleTeamScoringType = (scoringType?: string) =>
+  scoringType === 'scramble_2' || scoringType === 'scramble_4' || scoringType === 'scramble_6';
+
 const TournamentRoundsTab: React.FC<Props> = ({
   isTeamCupTournament, schedule, sessionMatches, matchResults,
   rounds, tournament, roundTeamIds, playerGroupByRound, authPlayerId,
   myTeamId, teams, players, isAdmin, onNavigate, getTeamColor, getRoundTeeTimeDisplay,
 }) => {
+  const isScrambleTeam = isScrambleTeamScoringType(tournament.scoring_type);
   const renderSessionMatchResult = (matchId: string, homeName: string, awayName: string) => {
     const result = matchResults[matchId];
     if (!result) return null;
@@ -196,17 +203,24 @@ const TournamentRoundsTab: React.FC<Props> = ({
               <TableRow>
                 <TableCell>Round</TableCell>
                 <TableCell>Date</TableCell>
-                {tournament.scoring_type === 'scramble_6' && <TableCell>Tee Time</TableCell>}
+                {isScrambleTeam && <TableCell>Tee Time</TableCell>}
                 <TableCell>Status</TableCell>
                 <TableCell align="right">Actions</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {rounds.map((round) => (
+              {rounds.map((round) => {
+                // Honor a per-round scoring override (e.g. an individual round
+                // inside a team tournament) for the score-entry routing.
+                const effType = effectiveScoringType(round, tournament.scoring_type);
+                const isRoundScrambleTeam = isScrambleTeamScoringType(effType);
+                const isGroupType = effType === 'best_3_of_4_net' || effType === 'best_ball_2'
+                  || effType === 'net' || effType === 'gross';
+                return (
                 <TableRow key={round.id} hover>
                   <TableCell>{round.name?.trim() || `Round ${round.round_number}`}</TableCell>
                   <TableCell>{round.date && formatDate(round.date)}</TableCell>
-                  {tournament.scoring_type === 'scramble_6' && (
+                  {isScrambleTeam && (
                     <TableCell>{getRoundTeeTimeDisplay(round.id)}</TableCell>
                   )}
                   <TableCell>
@@ -217,7 +231,7 @@ const TournamentRoundsTab: React.FC<Props> = ({
                     />
                   </TableCell>
                   <TableCell align="right" sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
-                    {tournament.scoring_type === 'scramble_6' && (() => {
+                    {isRoundScrambleTeam && (() => {
                       const teamId = players.find(p => p.player_id === authPlayerId)?.team_id;
                       const assigned = roundTeamIds[round.id];
                       const inThisRound = teamId && (!assigned?.length || assigned.includes(teamId));
@@ -232,7 +246,7 @@ const TournamentRoundsTab: React.FC<Props> = ({
                         </Button>
                       ) : null;
                     })()}
-                    {(tournament.scoring_type === 'best_3_of_4_net' || tournament.scoring_type === 'best_ball_2') && (() => {
+                    {isGroupType && (() => {
                       const groupId = playerGroupByRound[round.id];
                       return groupId ? (
                         <Button
@@ -245,7 +259,7 @@ const TournamentRoundsTab: React.FC<Props> = ({
                         </Button>
                       ) : null;
                     })()}
-                    {tournament.scoring_type === 'best_3_of_4_net' && myTeamId && (
+                    {effType === 'best_3_of_4_net' && myTeamId && (
                       <Button
                         size="small"
                         variant="outlined"
@@ -265,7 +279,8 @@ const TournamentRoundsTab: React.FC<Props> = ({
                     </Button>
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </TableContainer>
@@ -274,6 +289,22 @@ const TournamentRoundsTab: React.FC<Props> = ({
           <Typography variant="body1">No rounds have been scheduled for this tournament yet.</Typography>
         </Box>
       )}
+
+      {rounds.map((round) => (
+        <Box key={`skins-${round.id}`} sx={{ mt: 2 }}>
+          <SkinsPanel tournamentId={tournament.id} roundId={round.id} />
+        </Box>
+      ))}
+
+      {rounds.map((round) => {
+        const effType = effectiveScoringType(round, tournament.scoring_type);
+        if (effType !== 'net' && effType !== 'gross') return null;
+        return (
+          <Box key={`random-draw-${round.id}`} sx={{ mt: 2 }}>
+            <RandomDrawTeamsPanel tournamentId={tournament.id} roundId={round.id} allowManage={isAdmin} />
+          </Box>
+        );
+      })}
     </>
   );
 };

@@ -26,15 +26,15 @@ import { getScoreColor as getScoreVsParColor } from '../utils/scoreVsPar';
 
 // ── Handicap helpers ────────────────────────────────────────────────────────
 
-const courseHandicap = (player) => {
+const courseHandicap = (player, isBestBall2 = false) => {
   const { handicap_index, tee_slope, tee_rating, tee_par_total } = player;
   if (handicap_index == null || tee_slope == null || tee_rating == null) return null;
   const par = tee_par_total ?? 72;
   // SAPS indexes are 9-hole; double to 18-hole before calculating course handicap
   const hcpIndex18 = handicap_index * 2;
-  // best_ball_2 uses 85% of full course handicap
   const fullCH = Math.round((hcpIndex18 * tee_slope) / 113 + (Number(tee_rating) - par));
-  return Math.round(fullCH * 0.85);
+  // best_ball_2 uses 85% of full course handicap
+  return isBestBall2 ? Math.round(fullCH * 0.85) : fullCH;
 };
 
 const strokesOnHole = (courseHcp, strokeIndex) => {
@@ -223,6 +223,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
   const [liveTeamIds, setLiveTeamIds] = useState([]); // teams resolved across groups (split-team live scoring)
   const [roundId, setRoundId] = useState(null);
   const [tournamentId, setTournamentId] = useState(null);
+  const [tournamentScoringType, setTournamentScoringType] = useState(null);
   const [playerGroupMap, setPlayerGroupMap] = useState({}); // playerId -> groupId for saving
   const [saving, setSaving] = useState(null); // `${playerId}-${hole}`
   const [submitting, setSubmitting] = useState(false);
@@ -390,6 +391,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
           .eq('id', groupRow.tournament_id)
           .single();
 
+        setTournamentScoringType(tRow?.scoring_type ?? null);
         const isBB2 = tRow?.scoring_type === 'best_ball_2';
         if (isBB2) {
           const localTeamIds = [...new Set(localPlayers.map(p => p.team_id).filter(Boolean))];
@@ -714,7 +716,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
     const result = {};
     players.forEach(p => {
       if (!p.team_id) return;
-      const ch = courseHandicap(p);
+      const ch = courseHandicap(p, tournamentScoringType === 'best_ball_2');
       courseHoles.forEach(hole => {
         const gross = scores[p.player_id]?.[hole.hole_number];
         if (gross == null) return;
@@ -725,7 +727,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
       });
     });
     return result;
-  }, [players, scores, courseHoles]);
+  }, [players, scores, courseHoles, tournamentScoringType]);
 
   // Ordered unique team ids
   const teamIds = useMemo(() => {
@@ -911,7 +913,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
                   </View>
                 )}
                 {team.members.map(p => {
-                  const ch = courseHandicap(p);
+                  const ch = courseHandicap(p, tournamentScoringType === 'best_ball_2');
                   const strokes = strokesOnHole(ch, currentHole.stroke_index);
                   const gross = scores[p.player_id]?.[holeNum];
                   const net = gross != null ? netScore(gross, ch, currentHole.stroke_index) : null;
@@ -1089,7 +1091,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
 
             {/* Player rows */}
             {players.map((p, pIdx) => {
-              const ch = courseHandicap(p);
+              const ch = courseHandicap(p, tournamentScoringType === 'best_ball_2');
               const canEditPlayer = canEdit && !isPlayerAway(p.player_id);
               let grossTotal = 0, hasAll = true;
               holes.forEach(h => {

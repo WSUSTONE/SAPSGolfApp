@@ -233,8 +233,8 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
 
           // Process team scores based on scoring type
           const scoringType = tournament.scoring_type as ExtendedScoringType;
-          if (tournament.scoring_type === 'scramble_6') {
-            // Scramble 6: scores are stored per-team (one score row per team)
+          if (tournament.scoring_type === 'scramble_2' || tournament.scoring_type === 'scramble_4' || tournament.scoring_type === 'scramble_6') {
+            // Team scramble: scores are stored per-team (one score row per team)
             // Each score has a team_id or is keyed by the representative player
             scores.forEach((score: any) => {
               // Find which team this score belongs to

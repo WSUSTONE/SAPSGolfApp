@@ -25,6 +25,8 @@ export type IndividualConfigState = {
   hole_count?: '9' | '18';
   nine_hole_selection?: 'front' | 'back';
   max_handicap?: string;
+  /** Custom scramble handicap percentages (0-100), ordered lowest to highest index. */
+  scramble_percentages?: string[];
 };
 
 export type ScheduleSessionState = {

@@ -52,6 +52,7 @@ const TeamScorecard = () => {
   const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
   const [score, setScore] = useState<PlayerScore | null>(null);
   const [holeInputs, setHoleInputs] = useState<Record<number, string>>({});
+  const [scramblePercentages, setScramblePercentages] = useState<number[] | null>(null);
 
   const formatTeeTime = (time: string | null | undefined) => {
     if (!time) return 'TBD';
@@ -87,10 +88,10 @@ const TeamScorecard = () => {
     }));
     const { teamHandicap: hcp } = calculateSessionHandicaps(inputs, {
       format: 'scramble',
-      scramblePercentages: getScramblePercentages(sorted.length),
+      scramblePercentages: scramblePercentages ?? getScramblePercentages(sorted.length),
     });
     return hcp ?? 0;
-  }, [members]);
+  }, [members, scramblePercentages]);
 
   const representative = useMemo(() => {
     return [...members].sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99))[0] ?? null;
@@ -111,6 +112,15 @@ const TeamScorecard = () => {
         if (!tournamentData || !roundData) return;
         setTournament(tournamentData);
         setRound(roundData);
+
+        if (tournamentData.scoring_type === 'scramble_2' || tournamentData.scoring_type === 'scramble_4' || tournamentData.scoring_type === 'scramble_6') {
+          const { data: configRow } = await supabase
+            .from('tournament_individual_configs' as any)
+            .select('scramble_percentages')
+            .eq('tournament_id', tournamentId)
+            .maybeSingle();
+          setScramblePercentages((configRow as any)?.scramble_percentages ?? null);
+        }
 
         // Resolve which team to show: explicit param (admin) or auto-detect (player)
         const resolvedTeamId = teamIdParam ?? allPlayers.find(p => p.player_id === authPlayer?.id)?.team_id;

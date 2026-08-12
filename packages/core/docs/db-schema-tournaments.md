@@ -195,6 +195,10 @@ Stores configuration specific to individual (stroke play) tournaments.
 | cut_line | integer | YES | | Cut line position |
 | handicap_adjustment_rule | text | YES | | Rule for handicap adjustments |
 | notes | text | YES | | Additional notes |
+| hole_count | text | YES | | '9' or '18' — holes played for scramble tournaments |
+| nine_hole_selection | text | YES | | 'front' or 'back' — which 9 holes when hole_count = '9' |
+| max_handicap | integer | YES | | Maximum course handicap allowed per player. NULL = no cap |
+| scramble_percentages | jsonb | YES | | Custom scramble handicap % array, ordered lowest-to-highest index (e.g. [0.25, 0.20, 0.15, 0.10] for scramble_4). NULL falls back to USGA defaults from `getScramblePercentages()` |
 | created_at | timestamptz | NO | now() | Record creation timestamp |
 | updated_at | timestamptz | NO | now() | Record update timestamp |
 
