@@ -275,11 +275,25 @@ const TournamentScorecardViewer = () => {
   const rankedB3o4 = useMemo(() => {
     if (!isB3o4) return [];
     const holes = individualData?.holes ?? [];
+    // ghost_for_team_id is on tournament_players, not on individualData players
+    const ghostTeamById = new Map<string, string>(); // player_id → ghost_for_team_id
+    for (const tp of tournamentPlayers) {
+      if (tp.ghost_for_team_id) ghostTeamById.set(tp.player_id, tp.ghost_for_team_id);
+    }
     const byTeam = new Map<string, { teamId: string; teamName: string; members: any[] }>();
     for (const p of (individualData?.players ?? [])) {
       if (!p.team_id) continue;
       if (!byTeam.has(p.team_id)) byTeam.set(p.team_id, { teamId: p.team_id, teamName: p.team_name ?? 'Team', members: [] });
       byTeam.get(p.team_id)!.members.push(p);
+      // Also count ghost players toward their secondary team
+      const ghostTeamId = ghostTeamById.get(p.player_id);
+      if (ghostTeamId) {
+        if (!byTeam.has(ghostTeamId)) {
+          const ghostTeam = teams.find(t => t.id === ghostTeamId);
+          byTeam.set(ghostTeamId, { teamId: ghostTeamId, teamName: ghostTeam?.name ?? 'Team', members: [] });
+        }
+        byTeam.get(ghostTeamId)!.members.push(p);
+      }
     }
     const rows = [...byTeam.values()].map((team) => {
       let total = 0, thru = 0;
@@ -323,7 +337,7 @@ const TournamentScorecardViewer = () => {
     }
     for (const r of sorted) r.tied = r.pos != null && (counts.get(r.pos) ?? 0) > 1;
     return sorted;
-  }, [isB3o4, individualData]);
+  }, [isB3o4, individualData, tournamentPlayers, teams]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -573,7 +587,7 @@ const TournamentScorecardViewer = () => {
                           <TableRow>
                             <TableCell colSpan={4} sx={{ py: 1, borderBottom: '2px solid', borderColor: 'divider' }}>
                               <Collapse in={isExpanded}>
-                                <B3o4TeamHoleBreakdown teamId={r.teamId} individualData={individualData} />
+                                <B3o4TeamHoleBreakdown teamId={r.teamId} individualData={individualData} tournamentPlayers={tournamentPlayers} />
                               </Collapse>
                             </TableCell>
                           </TableRow>
@@ -907,13 +921,22 @@ export default TournamentScorecardViewer;
 function B3o4TeamHoleBreakdown({
   teamId,
   individualData,
+  tournamentPlayers,
 }: {
   teamId: string;
   individualData: { holes: any[]; players: any[] } | null;
+  tournamentPlayers: TournamentPlayer[];
 }) {
   const theme = useTheme();
   const holes = individualData?.holes ?? [];
-  const teamPlayers = (individualData?.players ?? []).filter((p: any) => p.team_id === teamId);
+  const ghostPlayerIds = new Set(
+    tournamentPlayers
+      .filter(tp => tp.ghost_for_team_id === teamId)
+      .map(tp => tp.player_id)
+  );
+  const teamPlayers = (individualData?.players ?? []).filter(
+    (p: any) => p.team_id === teamId || ghostPlayerIds.has(p.player_id)
+  );
 
   if (teamPlayers.length === 0) {
     return <Typography variant="body2" color="text.secondary">No players found for this team.</Typography>;

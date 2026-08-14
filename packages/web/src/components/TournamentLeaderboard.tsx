@@ -356,10 +356,12 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
               )
             );
 
-            // Populate team players upfront from the tournament enrollment
+            // Populate team players upfront from the tournament enrollment.
+            // Include ghost players (ghost_for_team_id matches) so the expanded
+            // team view shows all 4 scoring players even when one is a ghost.
             teams.forEach(team => {
               teamScoresMap[team.id].players = players
-                .filter(p => p.team_id === team.id)
+                .filter(p => p.team_id === team.id || p.ghost_for_team_id === team.id)
                 .map(p => p.player_id);
             });
 

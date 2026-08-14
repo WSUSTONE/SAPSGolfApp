@@ -694,7 +694,7 @@ const TournamentScores = () => {
                     if (teamPlayers.length === 0) return null;
                     return (
                       <React.Fragment key={team.id}>
-                        <TableRow sx={{ backgroundColor: 'rgba(0,0,0,0.04)' }}>
+                        <TableRow sx={{ backgroundColor: 'rgba(0,0,0,0.03)' }}>
                           <TableCell colSpan={displayedHoles.length + 3} sx={{ fontWeight: 700, py: 0.75, pl: 2 }}>
                             {team.name}
                           </TableCell>
