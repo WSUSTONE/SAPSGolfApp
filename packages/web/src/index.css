@@ -74,3 +74,64 @@ button:focus-visible {
 .no-spin-buttons {
   -moz-appearance: textfield;
 }
+
+/* Force input backgrounds to be transparent to prevent black background in dark mode */
+input[type="number"],
+input[type="checkbox"],
+input[type="text"] {
+  background-color: transparent !important;
+  color: inherit;
+}
+
+/* Dark mode input styling */
+@media (prefers-color-scheme: dark) {
+  input[type="number"],
+  input[type="text"] {
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 4px;
+    padding: 4px 8px;
+    background-color: rgba(255, 255, 255, 0.05) !important;
+    color: #fff;
+  }
+
+  input[type="number"]:focus,
+  input[type="text"]:focus {
+    outline: none;
+    border-color: #90caf9;
+    background-color: rgba(255, 255, 255, 0.1) !important;
+  }
+
+  input[type="checkbox"] {
+    accent-color: #90caf9;
+  }
+}
+
+/* Light mode input styling */
+@media (prefers-color-scheme: light) {
+  input[type="number"],
+  input[type="text"] {
+    border: 1px solid rgba(0, 0, 0, 0.23);
+    border-radius: 4px;
+    padding: 4px 8px;
+    background-color: #fff !important;
+    color: #000;
+  }
+
+  input[type="number"]:focus,
+  input[type="text"]:focus {
+    outline: none;
+    border-color: #1976d2;
+  }
+
+  input[type="checkbox"] {
+    accent-color: #1976d2;
+  }
+}
+
+/* MUI TextField input backgrounds */
+.MuiInputBase-root,
+.MuiInput-root,
+.MuiInput-input,
+.MuiInputBase-input {
+  background-color: transparent !important;
+}
