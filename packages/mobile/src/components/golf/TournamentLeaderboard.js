@@ -14,7 +14,9 @@ import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonSt
 import { useTheme } from '../../contexts/ThemeContext';
 
 const ScoringTypeRequiresTeams = (scoringType) =>
-  ['combined_net', 'combined_gross', 'best_ball', 'scramble', 'scramble_6', 'team_cup', 'best_3_of_4', 'best_3_of_4_net', 'best_ball_2'].includes(scoringType);
+  ['combined_net', 'combined_gross', 'best_ball', 'best_ball_2', 'best_ball_4', 'scramble', 'scramble_2', 'scramble_4', 'scramble_6', 'team_cup', 'best_3_of_4', 'best_3_of_4_net', 'stableford_2', 'stableford_4', 'step_away_scramble', 'horse_race'].includes(scoringType);
+
+const INDIVIDUAL_SCORING_TYPES = new Set(['net', 'gross']);
 
 const getOrdinalSuffix = (n, isTied = false) => {
   if (n === undefined || n === null) return '—';
@@ -63,6 +65,9 @@ export default function TournamentLeaderboard({
   const [teamScores, setTeamScores] = useState([]);
   const [roundTeamIds, setRoundTeamIds] = useState({});
   const [roundFilter, setRoundFilter] = useState('all');
+  // true when individual players should be ranked/displayed by gross (B3O4 fallback)
+  const [individualUseGross, setIndividualUseGross] = useState(false);
+  const [individualSort, setIndividualSort] = useState({ field: 'total', dir: 'asc' });
   const [viewMode, setViewMode] = useState(
     ScoringTypeRequiresTeams(tournament?.scoring_type) ? 'team' : 'individual'
   );
@@ -164,30 +169,30 @@ export default function TournamentLeaderboard({
       let sortedPlayerScores = Object.values(playerScoresMap);
       const playerHasScores = (p) =>
         Object.values(p.round_scores).some((rs) => rs.gross !== null || rs.net !== null);
-      if (tournament.scoring_type === 'gross') {
-        sortedPlayerScores.sort((a, b) => {
-          const aHas = playerHasScores(a), bHas = playerHasScores(b);
-          if (!aHas && !bHas) return 0;
-          if (!aHas) return 1;
-          if (!bHas) return -1;
-          return a.total_gross - b.total_gross;
-        });
-      } else {
-        sortedPlayerScores.sort((a, b) => {
-          const aHas = playerHasScores(a), bHas = playerHasScores(b);
-          if (!aHas && !bHas) return 0;
-          if (!aHas) return 1;
-          if (!bHas) return -1;
-          return a.total_net - b.total_net;
-        });
-      }
+
+      // For B3O4 net tournaments, net_score per player may not be stored (the B3O4 net is a
+      // team-level hole-by-hole computation). Fall back to gross for individual ranking.
+      const noNetData = sortedPlayerScores.every((p) => !p.total_net);
+      const useGrossSort = tournament.scoring_type === 'gross' ||
+        ((tournament.scoring_type === 'best_3_of_4_net' || tournament.scoring_type === 'best_3_of_4') && noNetData);
+
+      sortedPlayerScores.sort((a, b) => {
+        const aHas = playerHasScores(a), bHas = playerHasScores(b);
+        if (!aHas && !bHas) return 0;
+        if (!aHas) return 1;
+        if (!bHas) return -1;
+        return useGrossSort
+          ? a.total_gross - b.total_gross
+          : a.total_net - b.total_net;
+      });
       sortedPlayerScores = sortedPlayerScores.map((p, i, arr) => {
         if (!playerHasScores(p)) return { ...p, position: null };
-        const scoreKey = tournament.scoring_type === 'gross' ? 'total_gross' : 'total_net';
+        const scoreKey = useGrossSort ? 'total_gross' : 'total_net';
         if (i > 0 && playerHasScores(arr[i - 1]) && arr[i - 1][scoreKey] === p[scoreKey])
           return { ...p, position: arr[i - 1].position };
         return { ...p, position: i + 1 };
       });
+      setIndividualUseGross(useGrossSort);
       setPlayerScores(sortedPlayerScores);
 
       // --- Team scores ---
@@ -257,30 +262,59 @@ export default function TournamentLeaderboard({
             });
           });
         } else if (scoringType === 'best_3_of_4' || scoringType === 'best_3_of_4_net') {
-          // Best 3 of 4: per round, sum the 3 lowest net scores among the team's players
+          // Build ghost lookup: player_id → ghost_for_team_id
+          const ghostTeamMap = {};
+          players.forEach((p) => {
+            if (p.ghost_for_team_id) ghostTeamMap[p.player_id] = p.ghost_for_team_id;
+          });
+
+          // Build player lists per team (primary + ghost) for display in team rows
           const playersByTeam = {};
           sortedPlayerScores.forEach((p) => {
-            if (!p.team_id) return;
-            if (!playersByTeam[p.team_id]) playersByTeam[p.team_id] = [];
-            playersByTeam[p.team_id].push(p);
+            if (p.team_id) {
+              if (!playersByTeam[p.team_id]) playersByTeam[p.team_id] = [];
+              playersByTeam[p.team_id].push(p);
+            }
+            const ghostTeamId = ghostTeamMap[p.player_id];
+            if (ghostTeamId) {
+              if (!playersByTeam[ghostTeamId]) playersByTeam[ghostTeamId] = [];
+              playersByTeam[ghostTeamId].push(p);
+            }
           });
           Object.entries(playersByTeam).forEach(([teamId, teamPlayers]) => {
-            teamScoresMap[teamId].players = teamPlayers.map((p) => p.player_id);
-            rounds.forEach((round) => {
-              const netScores = teamPlayers
-                .map((p) => {
-                  const rs = p.round_scores[round.id];
-                  if (!rs || rs.dnf || rs.net == null) return null;
-                  return rs.net;
-                })
-                .filter((s) => s !== null)
-                .sort((a, b) => a - b)
-                .slice(0, 3);
-              if (netScores.length > 0) {
-                teamScoresMap[teamId].round_scores[round.id] = netScores.reduce((sum, s) => sum + s, 0);
+            if (!teamScoresMap[teamId]) return;
+            teamScoresMap[teamId].players = [...new Set(teamPlayers.map((p) => p.player_id))];
+          });
+
+          // Use get_b3o4_leaderboard RPC per round — it handles hole-by-hole net, ghosts,
+          // and handicap correctly. Skip rounds with an explicit individual scoring override.
+          const b3o4Rounds = rounds.filter((r) => {
+            const explicit = r?.scoring_type && String(r.scoring_type).trim() !== '' ? r.scoring_type : null;
+            return !explicit || !INDIVIDUAL_SCORING_TYPES.has(explicit);
+          });
+          console.log('[B3O4] rounds total:', rounds.length, 'b3o4Rounds:', b3o4Rounds.length, rounds.map(r => ({ id: r.id, scoring_type: r.scoring_type, name: r.name })));
+          console.log('[B3O4] teamScoresMap keys:', Object.keys(teamScoresMap));
+          const rpcResults = await Promise.all(
+            b3o4Rounds.map((r) =>
+              supabase.rpc('get_b3o4_leaderboard', {
+                p_tournament_id: tournament.id,
+                p_round_id: r.id,
+              })
+            )
+          );
+          b3o4Rounds.forEach((round, i) => {
+            const rows = rpcResults[i]?.data;
+            const err = rpcResults[i]?.error;
+            console.log('[B3O4] round', round.name || round.id, 'error:', err, 'rows:', JSON.stringify(rows));
+            if (!Array.isArray(rows)) return;
+            rows.forEach((row) => {
+              if (!teamScoresMap[row.team_id]) return;
+              if (row.team_score != null) {
+                teamScoresMap[row.team_id].round_scores[round.id] = row.team_score;
               }
             });
           });
+
           Object.values(teamScoresMap).forEach((t) => {
             t.total_score = Object.values(t.round_scores)
               .filter((s) => s !== null)
@@ -318,6 +352,38 @@ export default function TournamentLeaderboard({
             t.total_score = Object.values(t.round_scores)
               .filter((s) => s !== null)
               .reduce((sum, s) => sum + (s || 0), 0);
+          });
+        } else if (scoringType === 'best_ball_4' || scoringType === 'scramble_2' || scoringType === 'scramble_4' || scoringType === 'stableford_2' || scoringType === 'stableford_4' || scoringType === 'step_away_scramble' || scoringType === 'horse_race') {
+          // Generic team aggregation for other team-based formats
+          const playersByTeam = {};
+          sortedPlayerScores.forEach((p) => {
+            if (!p.team_id) return;
+            if (!playersByTeam[p.team_id]) playersByTeam[p.team_id] = [];
+            playersByTeam[p.team_id].push(p);
+          });
+          Object.entries(playersByTeam).forEach(([teamId, teamPlayers]) => {
+            teamScoresMap[teamId].players = teamPlayers.map((p) => p.player_id);
+            rounds.forEach((round) => {
+              const roundScores = teamPlayers
+                .map((p) => {
+                  const rs = p.round_scores[round.id];
+                  if (!rs || rs.dnf) return null;
+                  // For stableford, use points; for others, use net (or gross for scramble variants)
+                  if (scoringType.includes('stableford')) return rs.net; // stableford points stored in net_score
+                  if (scoringType.includes('scramble')) return rs.gross;
+                  return rs.net;
+                })
+                .filter((s) => s !== null);
+              if (roundScores.length > 0) {
+                // Sum all team member scores for this round
+                teamScoresMap[teamId].round_scores[round.id] = roundScores.reduce((sum, s) => sum + s, 0);
+              }
+            });
+          });
+          Object.values(teamScoresMap).forEach((t) => {
+            t.total_score = Object.values(t.round_scores)
+              .filter((s) => s !== null)
+              .reduce((sum, s) => sum + s, 0);
           });
         }
 
@@ -371,6 +437,36 @@ export default function TournamentLeaderboard({
     const interval = setInterval(() => fetchScoresRef.current(), 15_000);
     return () => clearInterval(interval);
   }, [tournamentId, rounds.length]);
+
+  // Sort playerScores based on individualSort
+  const sortedPlayerScores = useMemo(() => {
+    const sorted = [...playerScores];
+    const getSortValue = (p, field) => {
+      if (field === 'total') return individualUseGross ? p.total_gross : p.total_net;
+      if (field === 'gross') return p.total_gross;
+      if (field === 'net') return p.total_net;
+      if (field.startsWith('round_')) {
+        const roundId = field.replace('round_', '');
+        const rs = p.round_scores[roundId];
+        if (!rs) return null;
+        return individualUseGross ? rs.gross : rs.net;
+      }
+      return null;
+    };
+
+    sorted.sort((a, b) => {
+      const valA = getSortValue(a, individualSort.field);
+      const valB = getSortValue(b, individualSort.field);
+      // Handle null/undefined values - push them to the end
+      if (valA == null && valB == null) return 0;
+      if (valA == null) return 1;
+      if (valB == null) return -1;
+      const comparison = valA - valB;
+      return individualSort.dir === 'asc' ? comparison : -comparison;
+    });
+
+    return sorted;
+  }, [playerScores, individualSort, individualUseGross]);
 
   // Refetch when the screen regains focus (user navigates back from scoring)
   useFocusEffect(
@@ -835,22 +931,51 @@ export default function TournamentLeaderboard({
               )}
               {roundFilter === 'all' ? (
                 namedRounds.map((r) => (
-                  <Text key={r.id} style={[styles.hCell, styles.scoreCol]}>
-                    {r.name}
-                  </Text>
+                  <TouchableOpacity
+                    key={r.id}
+                    onPress={() => setIndividualSort({ field: `round_${r.id}`, dir: individualSort.field === `round_${r.id}` && individualSort.dir === 'asc' ? 'desc' : 'asc' })}
+                  >
+                    <Text style={[styles.hCell, styles.scoreCol, styles.sortableHeader]}>
+                      {r.name}
+                      {individualSort.field === `round_${r.id}` && (
+                        <Text style={styles.sortIndicator}>{individualSort.dir === 'asc' ? ' ↑' : ' ↓'}</Text>
+                      )}
+                    </Text>
+                  </TouchableOpacity>
                 ))
               ) : (
                 <>
-                  <Text style={[styles.hCell, styles.scoreCol]}>Gross</Text>
-                  <Text style={[styles.hCell, styles.scoreCol]}>Net</Text>
+                  <TouchableOpacity onPress={() => setIndividualSort({ field: 'gross', dir: individualSort.field === 'gross' && individualSort.dir === 'asc' ? 'desc' : 'asc' })}>
+                    <Text style={[styles.hCell, styles.scoreCol, styles.sortableHeader]}>
+                      Gross
+                      {individualSort.field === 'gross' && (
+                        <Text style={styles.sortIndicator}>{individualSort.dir === 'asc' ? ' ↑' : ' ↓'}</Text>
+                      )}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => setIndividualSort({ field: 'net', dir: individualSort.field === 'net' && individualSort.dir === 'asc' ? 'desc' : 'asc' })}>
+                    <Text style={[styles.hCell, styles.scoreCol, styles.sortableHeader]}>
+                      Net
+                      {individualSort.field === 'net' && (
+                        <Text style={styles.sortIndicator}>{individualSort.dir === 'asc' ? ' ↑' : ' ↓'}</Text>
+                      )}
+                    </Text>
+                  </TouchableOpacity>
                 </>
               )}
-              <Text style={[styles.hCell, styles.scoreCol]}>Total</Text>
+              <TouchableOpacity onPress={() => setIndividualSort({ field: 'total', dir: individualSort.field === 'total' && individualSort.dir === 'asc' ? 'desc' : 'asc' })}>
+                <Text style={[styles.hCell, styles.scoreCol, styles.sortableHeader]}>
+                  Total
+                  {individualSort.field === 'total' && (
+                    <Text style={styles.sortIndicator}>{individualSort.dir === 'asc' ? ' ↑' : ' ↓'}</Text>
+                  )}
+                </Text>
+              </TouchableOpacity>
             </View>
             {/* Rows */}
             {(() => {
-              const allPlayerPositions = playerScores.map((p) => p.position);
-              return playerScores.map((player) => {
+              const allPlayerPositions = sortedPlayerScores.map((p) => p.position);
+              return sortedPlayerScores.map((player) => {
               const isMe = player.player_id === currentPlayerId;
               const isTied = player.position != null &&
                 allPlayerPositions.filter((p) => p === player.position).length > 1;
@@ -876,8 +1001,7 @@ export default function TournamentLeaderboard({
                   {roundFilter === 'all' ? (
                     namedRounds.map((r) => {
                       const rs = getPlayerRoundScore(player.player_id, r.id);
-                      const display =
-                        tournament.scoring_type === 'gross' ? rs.gross : rs.net;
+                      const display = individualUseGross ? rs.gross : rs.net;
                       return (
                         <Text key={r.id} style={[styles.cell, styles.scoreCol]}>
                           {rs.dnf ? 'DNF' : (display ?? '—')}
@@ -902,7 +1026,7 @@ export default function TournamentLeaderboard({
                     </>
                   )}
                   <Text style={[styles.cell, styles.scoreCol, styles.totalText]}>
-                    {tournament.scoring_type === 'gross'
+                    {individualUseGross
                       ? (player.total_gross || '—')
                       : (player.total_net || '—')}
                   </Text>
@@ -984,6 +1108,12 @@ const makeStyles = (colors) => StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 4,
     textAlign: 'center',
+  },
+  sortableHeader: {
+    textDecorationLine: 'underline',
+  },
+  sortIndicator: {
+    fontSize: Typography.xs,
   },
 
   row: {

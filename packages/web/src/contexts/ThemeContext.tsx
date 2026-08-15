@@ -43,6 +43,9 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(STORAGE_KEY, themeMode);
+      // Add theme mode class to body for CSS targeting
+      document.body.classList.remove('light-mode', 'dark-mode');
+      document.body.classList.add(`${themeMode}-mode`);
     }
   }, [themeMode]);
 

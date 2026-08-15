@@ -22,6 +22,9 @@ import {
   DialogActions,
   Snackbar,
   Tooltip,
+  TextField,
+  Switch,
+  FormControlLabel,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -35,6 +38,7 @@ import {
   DirectionsRun as HorseRaceIcon,
   Leaderboard as LeaderboardIcon,
   Calculate as CalculateIcon,
+  Lock as LockIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import TournamentSignupsTab from '../../components/tournament/TournamentSignupsTab';
@@ -75,6 +79,10 @@ const AdminTournamentHub = () => {
     message: string;
     severity: 'success' | 'warning' | 'error';
   }>({ open: false, message: '', severity: 'success' });
+
+  const [lockOpen, setLockOpen] = useState(false);
+  const [lockWeek, setLockWeek] = useState<number>(17);
+  const [lockRunning, setLockRunning] = useState(false);
 
   const [indexDiag, setIndexDiag] = useState<{
     result_rows: number;
@@ -228,6 +236,59 @@ const AdminTournamentHub = () => {
     }
   };
 
+  const handleLockHandicaps = async () => {
+    if (!id) return;
+    setLockRunning(true);
+    try {
+      const { data, error: rpcErr } = await (supabase as any).rpc(
+        'lock_tournament_handicaps_as_of',
+        { p_tournament_id: id, p_week_number: lockWeek }
+      );
+      if (rpcErr) throw rpcErr;
+      const result = (data || {}) as {
+        week_number?: number;
+        week_date?: string;
+        updated?: number;
+        skipped?: number;
+      };
+      setRecalcToast({
+        open: true,
+        message: `Locked week ${result.week_number ?? lockWeek} indexes (as of ${result.week_date ?? '?'}): ${result.updated ?? 0} players updated, ${result.skipped ?? 0} skipped.`,
+        severity: (result.skipped ?? 0) > 0 ? 'warning' : 'success',
+      });
+      setLockOpen(false);
+    } catch (err: any) {
+      setRecalcToast({
+        open: true,
+        message: err?.message || 'Lock failed.',
+        severity: 'error',
+      });
+    } finally {
+      setLockRunning(false);
+    }
+  };
+
+  const handleToggleExcludeFromIndex = async () => {
+    if (!id || !tournament) return;
+    const newValue = !tournament.exclude_from_index;
+    const { error: updateErr } = await supabase
+      .from('tournaments')
+      .update({ exclude_from_index: newValue })
+      .eq('id', id);
+    if (updateErr) {
+      setRecalcToast({ open: true, message: updateErr.message, severity: 'error' });
+    } else {
+      setTournament((prev: any) => ({ ...prev, exclude_from_index: newValue }));
+      setRecalcToast({
+        open: true,
+        message: newValue
+          ? 'Tournament excluded from index — scores will no longer update player indexes.'
+          : 'Tournament included in index — scores will update player indexes.',
+        severity: 'success',
+      });
+    }
+  };
+
   if (loading) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="60vh">
@@ -318,6 +379,20 @@ const AdminTournamentHub = () => {
               variant="filled"
             />
           )}
+          <Tooltip title="Lock each player’s handicap index as-of a specific league week. Reads from the index history graph so test scores entered after that week have no effect.">
+            <span>
+              <Button
+                variant="outlined"
+                size="small"
+                color="secondary"
+                startIcon={<LockIcon />}
+                onClick={() => setLockOpen(true)}
+                disabled={lockRunning}
+              >
+                Lock Handicaps
+              </Button>
+            </span>
+          </Tooltip>
           <Tooltip
             title={
               tournament.exclude_from_index
@@ -444,6 +519,27 @@ const AdminTournamentHub = () => {
               </Grid>
             )}
           </Grid>
+
+          {/* Exclude from index toggle */}
+          <Divider sx={{ my: 2 }} />
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+            <Box>
+              <Typography variant="subtitle2">Exclude from Handicap Index</Typography>
+              <Typography variant="caption" color="text.secondary">
+                When on, submitted scores will not update players' live handicap indexes. Use during active tournaments to prevent mid-round index drift.
+              </Typography>
+            </Box>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={!!tournament.exclude_from_index}
+                  onChange={handleToggleExcludeFromIndex}
+                  color="warning"
+                />
+              }
+              label={tournament.exclude_from_index ? 'Excluded' : 'Included'}
+            />
+          </Box>
 
           {/* Index contribution diagnostics */}
           {!tournament.exclude_from_index && indexDiag && (
@@ -595,6 +691,40 @@ const AdminTournamentHub = () => {
           </TabPanel>
         )}
       </Paper>
+
+      {/* Lock handicaps dialog */}
+      <Dialog open={lockOpen} onClose={() => !lockRunning && setLockOpen(false)}>
+        <DialogTitle>Lock handicap indexes as-of week</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Reads each player's handicap index from the index history graph for the selected
+            league week and stamps it into their tournament override. Scores entered after
+            that week (test rounds, future tournament scores) will have no effect.
+          </DialogContentText>
+          <TextField
+            label="League week number"
+            type="number"
+            value={lockWeek}
+            onChange={e => setLockWeek(Math.max(1, parseInt(e.target.value) || 17))}
+            size="small"
+            sx={{ mt: 2, width: 180 }}
+            inputProps={{ min: 1, max: 30 }}
+            helperText="Week 17 = Aug 3 for the 2026 season"
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setLockOpen(false)} disabled={lockRunning}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="secondary"
+            onClick={handleLockHandicaps}
+            disabled={lockRunning}
+            startIcon={lockRunning ? <CircularProgress size={16} /> : <LockIcon />}
+          >
+            {lockRunning ? 'Locking…' : `Lock as of Week ${lockWeek}`}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Recalculate index contributions confirmation */}
       <Dialog open={recalcOpen} onClose={() => !recalcRunning && setRecalcOpen(false)}>

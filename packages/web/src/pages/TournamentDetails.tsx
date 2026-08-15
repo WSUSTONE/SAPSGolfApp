@@ -841,6 +841,7 @@ const TournamentDetails = () => {
         {!isTeamCupTournament && (
           <TabPanel value={tabValue} index={teams.length > 0 && tournament.scoring_type !== 'best_ball_2' ? 4 : 3}>
             <TournamentOverallStandings
+              tournamentId={tournament.id}
               tournamentScoringType={tournament.scoring_type}
               rounds={rounds as any}
               teams={teams as any}

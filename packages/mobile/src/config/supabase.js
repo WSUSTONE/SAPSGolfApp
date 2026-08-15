@@ -618,10 +618,10 @@ export const tournamentService = {
     try {
       const { data, error } = await supabase
         .from('tournament_players')
-        .select('*, player:players(*)')
+        .select('*, player:players(*), ghost_for_team_id')
         .eq('tournament_id', tournamentId)
         .eq('is_active', true);
-      
+
       if (error) {
         console.error('Error fetching tournament players:', error);
         return { data: [], error };

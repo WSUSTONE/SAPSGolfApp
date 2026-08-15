@@ -50,6 +50,8 @@ const MatchFormatLabels = {
   'scramble': 'Scramble',
 };
 
+const SCRAMBLE_TEAM_TYPES = new Set(['scramble_2', 'scramble_4', 'scramble_6']);
+
 // Status badge configuration
 const getStatusConfig = (status) => {
   switch (status) {
@@ -511,6 +513,12 @@ const makeStyles = (colors) => StyleSheet.create({
   roundCourse: {
     fontSize: Typography.sm,
     color: colors.textSecondary,
+  },
+  roundFormat: {
+    fontSize: Typography.xs,
+    color: colors.textSecondary,
+    marginTop: 2,
+    fontStyle: 'italic',
   },
   roundActions: {
     flexDirection: 'row',
@@ -1177,9 +1185,6 @@ function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwi
     const override = round?.scoring_type;
     return (override && String(override).trim() !== '' ? override : tournament?.scoring_type) ?? null;
   };
-  // Every format routes through PlayingGroupScorecard except scramble team types
-  // (scramble_2, scramble_4, scramble_6), which use TeamScorecardScreen.
-  const SCRAMBLE_TEAM_TYPES = new Set(['scramble_2', 'scramble_4', 'scramble_6']);
   const isPlayingGroupType = (scoringType) => !!scoringType && !SCRAMBLE_TEAM_TYPES.has(scoringType);
 
   const enterableRounds = rounds.filter((r) =>
@@ -1229,6 +1234,17 @@ function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwi
                 <Text style={{ fontSize: Typography.xs, color: colors.textSecondary }}>{formatDateLocal(round.date)}</Text>
               )}
             </View>
+            {(() => {
+              const roundType = effectiveRoundScoringType(round);
+              const formatLabel = ScoringTypeLabels[roundType];
+              const isOverride = round?.scoring_type && String(round.scoring_type).trim() !== '' && round.scoring_type !== tournament?.scoring_type;
+              if (!formatLabel || !isOverride) return null;
+              return (
+                <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.xs }}>
+                  Format: {formatLabel}
+                </Text>
+              );
+            })()}
             <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
               <TouchableOpacity
                 onPress={() => handleEnter(round)}
@@ -1992,7 +2008,7 @@ function TeamsTab({ teams, players, tournament, teamPoints = {}, hrRoundTeams = 
   return (
     <View>
       {sortedTeams.map((team) => {
-        const teamPlayers = players.filter(p => p.team_id === team.id);
+        const teamPlayers = players.filter(p => p.team_id === team.id || p.ghost_for_team_id === team.id);
         const hrStatus = isHorseRace ? hrTeamStatus[team.id] : null;
 
         return (
@@ -2474,6 +2490,14 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
             {round.course?.name && (
               <Text style={styles.roundCourse}>{round.course.name}</Text>
             )}
+            {(() => {
+              const isOverride = round?.scoring_type && String(round.scoring_type).trim() !== '' && round.scoring_type !== tournament?.scoring_type;
+              const formatLabel = isOverride ? ScoringTypeLabels[roundScoringType] : null;
+              if (!formatLabel) return null;
+              return (
+                <Text style={styles.roundFormat}>Format: {formatLabel}</Text>
+              );
+            })()}
             {isPlayingGroup && navigation && (
               <View style={styles.roundActions}>
                 <TouchableOpacity

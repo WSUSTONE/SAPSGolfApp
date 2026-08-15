@@ -603,13 +603,13 @@ const TournamentScores = () => {
       </Box>
 
       {tabValue === 0 && (
-        <Paper elevation={2} sx={{ overflowX: 'auto', backgroundColor: 'background.paper' }}>
+        <Paper elevation={2} sx={{ overflowX: 'auto' }}>
           <TableContainer>
-            <Table stickyHeader size="small" sx={{ backgroundColor: 'background.paper' }}>
+            <Table stickyHeader size="small">
               <TableHead>
-                <TableRow sx={{ backgroundColor: 'background.paper' }}>
-                  <TableCell sx={{ minWidth: 200, backgroundColor: 'background.paper' }}>{isScrambleTeam ? 'Team' : 'Player'}</TableCell>
-                  <TableCell align="center" sx={{ backgroundColor: 'background.paper' }}>DNF</TableCell>
+                <TableRow>
+                  <TableCell sx={{ minWidth: 200 }}>{isScrambleTeam ? 'Team' : 'Player'}</TableCell>
+                  <TableCell align="center">DNF</TableCell>
                   {displayedHoles.map(hole => (
                     <TableCell
                       key={hole.hole_number}
@@ -618,7 +618,6 @@ const TournamentScores = () => {
                         minWidth: 60,
                         borderBottom: '1px solid rgba(224, 224, 224, 1)',
                         position: 'relative',
-                        backgroundColor: 'background.paper',
                       }}
                     >
                       <Box>
@@ -629,8 +628,8 @@ const TournamentScores = () => {
                       </Box>
                     </TableCell>
                   ))}
-                  <TableCell align="center" sx={{ minWidth: 80, backgroundColor: 'background.paper' }}>Total</TableCell>
-                  {!isTeamBased && <TableCell align="center" sx={{ minWidth: 60, backgroundColor: 'background.paper' }}>Net</TableCell>}
+                  <TableCell align="center" sx={{ minWidth: 80 }}>Total</TableCell>
+                  {!isTeamBased && <TableCell align="center" sx={{ minWidth: 60 }}>Net</TableCell>}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -640,8 +639,8 @@ const TournamentScores = () => {
                     const teamScore = scores.find(s => s.player_id === group.representative?.player_id);
                     if (!teamScore) return null;
                     return (
-                      <TableRow key={group.team.id} hover sx={{ backgroundColor: 'background.paper' }}>
-                        <TableCell sx={{ backgroundColor: 'background.paper' }}>
+                      <TableRow key={group.team.id} hover>
+                        <TableCell>
                           <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                             <Box>
                               <strong>{group.team.name}</strong>
@@ -660,7 +659,7 @@ const TournamentScores = () => {
                           </Box>
                         </TableCell>
 
-                        <TableCell align="center" sx={{ backgroundColor: 'background.paper' }}>
+                        <TableCell align="center">
                           <input
                             type="checkbox"
                             checked={teamScore.dnf}
@@ -669,12 +668,11 @@ const TournamentScores = () => {
                               'dnf',
                               e.target.checked
                             )}
-                            style={{ backgroundColor: 'transparent' }}
                           />
                         </TableCell>
 
                         {displayedHoles.map(hole => (
-                          <TableCell key={hole.hole_number} align="center" sx={{ backgroundColor: 'background.paper' }}>
+                          <TableCell key={hole.hole_number} align="center">
                             <input
                               type="number"
                               min={1}
@@ -685,13 +683,13 @@ const TournamentScores = () => {
                                 updateHoleScore(group.representative.player_id, hole.hole_number, value);
                               }}
                               disabled={teamScore.dnf}
-                              style={{ width: '30px', textAlign: 'center', MozAppearance: 'textfield' as any, backgroundColor: 'transparent' }}
+                              style={{ width: '30px', textAlign: 'center', MozAppearance: 'textfield' as any }}
                               className="no-spin-buttons"
                             />
                           </TableCell>
                         ))}
 
-                        <TableCell align="center" sx={{ backgroundColor: 'background.paper' }}>
+                        <TableCell align="center">
                           <strong>{teamScore.gross_score || ''}</strong>
                         </TableCell>
                       </TableRow>
@@ -705,7 +703,7 @@ const TournamentScores = () => {
                     return (
                       <React.Fragment key={team.id}>
                         <TableRow sx={{ backgroundColor: 'rgba(0,0,0,0.03)' }}>
-                          <TableCell colSpan={displayedHoles.length + 3} sx={{ fontWeight: 700, py: 0.75, pl: 2, backgroundColor: 'rgba(0,0,0,0.03)' }}>
+                          <TableCell colSpan={displayedHoles.length + 3} sx={{ fontWeight: 700, py: 0.75, pl: 2 }}>
                             {team.name}
                           </TableCell>
                         </TableRow>
@@ -713,8 +711,8 @@ const TournamentScores = () => {
                           const playerScore = getPlayerScore(tournamentPlayer.player_id);
                           if (!playerScore) return null;
                           return (
-                            <TableRow key={tournamentPlayer.player_id} hover sx={{ backgroundColor: 'background.paper' }}>
-                              <TableCell sx={{ pl: 3, backgroundColor: 'background.paper' }}>
+                            <TableRow key={tournamentPlayer.player_id} hover>
+                              <TableCell sx={{ pl: 3 }}>
                                 {tournamentPlayer.player?.name || 'Unknown Player'}
                                 {tournamentPlayer.index_override !== null && tournamentPlayer.index_override !== undefined && (
                                   <Typography variant="caption" color="text.secondary" display="block">
@@ -722,16 +720,15 @@ const TournamentScores = () => {
                                   </Typography>
                                 )}
                               </TableCell>
-                              <TableCell align="center" sx={{ backgroundColor: 'background.paper' }}>
+                              <TableCell align="center">
                                 <input
                                   type="checkbox"
                                   checked={playerScore.dnf}
                                   onChange={(e) => updateScoreField(tournamentPlayer.player_id, 'dnf', e.target.checked)}
-                                  style={{ backgroundColor: 'transparent' }}
                                 />
                               </TableCell>
                               {displayedHoles.map(hole => (
-                                <TableCell key={hole.hole_number} align="center" sx={{ backgroundColor: 'background.paper' }}>
+                                <TableCell key={hole.hole_number} align="center">
                                   <input
                                     type="number"
                                     min={1}
@@ -742,12 +739,12 @@ const TournamentScores = () => {
                                       updateHoleScore(tournamentPlayer.player_id, hole.hole_number, value);
                                     }}
                                     disabled={playerScore.dnf}
-                                    style={{ width: '30px', textAlign: 'center', MozAppearance: 'textfield' as any, backgroundColor: 'transparent' }}
+                                    style={{ width: '30px', textAlign: 'center', MozAppearance: 'textfield' as any }}
                                     className="no-spin-buttons"
                                   />
                                 </TableCell>
                               ))}
-                              <TableCell align="center" sx={{ backgroundColor: 'background.paper' }}>
+                              <TableCell align="center">
                                 <strong>{playerScore.gross_score || ''}</strong>
                               </TableCell>
                             </TableRow>
@@ -763,24 +760,23 @@ const TournamentScores = () => {
                     if (!playerScore) return null;
                     const courseHcp = courseHcpByPlayer[tournamentPlayer.player_id];
                     return (
-                      <TableRow key={tournamentPlayer.player_id} hover sx={{ backgroundColor: 'background.paper' }}>
-                        <TableCell sx={{ backgroundColor: 'background.paper' }}>
+                      <TableRow key={tournamentPlayer.player_id} hover>
+                        <TableCell>
                           {tournamentPlayer.player?.name || 'Unknown Player'}
                           <Typography variant="caption" color="text.secondary" display="block">
                             HCP: {courseHcp != null ? courseHcp : '…'}
-                            {tournamentPlayer.index_override != null && ` (override ${tournamentPlayer.index_override})`}
+                            {tournamentPlayer.index_override != null && ` (idx: ${tournamentPlayer.index_override * 2})`}
                           </Typography>
                         </TableCell>
-                        <TableCell align="center" sx={{ backgroundColor: 'background.paper' }}>
+                        <TableCell align="center">
                           <input
                             type="checkbox"
                             checked={playerScore.dnf}
                             onChange={(e) => updateScoreField(tournamentPlayer.player_id, 'dnf', e.target.checked)}
-                            style={{ backgroundColor: 'transparent' }}
                           />
                         </TableCell>
                         {displayedHoles.map(hole => (
-                          <TableCell key={hole.hole_number} align="center" sx={{ backgroundColor: 'background.paper' }}>
+                          <TableCell key={hole.hole_number} align="center">
                             <TextField
                               variant="standard"
                               type="number"
@@ -790,7 +786,7 @@ const TournamentScores = () => {
                                 updateHoleScore(tournamentPlayer.player_id, hole.hole_number, value);
                               }}
                               disabled={playerScore.dnf}
-                              inputProps={{ min: 1, max: 20, style: { textAlign: 'center', width: '30px', backgroundColor: 'transparent' } }}
+                              inputProps={{ min: 1, max: 20, style: { textAlign: 'center', width: '30px' } }}
                               sx={{
                                 '& .MuiInput-root': {
                                   '&:before, &:after': { borderBottom: 'none' },
@@ -805,10 +801,10 @@ const TournamentScores = () => {
                             />
                           </TableCell>
                         ))}
-                        <TableCell align="center" sx={{ backgroundColor: 'background.paper' }}>
+                        <TableCell align="center">
                           <strong>{playerScore.gross_score || ''}</strong>
                         </TableCell>
-                        <TableCell align="center" sx={{ backgroundColor: 'background.paper' }}>
+                        <TableCell align="center">
                           <strong>
                             {playerScore.gross_score != null && courseHcp != null
                               ? playerScore.gross_score - courseHcp

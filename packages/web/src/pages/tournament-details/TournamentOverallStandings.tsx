@@ -17,6 +17,7 @@ interface RoundLite {
 interface TeamLite { id: string; name: string; }
 
 interface Props {
+  tournamentId: string;
   tournamentScoringType?: string;
   rounds: RoundLite[];
   teams: TeamLite[];
@@ -91,13 +92,15 @@ function extractIndivStats(field: RoundField): Record<string, IndivRoundStat> {
 }
 
 export default function TournamentOverallStandings({
-  tournamentScoringType, rounds, teams,
+  tournamentId, tournamentScoringType, rounds, teams,
 }: Props) {
   const supabase = useSupabase();
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'team' | 'individual'>('team');
   const [indivSort, setIndivSort] = useState<'gross' | 'net'>('net');
   const [fieldByRound, setFieldByRound] = useState<Record<string, RoundField>>({});
+  // player_id → ghost_for_team_id (secondary team the player also scores for)
+  const [ghostMap, setGhostMap] = useState<Record<string, string>>({});
 
   const countingRounds = useMemo(
     () => [...rounds]
@@ -110,18 +113,44 @@ export default function TournamentOverallStandings({
     setLoading(true);
     try {
       const map: Record<string, RoundField> = {};
-      await Promise.all(countingRounds.map(async (r) => {
-        const effType = effectiveScoringType(r, tournamentScoringType);
-        const { data } = await (supabase as any).rpc('get_round_field_scores', { p_round_id: r.id });
-        map[r.id] = { holes: data?.holes ?? [], players: data?.players ?? [], effType };
-      }));
+
+      // Fetch ghost player mappings and round field scores in parallel
+      const [ghostResult, ...roundResults] = await Promise.all([
+        tournamentId
+          ? supabase
+              .from('tournament_players')
+              .select('player_id, ghost_for_team_id')
+              .eq('tournament_id', tournamentId)
+              .not('ghost_for_team_id', 'is', null)
+          : Promise.resolve({ data: [] }),
+        ...countingRounds.map(async (r) => {
+          const effType = effectiveScoringType(r, tournamentScoringType);
+          const { data } = await (supabase as any).rpc('get_round_field_scores', { p_round_id: r.id });
+          return { roundId: r.id, effType, data };
+        }),
+      ]);
+
+      const newGhostMap: Record<string, string> = {};
+      for (const row of (ghostResult as any).data ?? []) {
+        if (row.ghost_for_team_id) newGhostMap[row.player_id] = row.ghost_for_team_id;
+      }
+
+      for (const result of roundResults as any[]) {
+        map[result.roundId] = {
+          holes: result.data?.holes ?? [],
+          players: result.data?.players ?? [],
+          effType: result.effType,
+        };
+      }
+
+      setGhostMap(newGhostMap);
       setFieldByRound(map);
     } catch (e) {
       console.error('Error loading overall standings:', e);
     } finally {
       setLoading(false);
     }
-  }, [countingRounds, tournamentScoringType, supabase]);
+  }, [countingRounds, tournamentScoringType, tournamentId, supabase]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -141,7 +170,10 @@ export default function TournamentOverallStandings({
         const field = fieldByRound[r.id];
         let net: number | null = null;
         if (field && TEAM_FORMATS.has(field.effType)) {
-          const members = field.players.filter(p => p.team_id === team.id);
+          // Build member list: primary team members + ghost players whose secondary team is this team
+          const members = field.players.filter(
+            p => p.team_id === team.id || ghostMap[p.player_id] === team.id,
+          );
           net = members.length ? computeTeamNet(field.effType, field.holes, members) : null;
         }
         perRound[r.id] = net;
@@ -150,7 +182,7 @@ export default function TournamentOverallStandings({
       return { key: team.id, name: team.name, perRound, total: counted > 0 ? total : null, counted };
     });
     return rankByTotal(rows);
-  }, [teams, countingRounds, fieldByRound]);
+  }, [teams, countingRounds, fieldByRound, ghostMap]);
 
   // ── Individual standings: cumulative gross + net across counting rounds ───────
   const indivStandings = useMemo(() => {

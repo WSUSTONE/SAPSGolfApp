@@ -18,7 +18,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../config/supabase';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
-import { formatTeeTime } from '../utils/dateUtils';
+import { formatTeeTime, isDateInFuture } from '../utils/dateUtils';
 import GrossScore from '../components/golf/GrossScore';
 import TeeBadge from '../components/golf/TeeBadge';
 import ScorePad from '../components/golf/ScorePad';
@@ -384,15 +384,19 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
 
       const awayPlayers = [];
       let liveTeams = [];
+      let roundRow = null; // Store for reuse in course holes fetch
       if (groupRow) {
-        const { data: tRow } = await supabase
-          .from('tournaments')
-          .select('scoring_type')
-          .eq('id', groupRow.tournament_id)
-          .single();
+        // Fetch both tournament and round scoring_type to support per-round overrides
+        const [{ data: tRow }, { data: roundData }] = await Promise.all([
+          supabase.from('tournaments').select('scoring_type').eq('id', groupRow.tournament_id).single(),
+          supabase.from('tournament_rounds').select('scoring_type, course_id, date').eq('id', groupRow.round_id).single(),
+        ]);
+        roundRow = roundData; // Store for later use
 
         setTournamentScoringType(tRow?.scoring_type ?? null);
-        const isBB2 = tRow?.scoring_type === 'best_ball_2';
+        // Effective scoring type: round override takes precedence over tournament default
+        const effectiveScoringType = roundRow?.scoring_type ?? tRow?.scoring_type;
+        const isBB2 = effectiveScoringType === 'best_ball_2';
         if (isBB2) {
           const localTeamIds = [...new Set(localPlayers.map(p => p.team_id).filter(Boolean))];
           const myTeamId = localPlayers.find(p => p.player_id === player?.id)?.team_id ?? null;
@@ -462,12 +466,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
       // ── Fetch course holes ──────────────────────────────────────────────────
       if (mergedPlayers.length > 0) {
         let courseId = null;
-        if (groupRow) {
-          const { data: roundRow } = await supabase
-            .from('tournament_rounds')
-            .select('course_id, date')
-            .eq('id', groupRow.round_id)
-            .single();
+        if (groupRow && roundRow) {
           setRoundDate(roundRow?.date ?? null);
           const { data: tCourseRow } = await supabase
             .from('tournaments')
@@ -700,8 +699,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
   // Upcoming sessions are view-only until the round's date; admins in admin mode
   // are exempt. Editable on the session date and after. (Server trigger enforces.)
   const canAdminEdit = isAdmin && adminModeEnabled;
-  const sessionLocked = !!roundDate && !canAdminEdit &&
-    new Date().toLocaleDateString('en-CA') < String(roundDate).slice(0, 10);
+  const sessionLocked = !!roundDate && !canAdminEdit && isDateInFuture(roundDate);
   const canEdit = !isSubmitted && !sessionLocked && (callerInGroup || canAdminEdit);
 
   // Away = teammate playing in a different group; read-only here (they enter
