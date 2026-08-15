@@ -98,9 +98,15 @@ export default function TournamentOverallStandings({
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'team' | 'individual'>('team');
   const [indivSort, setIndivSort] = useState<'gross' | 'net'>('net');
+  // null = sort by overall total; a round id = sort by that round's score
+  const [sortRound, setSortRound] = useState<string | null>(null);
+  // null = all players; 1 = groups 1-2; 2 = groups 3-4
+  const [bucket, setBucket] = useState<1 | 2 | null>(null);
   const [fieldByRound, setFieldByRound] = useState<Record<string, RoundField>>({});
   // player_id → ghost_for_team_id (secondary team the player also scores for)
   const [ghostMap, setGhostMap] = useState<Record<string, string>>({});
+  // player_id → bucket (1 or 2) based on tee-time order in the first round
+  const [bucketMap, setBucketMap] = useState<Record<string, 1 | 2>>({});
 
   const countingRounds = useMemo(
     () => [...rounds]
@@ -114,8 +120,8 @@ export default function TournamentOverallStandings({
     try {
       const map: Record<string, RoundField> = {};
 
-      // Fetch ghost player mappings and round field scores in parallel
-      const [ghostResult, ...roundResults] = await Promise.all([
+      // Fetch ghost mappings, draft buckets, and round field scores in parallel
+      const [ghostResult, bucketResult, ...roundResults] = await Promise.all([
         tournamentId
           ? supabase
               .from('tournament_players')
@@ -123,6 +129,26 @@ export default function TournamentOverallStandings({
               .eq('tournament_id', tournamentId)
               .not('ghost_for_team_id', 'is', null)
           : Promise.resolve({ data: [] }),
+        // Get draft bucket per player: captain/A → Bucket 1, B/C → Bucket 2
+        // Wrapped in try/catch so a missing draft never breaks the whole load.
+        (async () => {
+          try {
+            if (!tournamentId) return { data: [] };
+            const { data: drafts } = await (supabase as any)
+              .from('tournament_drafts')
+              .select('id')
+              .eq('tournament_id', tournamentId)
+              .limit(1);
+            const draftId = (drafts as any[])?.[0]?.id;
+            if (!draftId) return { data: [] };
+            return await (supabase as any)
+              .from('tournament_draft_players')
+              .select('player_id, bucket')
+              .eq('draft_id', draftId);
+          } catch {
+            return { data: [] };
+          }
+        })(),
         ...countingRounds.map(async (r) => {
           const effType = effectiveScoringType(r, tournamentScoringType);
           const { data } = await (supabase as any).rpc('get_round_field_scores', { p_round_id: r.id });
@@ -135,6 +161,12 @@ export default function TournamentOverallStandings({
         if (row.ghost_for_team_id) newGhostMap[row.player_id] = row.ghost_for_team_id;
       }
 
+      // Derive bucket from draft tier: captain/A → Bucket 1 (picks 1 & 2), B/C → Bucket 2 (picks 3 & 4)
+      const newBucketMap: Record<string, 1 | 2> = {};
+      for (const row of ((bucketResult as any).data ?? [])) {
+        newBucketMap[row.player_id] = (row.bucket === 'captain' || row.bucket === 'A') ? 1 : 2;
+      }
+
       for (const result of roundResults as any[]) {
         map[result.roundId] = {
           holes: result.data?.holes ?? [],
@@ -144,6 +176,7 @@ export default function TournamentOverallStandings({
       }
 
       setGhostMap(newGhostMap);
+      setBucketMap(newBucketMap);
       setFieldByRound(map);
     } catch (e) {
       console.error('Error loading overall standings:', e);
@@ -195,23 +228,35 @@ export default function TournamentOverallStandings({
     countingRounds.forEach(r => Object.entries(statsByRound[r.id] ?? {}).forEach(([pid, s]) => {
       ids.add(pid); names[pid] = s.name;
     }));
-    const rows = [...ids].map(pid => {
-      let grossTotal = 0, netTotal = 0, counted = 0;
-      const perRound: Record<string, number | null> = {};
-      countingRounds.forEach(r => {
-        const s = statsByRound[r.id]?.[pid];
-        perRound[r.id] = s ? (indivSort === 'gross' ? s.gross : s.net) : null;
-        if (s && s.gross != null && s.net != null) { grossTotal += s.gross; netTotal += s.net; counted += 1; }
+    const rows = [...ids]
+      .filter(pid => bucket == null || bucketMap[pid] === bucket)
+      .map(pid => {
+        let grossTotal = 0, netTotal = 0, counted = 0;
+        const perRoundGross: Record<string, number | null> = {};
+        const perRoundNet: Record<string, number | null> = {};
+        countingRounds.forEach(r => {
+          const s = statsByRound[r.id]?.[pid];
+          perRoundGross[r.id] = s?.gross ?? null;
+          perRoundNet[r.id] = s?.net ?? null;
+          if (s && s.gross != null && s.net != null) { grossTotal += s.gross; netTotal += s.net; counted += 1; }
+        });
+        // Determine the sort key: per-round if sortRound is set, otherwise total
+        let sortValue: number | null;
+        if (sortRound) {
+          sortValue = indivSort === 'gross' ? (perRoundGross[sortRound] ?? null) : (perRoundNet[sortRound] ?? null);
+        } else {
+          sortValue = counted > 0 ? (indivSort === 'gross' ? grossTotal : netTotal) : null;
+        }
+        return {
+          key: pid, name: names[pid], perRoundGross, perRoundNet, counted,
+          total: sortValue,
+          grossTotal: counted > 0 ? grossTotal : null,
+          netTotal: counted > 0 ? netTotal : null,
+          bucket: bucketMap[pid] ?? null,
+        };
       });
-      return {
-        key: pid, name: names[pid], perRound, counted,
-        total: counted > 0 ? (indivSort === 'gross' ? grossTotal : netTotal) : null,
-        grossTotal: counted > 0 ? grossTotal : null,
-        netTotal: counted > 0 ? netTotal : null,
-      };
-    });
     return rankByTotal(rows);
-  }, [countingRounds, fieldByRound, indivSort]);
+  }, [countingRounds, fieldByRound, indivSort, bucket, bucketMap, sortRound]);
 
   if (countingRounds.length === 0) return null;
   if (teams.length === 0 && indivStandings.length === 0 && !loading) return null;
@@ -225,7 +270,7 @@ export default function TournamentOverallStandings({
         <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <EmojiEventsIcon fontSize="small" /> Overall Standings
         </Typography>
-        <Stack direction="row" gap={1}>
+        <Stack direction="row" gap={1} flexWrap="wrap">
           {showTeam && (
             <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && setView(v)}>
               <ToggleButton value="team">Team</ToggleButton>
@@ -236,6 +281,18 @@ export default function TournamentOverallStandings({
             <ToggleButtonGroup size="small" exclusive value={indivSort} onChange={(_, v) => v && setIndivSort(v)}>
               <ToggleButton value="gross">Low Gross</ToggleButton>
               <ToggleButton value="net">Low Net</ToggleButton>
+            </ToggleButtonGroup>
+          )}
+          {showingIndividual && Object.keys(bucketMap).length > 0 && (
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={bucket ?? 'all'}
+              onChange={(_, v) => setBucket(v === 'all' ? null : Number(v) as 1 | 2)}
+            >
+              <ToggleButton value="all">All</ToggleButton>
+              <ToggleButton value={1}>Buckets 1 &amp; 2</ToggleButton>
+              <ToggleButton value={2}>Buckets 3 &amp; 4</ToggleButton>
             </ToggleButtonGroup>
           )}
         </Stack>
@@ -255,43 +312,98 @@ export default function TournamentOverallStandings({
               <TableRow>
                 <TableCell>Pos</TableCell>
                 <TableCell>Player</TableCell>
-                {countingRounds.map(r => (
-                  <TableCell key={r.id} align="center">{r.name?.trim() || `R${r.round_number}`}</TableCell>
-                ))}
-                <TableCell align="center" sx={{ fontWeight: indivSort === 'gross' ? 700 : 400 }}>Gross</TableCell>
-                <TableCell align="center" sx={{ fontWeight: indivSort === 'net' ? 700 : 400 }}>Net</TableCell>
+                {countingRounds.map(r => {
+                  const label = r.name?.trim() || `Day ${r.round_number}`;
+                  const active = sortRound === r.id;
+                  return (
+                    <TableCell
+                      key={r.id}
+                      align="center"
+                      onClick={() => setSortRound(active ? null : r.id)}
+                      sx={{
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        fontWeight: active ? 700 : 400,
+                        color: active ? 'primary.main' : 'inherit',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {label}{active ? ' ▲' : ''}
+                    </TableCell>
+                  );
+                })}
+                <TableCell
+                  align="center"
+                  onClick={() => setSortRound(null)}
+                  sx={{
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    fontWeight: sortRound == null && indivSort === 'gross' ? 700 : 400,
+                  }}
+                >
+                  Gross
+                </TableCell>
+                <TableCell
+                  align="center"
+                  onClick={() => setSortRound(null)}
+                  sx={{
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    fontWeight: sortRound == null && indivSort === 'net' ? 700 : 400,
+                  }}
+                >
+                  Net
+                </TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {indivStandings.map(row => (
-                <TableRow key={row.key} hover selected={row.pos === 1}>
-                  <TableCell sx={{ fontWeight: row.pos === 1 ? 700 : 400 }}>
-                    {row.pos == null ? '—' : `${row.tied ? 'T' : ''}${row.pos}`}
-                  </TableCell>
-                  <TableCell>{row.name}</TableCell>
-                  {countingRounds.map(r => (
-                    <TableCell key={r.id} align="center" sx={{ color: 'text.secondary' }}>
-                      {row.perRound[r.id] != null ? row.perRound[r.id] : '—'}
+              {indivStandings.map(row => {
+                const r = row as any;
+                return (
+                  <TableRow key={row.key} hover selected={row.pos === 1}>
+                    <TableCell sx={{ fontWeight: row.pos === 1 ? 700 : 400 }}>
+                      {row.pos == null ? '—' : `${row.tied ? 'T' : ''}${row.pos}`}
                     </TableCell>
-                  ))}
-                  <TableCell align="center" sx={{ fontWeight: indivSort === 'gross' ? 700 : 400 }}>
-                    {(row as any).grossTotal != null
-                      ? (indivSort === 'gross'
-                          ? <Chip size="small" color={row.pos === 1 ? 'success' : 'default'} label={(row as any).grossTotal} />
-                          : (row as any).grossTotal)
-                      : '—'}
-                  </TableCell>
-                  <TableCell align="center" sx={{ fontWeight: indivSort === 'net' ? 700 : 400 }}>
-                    {(row as any).netTotal != null
-                      ? (indivSort === 'net'
-                          ? <Chip size="small" color={row.pos === 1 ? 'success' : 'default'} label={(row as any).netTotal} />
-                          : (row as any).netTotal)
-                      : '—'}
-                  </TableCell>
-                </TableRow>
-              ))}
+                    <TableCell>{row.name}</TableCell>
+                    {countingRounds.map(round => {
+                      const gross = r.perRoundGross[round.id];
+                      const net = r.perRoundNet[round.id];
+                      const active = sortRound === round.id;
+                      const val = indivSort === 'gross' ? gross : net;
+                      return (
+                        <TableCell key={round.id} align="center" sx={{ color: active ? 'inherit' : 'text.secondary' }}>
+                          {active && val != null
+                            ? <Chip size="small" color={row.pos === 1 ? 'success' : 'default'} label={val} />
+                            : val != null
+                              ? `${gross ?? '—'} / ${net ?? '—'}`
+                              : '—'}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell align="center" sx={{ fontWeight: sortRound == null && indivSort === 'gross' ? 700 : 400 }}>
+                      {r.grossTotal != null
+                        ? (sortRound == null && indivSort === 'gross'
+                            ? <Chip size="small" color={row.pos === 1 ? 'success' : 'default'} label={r.grossTotal} />
+                            : r.grossTotal)
+                        : '—'}
+                    </TableCell>
+                    <TableCell align="center" sx={{ fontWeight: sortRound == null && indivSort === 'net' ? 700 : 400 }}>
+                      {r.netTotal != null
+                        ? (sortRound == null && indivSort === 'net'
+                            ? <Chip size="small" color={row.pos === 1 ? 'success' : 'default'} label={r.netTotal} />
+                            : r.netTotal)
+                        : '—'}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
+          {sortRound && (
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              Sorted by {indivSort === 'gross' ? 'gross' : 'net'} score for {countingRounds.find(r => r.id === sortRound)?.name?.trim() || 'this round'} only. Click Gross/Net columns to sort by overall total.
+            </Typography>
+          )}
         </Box>
       ) : (
         <Box sx={{ overflowX: 'auto' }}>
