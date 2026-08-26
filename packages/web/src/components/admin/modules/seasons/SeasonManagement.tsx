@@ -28,7 +28,9 @@ import {
   Warning as WarningIcon,
   PlayArrow as PlayArrowIcon,
   Shuffle as ShuffleIcon,
-  Cancel as CancelIcon
+  Cancel as CancelIcon,
+  EmojiEvents as TrophyIcon,
+  CheckCircle as CheckCircleIcon,
 } from '@mui/icons-material';
 import { Season, DraftService, DiscordService } from '@saps-golf/core';
 import { SeasonResetService } from '@saps-golf/core/services/testdatahelpers/seasonResetService';
@@ -150,6 +152,55 @@ const SeasonManagement: React.FC = () => {
   // Individual season setup state
   const [openIndividualSetup, setOpenIndividualSetup] = useState(false);
   const [selectedSeasonForIndividual, setSelectedSeasonForIndividual] = useState<Season | null>(null);
+
+  // Finalize season state
+  const [openFinalizeDialog, setOpenFinalizeDialog] = useState(false);
+  const [selectedSeasonForFinalize, setSelectedSeasonForFinalize] = useState<Season | null>(null);
+  const [isFinalizing, setIsFinalizing] = useState(false);
+  const [finalizeOverwrite, setFinalizeOverwrite] = useState(true);
+  const [finalizeResult, setFinalizeResult] = useState<{ players: number; teams: number } | null>(null);
+
+  // Finalize season — snapshots team + player recaps
+  const handleOpenFinalizeDialog = (season: Season) => {
+    setSelectedSeasonForFinalize(season);
+    setFinalizeOverwrite(true);
+    setFinalizeResult(null);
+    setOpenFinalizeDialog(true);
+  };
+
+  const handleCloseFinalizeDialog = () => {
+    setOpenFinalizeDialog(false);
+    setSelectedSeasonForFinalize(null);
+    setFinalizeResult(null);
+  };
+
+  const handleExecuteFinalize = async () => {
+    if (!supabase || !selectedSeasonForFinalize) return;
+    setIsFinalizing(true);
+    setFinalizeResult(null);
+    try {
+      // Recomputes every player's index, then snapshots recaps, then stamps
+      // finalized_at — one correctly-ordered transaction (not just the recap).
+      const { error } = await (supabase as any).rpc('finalize_season_complete', {
+        p_season_id: selectedSeasonForFinalize.id,
+        p_overwrite: finalizeOverwrite,
+      });
+      if (error) throw error;
+
+      // Fetch counts for confirmation display
+      const [{ count: playerCount }, { count: teamCount }] = await Promise.all([
+        supabase.from('player_season_recap').select('*', { count: 'exact', head: true }).eq('season_id', selectedSeasonForFinalize.id),
+        supabase.from('team_season_recap').select('*', { count: 'exact', head: true }).eq('season_id', selectedSeasonForFinalize.id),
+      ]);
+      setFinalizeResult({ players: playerCount ?? 0, teams: teamCount ?? 0 });
+      showNotification(`Season finalized: ${playerCount ?? 0} player recaps, ${teamCount ?? 0} team recaps`, 'success');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to finalize season';
+      showNotification(errorMessage, 'error');
+    } finally {
+      setIsFinalizing(false);
+    }
+  };
 
   // Open the dialog for creating or editing a season
   const handleOpenDialog = (season?: Season) => {
@@ -718,6 +769,14 @@ const SeasonManagement: React.FC = () => {
                       color="success"
                     />
                   )}
+                  {row.finalized_at && (
+                    <Chip
+                      label={`Finalized ${new Date(row.finalized_at).toLocaleDateString()}`}
+                      size="small"
+                      color="primary"
+                      variant="outlined"
+                    />
+                  )}
                 </Box>
               </Box>
             ),
@@ -826,6 +885,15 @@ const SeasonManagement: React.FC = () => {
                     Setup Players
                   </Button>
                 )}
+                <Button
+                  variant="outlined"
+                  color="secondary"
+                  size="small"
+                  startIcon={<TrophyIcon />}
+                  onClick={() => handleOpenFinalizeDialog(row)}
+                >
+                  {(row as any).finalized_at ? 'Re-finalize' : 'Finalize'}
+                </Button>
                 {isTestSeason(row.name) && (
                   <Button
                     variant="outlined"
@@ -1308,6 +1376,86 @@ const SeasonManagement: React.FC = () => {
           >
             {isDeleting ? 'Deleting...' : 'Delete Season Permanently'}
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Finalize Season Dialog */}
+      <Dialog open={openFinalizeDialog} onClose={handleCloseFinalizeDialog} maxWidth="sm" fullWidth>
+        <DialogTitle>
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            <TrophyIcon sx={{ mr: 1, color: 'secondary.main' }} />
+            Finalize Season: {selectedSeasonForFinalize?.name}
+          </Box>
+        </DialogTitle>
+        <DialogContent>
+          <Box sx={{ mt: 2 }}>
+            {finalizeResult ? (
+              <Alert severity="success" icon={<CheckCircleIcon />} sx={{ mb: 2 }}>
+                <Typography variant="body2">
+                  <strong>Season finalized successfully!</strong>
+                  <br />
+                  {finalizeResult.players} player recaps and {finalizeResult.teams} team recaps saved.
+                </Typography>
+              </Alert>
+            ) : (
+              <>
+                <Typography variant="body1" gutterBottom>
+                  This recomputes every player's index, snapshots all team and player results into the
+                  season recap tables, and stamps the season as finalized — in one step.
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 2 }}>
+                  Includes: team standings, player stats (wins/losses/ties/points), starting &amp; ending indexes,
+                  tournament rounds, forfeits, last-20 scores, and final rankings (overall &amp; by position).
+                </Typography>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={finalizeOverwrite}
+                      onChange={(e) => setFinalizeOverwrite(e.target.checked)}
+                      color="primary"
+                    />
+                  }
+                  label={
+                    <Box>
+                      <Typography variant="body2" fontWeight="bold">
+                        Overwrite existing recap data
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Deletes and rebuilds all recap rows for this season. Recommended for season-end finalization.
+                      </Typography>
+                    </Box>
+                  }
+                />
+                <Alert severity="info" sx={{ mt: 2 }}>
+                  <Typography variant="body2">
+                    After finalizing, remember to:
+                    <br />
+                    1. <strong>Deactivate</strong> this season (toggle the Active switch)
+                    <br />
+                    2. <strong>Create</strong> the new season and set it Active
+                    <br />
+                    3. Run the <strong>draft</strong> for the new season
+                  </Typography>
+                </Alert>
+              </>
+            )}
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCloseFinalizeDialog}>
+            {finalizeResult ? 'Close' : 'Cancel'}
+          </Button>
+          {!finalizeResult && (
+            <Button
+              onClick={handleExecuteFinalize}
+              variant="contained"
+              color="secondary"
+              disabled={isFinalizing}
+              startIcon={isFinalizing ? undefined : <TrophyIcon />}
+            >
+              {isFinalizing ? 'Finalizing...' : 'Finalize Season'}
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
 

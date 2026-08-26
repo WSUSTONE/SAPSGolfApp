@@ -49,6 +49,7 @@ import {
 } from '@mui/icons-material';
 import { useLeague } from '../contexts/LeagueContext';
 import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
+import PlayerCareerReview from '../components/player/PlayerCareerReview';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import IndexTrendChart, { IndexTrendPoint } from '../components/player/IndexTrendChart';
 import PhotoCropDialog from '../components/player/PhotoCropDialog';
@@ -107,7 +108,8 @@ const PlayerDetails: React.FC = () => {
     slope: number;
     differential_9h: number;
     is_used: boolean;
-    times_counted: number;
+    times_counted: number;   // copies of this nine that made best-N
+    total_copies: number;    // copies to display = the round's 2x/3x weight
   };
 
   type MatchPlayCardRow = {
@@ -127,18 +129,21 @@ const PlayerDetails: React.FC = () => {
   const [indexBreakdown, setIndexBreakdown] = useState<IndexBreakdown | null>(null);
   const [tournamentCard, setTournamentCard] = useState<TournamentCardRow[]>([]);
   const [indexTrend, setIndexTrend] = useState<IndexTrendPoint[]>([]);
-  // Expand each row into times_counted cards (min 1) so a 2x/3x weighted
-  // round visibly reads as multiple scores on the card, matching how many
-  // times it's actually averaged into the index.
+  // Expand each nine into total_copies cards (its 2x/3x weight) so a weighted
+  // round visibly reads as all its copies — 6 for 3x, 4 for 2x. Highlight only
+  // the first `times_counted` copies (the ones that actually made best-N); the
+  // rest show but read as unused.
   const tournamentCardExpanded = useMemo(
     () =>
       tournamentCard.flatMap((row, idx) => {
-        const copies = Math.max(row.times_counted, 1);
-        return Array.from({ length: copies }, (_, copyIdx) => ({
+        const total = Math.max(row.total_copies ?? 1, 1);
+        const used = row.times_counted ?? 0;
+        return Array.from({ length: total }, (_, copyIdx) => ({
           row,
           key: `t-${row.row_id}-${idx}-${copyIdx}`,
           copyNum: copyIdx + 1,
-          totalCopies: copies,
+          totalCopies: total,
+          isUsed: copyIdx < used,
         }));
       }),
     [tournamentCard]
@@ -704,6 +709,10 @@ const PlayerDetails: React.FC = () => {
           <IndexTrendChart points={indexTrend} />
         </Paper>
       )}
+
+      {/* Career Review — multi-season history from player_season_recap */}
+      <PlayerCareerReview playerId={playerId!} />
+
       {/* Edit Contact Info */}
       {(isAdmin || player?.id === profile.id) && (
         <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
@@ -1226,7 +1235,7 @@ const PlayerDetails: React.FC = () => {
                       gap: 1,
                     }}
                   >
-                    {tournamentCardExpanded.map(({ row, key, copyNum, totalCopies }) => (
+                    {tournamentCardExpanded.map(({ row, key, copyNum, totalCopies, isUsed }) => (
                       <Box
                         key={key}
                         sx={{
@@ -1236,7 +1245,7 @@ const PlayerDetails: React.FC = () => {
                           borderRadius: 1,
                           p: 0.75,
                           textAlign: 'center',
-                          backgroundColor: row.is_used ? 'success.light' : 'background.paper',
+                          backgroundColor: isUsed ? 'success.light' : 'background.paper',
                           minHeight: 80,
                           display: 'flex',
                           flexDirection: 'column',
@@ -1251,7 +1260,7 @@ const PlayerDetails: React.FC = () => {
                             sx={{ position: 'absolute', top: -8, right: -4, height: 16, fontSize: '0.55rem', '& .MuiChip-label': { px: 0.5 } }}
                           />
                         )}
-                        <Typography variant="body2" fontWeight="bold" color={row.is_used ? 'success.dark' : 'text.primary'}>
+                        <Typography variant="body2" fontWeight="bold" color={isUsed ? 'success.dark' : 'text.primary'}>
                           {row.differential_9h?.toFixed(1)}
                         </Typography>
                         <Typography variant="caption" color="text.secondary" noWrap>
@@ -1272,7 +1281,7 @@ const PlayerDetails: React.FC = () => {
                         </Typography>
                         {row.round_date && row.source !== 'historical' && (
                           <Typography variant="caption" color="text.secondary" noWrap sx={{ fontSize: '0.65rem' }}>
-                            {format(new Date(row.round_date), 'M/d/yy')}
+                            {format(parseDateLocal(row.round_date)!, 'M/d/yy')}
                           </Typography>
                         )}
                       </Box>

@@ -324,25 +324,25 @@ const DraftGuide: React.FC = () => {
     );
     doc.setTextColor(0);
 
-    // Column definitions
+    // Column definitions -- tournament scores are printed as an expanded
+    // sub-section under each player row instead of a cramped inline column.
     const cols = [
-      { header: 'Player', width: 108, align: 'left' as const },
+      { header: 'Player', width: 120, align: 'left' as const },
       { header: 'Pos', width: 32, align: 'center' as const },
-      { header: 'Start Idx', width: 46, align: 'right' as const },
-      { header: 'Curr Idx', width: 46, align: 'right' as const },
-      { header: 'Matches', width: 42, align: 'center' as const },
+      { header: 'Start Idx', width: 48, align: 'right' as const },
+      { header: 'Curr Idx', width: 48, align: 'right' as const },
+      { header: 'Matches', width: 44, align: 'center' as const },
       { header: 'W', width: 22, align: 'center' as const },
       { header: 'L', width: 22, align: 'center' as const },
       { header: 'T', width: 22, align: 'center' as const },
       { header: 'Forfeits', width: 38, align: 'center' as const },
-      { header: 'Avg Gross', width: 46, align: 'right' as const },
-      { header: 'Avg Net', width: 46, align: 'right' as const },
-      { header: 'Total Pts', width: 46, align: 'right' as const },
-      { header: 'Pts/Match', width: 46, align: 'right' as const },
-      { header: 'Tourn Rd', width: 38, align: 'center' as const },
-      { header: 'Tourn Scores (HCP)', width: 92, align: 'right' as const },
-      { header: 'Tourn Diff', width: 42, align: 'right' as const },
-      { header: 'Tourn Idx', width: 45, align: 'right' as const },
+      { header: 'Avg Gross', width: 50, align: 'right' as const },
+      { header: 'Avg Net', width: 50, align: 'right' as const },
+      { header: 'Total Pts', width: 48, align: 'right' as const },
+      { header: 'Pts/Match', width: 48, align: 'right' as const },
+      { header: 'Tourn Rd', width: 40, align: 'center' as const },
+      { header: 'Tourn Diff', width: 44, align: 'right' as const },
+      { header: 'Tourn Idx', width: 46, align: 'right' as const },
     ];
 
     const colX = [40];
@@ -391,9 +391,6 @@ const DraftGuide: React.FC = () => {
         numFmt(p.total_points, 1),
         numFmt(p.points_per_match, 3),
         String(p.tournament_rounds_played),
-        (p.tournament_season_scores && p.tournament_season_scores.length > 0)
-          ? p.tournament_season_scores.map(r => `${r.gross ?? '-'} (${numFmt(r.diff, 1)})`).join(', ')
-          : '-',
         numFmt(p.tournament_best_diff),
         numFmt(p.tournament_index),
       ];
@@ -405,6 +402,58 @@ const DraftGuide: React.FC = () => {
 
       y += rowHeight;
       rowIdx++;
+
+      // Expanded tournament scores sub-section (always printed in PDF)
+      const seasonScores = p.tournament_season_scores || [];
+      const historyScores = p.last_tournament_scores || [];
+      if (seasonScores.length > 0 || historyScores.length > 0) {
+        const subFontSize = 6.5;
+        const subRowHeight = 12;
+        const indent = 48;
+        const labelX = colX[0] + indent;
+        const tableX = labelX + 60;
+        const tableWidth = colX[colX.length - 1] - tableX;
+
+        // Season tournament scores
+        if (seasonScores.length > 0) {
+          doc.setFontSize(subFontSize);
+          doc.setTextColor(100);
+          if (y > pageHeight - 20) { doc.addPage(); y = 30; }
+          doc.text('Tourn Scores:', labelX, y);
+          const scoreStr = seasonScores.map(r =>
+            `${r.gross ?? '-'} (${numFmt(r.diff, 1)})${r.mult > 1 ? ` ${r.mult}x` : ''}`
+          ).join('  |  ');
+          const wrapped = doc.splitTextToSize(scoreStr, tableWidth);
+          doc.setTextColor(60);
+          wrapped.forEach((line: string) => {
+            if (y > pageHeight - 20) { doc.addPage(); y = 30; }
+            doc.text(line, tableX, y);
+            y += subRowHeight;
+          });
+          doc.setTextColor(0);
+        }
+
+        // 3-year tournament history
+        if (historyScores.length > 0) {
+          doc.setFontSize(subFontSize);
+          doc.setTextColor(100);
+          if (y > pageHeight - 20) { doc.addPage(); y = 30; }
+          doc.text('History:', labelX, y);
+          const histStr = historyScores.map(r =>
+            `${r.date ? new Date(r.date).toLocaleDateString() : '--'} ${r.name}: ${r.gross ?? '-'} diff ${numFmt(r.diff)}`
+          ).join('  |  ');
+          const wrappedHist = doc.splitTextToSize(histStr, tableWidth);
+          doc.setTextColor(60);
+          wrappedHist.forEach((line: string) => {
+            if (y > pageHeight - 20) { doc.addPage(); y = 30; }
+            doc.text(line, tableX, y);
+            y += subRowHeight;
+          });
+          doc.setTextColor(0);
+        }
+
+        doc.setFontSize(fontSize);
+      }
 
       // Page break
       if (y > pageHeight - 30) {
@@ -444,7 +493,6 @@ const DraftGuide: React.FC = () => {
     { key: 'total_points', label: 'Total Pts', align: 'right' },
     { key: 'points_per_match', label: 'Pts/Match', align: 'right' },
     { key: 'tournament_rounds_played', label: 'Tourn Rd', align: 'center' },
-    { key: 'tournament_season_scores', label: 'Tourn Scores (HCP)', align: 'right', sortable: false },
     { key: 'tournament_best_diff', label: 'Tourn Diff', align: 'right' },
     { key: 'tournament_index', label: 'Tourn Idx', align: 'right' },
   ];
@@ -591,21 +639,10 @@ const DraftGuide: React.FC = () => {
                   <TableCell align="right">{numFmt(p.total_points, 1)}</TableCell>
                   <TableCell align="right">{numFmt(p.points_per_match, 3)}</TableCell>
                   <TableCell align="center">{p.tournament_rounds_played}</TableCell>
-                  <TableCell align="right">
-                    {p.tournament_season_scores && p.tournament_season_scores.length > 0 ? (
-                      <span
-                        title={p.tournament_season_scores
-                          .map(r => `${r.name}${r.date ? ` (${new Date(r.date).toLocaleDateString()})` : ''}: gross ${r.gross ?? '-'}, diff ${numFmt(r.diff)}${r.mult > 1 ? ` ·${r.mult}×` : ''}`)
-                          .join('\n')}
-                      >
-                        {p.tournament_season_scores.map(r => `${r.gross ?? '-'} (${numFmt(r.diff, 1)})`).join(', ')}
-                      </span>
-                    ) : '-'}
-                  </TableCell>
                   <TableCell align="right">{numFmt(p.tournament_best_diff)}</TableCell>
                   <TableCell align="right">{numFmt(p.tournament_index)}</TableCell>
                   <TableCell>
-                    {p.last_tournament_scores && p.last_tournament_scores.length > 0 ? (
+                    {(p.tournament_season_scores?.length || 0) > 0 || (p.last_tournament_scores?.length || 0) > 0 ? (
                       <IconButton size="small" onClick={() => setExpandedRow(expandedRow === p.id ? null : p.id)}>
                         {expandedRow === p.id ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}
                       </IconButton>
@@ -616,29 +653,60 @@ const DraftGuide: React.FC = () => {
                   <TableCell colSpan={sortableColumns.length + 1} sx={{ py: 0, borderBottom: expandedRow === p.id ? 1 : 0 }}>
                     <Collapse in={expandedRow === p.id} timeout="auto" unmountOnExit>
                       <Box sx={{ p: 2 }}>
-                        <Typography variant="subtitle2" sx={{ mb: 1 }}>Tournament History (Last 3 Years)</Typography>
-                        <Table size="small">
-                          <TableHead>
-                            <TableRow>
-                              <TableCell>Date</TableCell>
-                              <TableCell>Tournament</TableCell>
-                              <TableCell align="right">Gross</TableCell>
-                              <TableCell align="right">Net</TableCell>
-                              <TableCell align="right">Diff</TableCell>
-                            </TableRow>
-                          </TableHead>
-                          <TableBody>
-                            {(p.last_tournament_scores || []).map((r, i) => (
-                              <TableRow key={i}>
-                                <TableCell>{r.date ? new Date(r.date).toLocaleDateString() : '—'}</TableCell>
-                                <TableCell>{r.name}</TableCell>
-                                <TableCell align="right">{r.gross ?? '-'}</TableCell>
-                                <TableCell align="right">{r.net ?? '-'}</TableCell>
-                                <TableCell align="right">{numFmt(r.diff)}</TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
+                        {p.tournament_season_scores && p.tournament_season_scores.length > 0 && (
+                          <>
+                            <Typography variant="subtitle2" sx={{ mb: 1 }}>Season Tournament Scores</Typography>
+                            <Table size="small" sx={{ mb: 3 }}>
+                              <TableHead>
+                                <TableRow>
+                                  <TableCell>Date</TableCell>
+                                  <TableCell>Tournament</TableCell>
+                                  <TableCell align="right">Gross</TableCell>
+                                  <TableCell align="right">Diff (9h)</TableCell>
+                                  <TableCell align="right">Mult</TableCell>
+                                </TableRow>
+                              </TableHead>
+                              <TableBody>
+                                {p.tournament_season_scores.map((r, i) => (
+                                  <TableRow key={i}>
+                                    <TableCell>{r.date ? new Date(r.date).toLocaleDateString() : '--'}</TableCell>
+                                    <TableCell>{r.name}</TableCell>
+                                    <TableCell align="right">{r.gross ?? '-'}</TableCell>
+                                    <TableCell align="right">{numFmt(r.diff)}</TableCell>
+                                    <TableCell align="right">{r.mult > 1 ? `${r.mult}x` : '-'}</TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </>
+                        )}
+                        {p.last_tournament_scores && p.last_tournament_scores.length > 0 && (
+                          <>
+                            <Typography variant="subtitle2" sx={{ mb: 1 }}>Tournament History (Last 3 Years)</Typography>
+                            <Table size="small">
+                              <TableHead>
+                                <TableRow>
+                                  <TableCell>Date</TableCell>
+                                  <TableCell>Tournament</TableCell>
+                                  <TableCell align="right">Gross</TableCell>
+                                  <TableCell align="right">Net</TableCell>
+                                  <TableCell align="right">Diff</TableCell>
+                                </TableRow>
+                              </TableHead>
+                              <TableBody>
+                                {(p.last_tournament_scores || []).map((r, i) => (
+                                  <TableRow key={i}>
+                                    <TableCell>{r.date ? new Date(r.date).toLocaleDateString() : '--'}</TableCell>
+                                    <TableCell>{r.name}</TableCell>
+                                    <TableCell align="right">{r.gross ?? '-'}</TableCell>
+                                    <TableCell align="right">{r.net ?? '-'}</TableCell>
+                                    <TableCell align="right">{numFmt(r.diff)}</TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </>
+                        )}
                       </Box>
                     </Collapse>
                   </TableCell>

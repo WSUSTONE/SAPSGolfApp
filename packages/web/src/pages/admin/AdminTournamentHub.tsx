@@ -526,7 +526,8 @@ const AdminTournamentHub = () => {
             <Box>
               <Typography variant="subtitle2">Exclude from Handicap Index</Typography>
               <Typography variant="caption" color="text.secondary">
-                When on, submitted scores will not update players' live handicap indexes. Use during active tournaments to prevent mid-round index drift.
+                When on, this tournament's scores <strong>never</strong> count toward player indexes — for practice or test events.
+                In-progress tournaments are already held automatically; their scores fold in once the tournament is marked Completed.
               </Typography>
             </Box>
             <FormControlLabel

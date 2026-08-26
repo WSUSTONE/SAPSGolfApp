@@ -907,27 +907,34 @@ SELECT * FROM update_player_score(
 
 **Usage:** Called when a season starts to prevent mid-season tee changes.
 
-### `finalize_season_recap(p_season_id uuid, p_overwrite boolean default true)`
+### `finalize_season_recap(p_season_id uuid, p_overwrite boolean default false)`
 
 **Returns:** void  
-**Description:** Snapshots team and player results for a season into `team_season_recap` and `player_season_recap` tables. Safe to run multiple times; when `p_overwrite = true` it clears existing recap rows for the season first.
+**Security:** DEFINER (admin-only — checks `is_admin()` via `player_auth_mappings`)  
+**Description:** Snapshots team and player results for a season into `team_season_recap` and `player_season_recap` tables. Uses `INSERT ... ON CONFLICT DO UPDATE` so it's safe to run multiple times. When `p_overwrite = true` it deletes existing recap rows for the season first (clean rebuild).
 
 What it does:
 - Aggregates team metrics from `matches` (matches_played, matches_won, total_points, points_for/against, average_points)
 - Captures roster as JSON array from `team_players` ordered by `position`
 - Ranks teams by total_points desc, then matches_won desc, then points_for desc
-- Aggregates player metrics from `player_matches` within the season (matches_played, W/L/T, total_points, low/avg gross/net, high_points)
+- Aggregates player metrics from `player_matches` within the season using the single-row-per-pair model (both player_id and opponent_id sides, only completed matches)
 - Builds a `last20` JSON array of recent rounds (date, gross, net, points) for each player
-- Sets `ending_index` from `players.index` at time of finalization
+- Computes `starting_index` from `index_change_leaderboard` (falls back to `compute_player_combined_index_as_of` then `players.manual_starting_index`)
+- Sets `ending_index` from `index_change_leaderboard.current_index` (falls back to `players.index`)
+- Computes `index_performance_ratio` = (starting_index + C) / (ending_index + C) using `seasons.index_performance_constant`
+- Computes tournament stats: `forfeits`, `tournament_rounds_played`, `tournament_avg/low_gross`, `tournament_avg/low_net`, `tournament_best_diff`, `tournament_index` (via `compute_player_tournament_index`)
+- Builds `last_tournament_scores` JSON (last 3 seasons of tournament rounds) and `tournament_season_scores` JSON (this season's tournament rounds)
+- Ranks players overall and by position (total_points desc, wins desc, low_net asc)
 
 Notes:
-- matches_played for teams counts weeks where that team recorded a non-zero score (either home_team_score > 0 or away_team_score > 0 for that team).
-- 2025-08-26: Player metrics were fixed to be strictly scoped to the provided season (previously could include out-of-season rows in some edge cases).
+- Admin guard: raises exception 'Admin access required' if caller is not an admin.
+- Default `p_overwrite` changed from `true` to `false` in the v2 migration (20260824).
+- 2026-08-24: Upgraded to match `refresh_player_season_recap` capabilities — added tournament stats, admin guard, `index_change_leaderboard` for index sourcing, and ON CONFLICT upsert.
 
 Usage:
 ```sql
 SELECT public.finalize_season_recap('00000000-0000-0000-0000-000000000000'::uuid);
--- or explicitly
+-- or with overwrite (clean rebuild)
 SELECT public.finalize_season_recap('00000000-0000-0000-0000-000000000000'::uuid, true);
 ```
 
