@@ -48,6 +48,9 @@ export interface Season {
    *  points always accumulate across the full season.
    *  NULL means no split — single standing season. */
   split_week_number?: number | null;
+
+  /** Timestamp when the season was finalized by an admin (null = not yet finalized). */
+  finalized_at?: string | null;
 }
 
 /**
