@@ -35,25 +35,19 @@ export const useActiveBanner = () => {
   useEffect(() => {
     fetchActiveBanner();
 
-    // Subscribe to changes in banner_messages table
-    const subscription = supabase
-      .channel('banner_changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'banner_messages',
-        },
-        () => {
-          // Refetch when banners change
-          fetchActiveBanner();
-        }
-      )
-      .subscribe();
+    // Poll every 5 minutes — banners change infrequently, so a realtime slot
+    // held open on every page by every user is not worth the DB overhead.
+    const interval = setInterval(fetchActiveBanner, 5 * 60 * 1000);
+
+    // Also refresh immediately when the tab becomes visible again after being hidden.
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') fetchActiveBanner();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
-      subscription.unsubscribe();
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [supabase, fetchActiveBanner]);
 
