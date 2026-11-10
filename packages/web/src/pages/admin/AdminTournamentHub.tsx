@@ -268,6 +268,26 @@ const AdminTournamentHub = () => {
     }
   };
 
+  const handleMarkCompleted = async () => {
+    if (!id || !tournament) return;
+    const { error: updateErr } = await supabase
+      .from('tournaments')
+      .update({ status: 'completed' })
+      .eq('id', id);
+    if (updateErr) {
+      setRecalcToast({ open: true, message: updateErr.message, severity: 'error' });
+    } else {
+      setTournament((prev: any) => ({ ...prev, status: 'completed' }));
+      setRecalcToast({
+        open: true,
+        message: tournament.exclude_from_index
+          ? 'Tournament marked as completed. Scores are excluded from indexes (exclude toggle is on).'
+          : 'Tournament marked as completed — scores are now folded into player indexes.',
+        severity: 'success',
+      });
+    }
+  };
+
   const handleToggleExcludeFromIndex = async () => {
     if (!id || !tournament) return;
     const newValue = !tournament.exclude_from_index;
@@ -351,6 +371,17 @@ const AdminTournamentHub = () => {
           )}
         </Box>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          {tournament.status !== 'completed' && (
+            <Button
+              variant="contained"
+              size="small"
+              color="success"
+              startIcon={<TrophyIcon />}
+              onClick={handleMarkCompleted}
+            >
+              Mark as Completed
+            </Button>
+          )}
           <Button
             variant="outlined"
             size="small"
@@ -526,8 +557,8 @@ const AdminTournamentHub = () => {
             <Box>
               <Typography variant="subtitle2">Exclude from Handicap Index</Typography>
               <Typography variant="caption" color="text.secondary">
-                When on, this tournament's scores <strong>never</strong> count toward player indexes — for practice or test events.
-                In-progress tournaments are already held automatically; their scores fold in once the tournament is marked Completed.
+                Turn on to permanently exclude this tournament's scores from handicap indexes (practice or test events only).
+                Leave off for normal tournaments — scores are held until the tournament is marked Completed, then automatically count.
               </Typography>
             </Box>
             <FormControlLabel

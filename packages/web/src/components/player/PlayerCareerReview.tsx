@@ -555,41 +555,89 @@ const PlayerCareerReview: React.FC<PlayerCareerReviewProps> = ({ playerId }) => 
                       />
                     )}
                   </Box>
-                  {teamRecap && (
-                    <Grid container spacing={1} sx={{ mt: 0.5 }}>
-                      <Grid item xs={4} sm={2}>
-                        <Typography variant="caption" color="text.secondary">Team Record</Typography>
-                        <Typography variant="body2">
-                          {teamRecap.matches_won}-{teamRecap.matches_played - teamRecap.matches_won}
-                        </Typography>
-                      </Grid>
-                      <Grid item xs={4} sm={2}>
-                        <Typography variant="caption" color="text.secondary">Team Points</Typography>
-                        <Typography variant="body2">{teamRecap.total_points}</Typography>
-                      </Grid>
-                      <Grid item xs={4} sm={2}>
-                        <Typography variant="caption" color="text.secondary">Avg Pts/Match</Typography>
-                        <Typography variant="body2">
-                          {teamRecap.average_points != null ? teamRecap.average_points.toFixed(2) : '—'}
-                        </Typography>
-                      </Grid>
-                      <Grid item xs={4} sm={2}>
-                        <Typography variant="caption" color="text.secondary">Your Pts</Typography>
-                        <Typography variant="body2" fontWeight="bold">{playerRecap.total_points}</Typography>
-                      </Grid>
-                      <Grid item xs={4} sm={2}>
-                        <Typography variant="caption" color="text.secondary">Your Rank</Typography>
-                        <Typography variant="body2">
-                          {playerRecap.final_rank_overall ? `#${playerRecap.final_rank_overall}` : '—'}
-                        </Typography>
-                      </Grid>
-                      <Grid item xs={4} sm={2}>
-                        <Typography variant="caption" color="text.secondary">Pos Rank</Typography>
-                        <Typography variant="body2">
-                          {playerRecap.final_rank_by_position ? `#${playerRecap.final_rank_by_position}` : '—'}
-                        </Typography>
-                      </Grid>
+                  {/* Player stats — always shown when playerRecap is available */}
+                  <Grid container spacing={1} sx={{ mt: 0.5 }}>
+                    <Grid item xs={4} sm={2}>
+                      <Typography variant="caption" color="text.secondary">Record</Typography>
+                      <Typography variant="body2">
+                        {playerRecap.wins}-{playerRecap.losses}-{playerRecap.ties}
+                      </Typography>
                     </Grid>
+                    <Grid item xs={4} sm={2}>
+                      <Typography variant="caption" color="text.secondary">Points</Typography>
+                      <Typography variant="body2" fontWeight="bold">{playerRecap.total_points}</Typography>
+                    </Grid>
+                    <Grid item xs={4} sm={2}>
+                      <Typography variant="caption" color="text.secondary">PPM</Typography>
+                      <Typography variant="body2">
+                        {playerRecap.points_per_match != null ? playerRecap.points_per_match.toFixed(2) : '—'}
+                      </Typography>
+                    </Grid>
+                    <Grid item xs={4} sm={2}>
+                      <Typography variant="caption" color="text.secondary">Overall Rank</Typography>
+                      <Typography variant="body2">
+                        {playerRecap.final_rank_overall ? `#${playerRecap.final_rank_overall}` : '—'}
+                      </Typography>
+                    </Grid>
+                    <Grid item xs={4} sm={2}>
+                      <Typography variant="caption" color="text.secondary">Pos Rank</Typography>
+                      <Typography variant="body2">
+                        {playerRecap.final_rank_by_position ? `#${playerRecap.final_rank_by_position}` : '—'}
+                      </Typography>
+                    </Grid>
+                    <Grid item xs={4} sm={2}>
+                      <Typography variant="caption" color="text.secondary">Avg Gross</Typography>
+                      <Typography variant="body2">
+                        {playerRecap.avg_gross != null ? playerRecap.avg_gross.toFixed(1) : '—'}
+                      </Typography>
+                    </Grid>
+                    <Grid item xs={4} sm={2}>
+                      <Typography variant="caption" color="text.secondary">Low Gross</Typography>
+                      <Typography variant="body2">{playerRecap.low_gross ?? '—'}</Typography>
+                    </Grid>
+                    <Grid item xs={4} sm={2}>
+                      <Typography variant="caption" color="text.secondary">Low Net</Typography>
+                      <Typography variant="body2">{playerRecap.low_net ?? '—'}</Typography>
+                    </Grid>
+                    <Grid item xs={4} sm={2}>
+                      <Typography variant="caption" color="text.secondary">Matches</Typography>
+                      <Typography variant="body2">{playerRecap.matches_played}</Typography>
+                    </Grid>
+                  </Grid>
+
+                  {/* Team stats — shown only when team_season_recap data is available */}
+                  {teamRecap && (
+                    <Box sx={{ mt: 1, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+                      <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
+                        Team Stats
+                      </Typography>
+                      <Grid container spacing={1}>
+                        <Grid item xs={4} sm={2}>
+                          <Typography variant="caption" color="text.secondary">Team W / GP</Typography>
+                          <Typography variant="body2">
+                            {teamRecap.matches_won} / {teamRecap.matches_played}
+                          </Typography>
+                        </Grid>
+                        <Grid item xs={4} sm={2}>
+                          <Typography variant="caption" color="text.secondary">Team Points</Typography>
+                          <Typography variant="body2">{teamRecap.total_points}</Typography>
+                        </Grid>
+                        <Grid item xs={4} sm={2}>
+                          <Typography variant="caption" color="text.secondary">Pts For</Typography>
+                          <Typography variant="body2">{teamRecap.points_for}</Typography>
+                        </Grid>
+                        <Grid item xs={4} sm={2}>
+                          <Typography variant="caption" color="text.secondary">Pts Against</Typography>
+                          <Typography variant="body2">{teamRecap.points_against}</Typography>
+                        </Grid>
+                        <Grid item xs={4} sm={2}>
+                          <Typography variant="caption" color="text.secondary">Avg Pts/Match</Typography>
+                          <Typography variant="body2">
+                            {teamRecap.average_points != null ? teamRecap.average_points.toFixed(2) : '—'}
+                          </Typography>
+                        </Grid>
+                      </Grid>
+                    </Box>
                   )}
                   {teamRecap?.roster && teamRecap.roster.length > 0 && (
                     <Box sx={{ mt: 1, display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
