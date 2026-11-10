@@ -38,7 +38,8 @@ Use conventional commits: `feat(mobile): ...`, `fix(core): ...`, `chore: ...`
 Scopes: `mobile`, `web`, `core`, or combinations like `mobile,web`
 
 ### Database Migrations
-Full rules: `supabase/MIGRATIONS.md`.
+Step-by-step flow for schema, data and league-rule changes: "Database Changes" in
+[AGENTS.md](AGENTS.md). Full rules: `supabase/MIGRATIONS.md`.
 - Create every schema change with `supabase migration new <name>` (14-digit timestamp version)
 - Apply only with `supabase db push`; never paste migrations into the dashboard SQL editor
 - One-off data fixes, imports and backfills go in `supabase/scripts/`, not migrations
@@ -86,4 +87,4 @@ cd packages/core && npm test
 ## Supabase Types
 
 Generated types live at `packages/core/src/types/supabase.ts`.
-Regenerate after schema changes: `supabase gen types typescript --project-id <id> > packages/core/src/types/supabase.ts`
+Regenerate after schema changes: `supabase gen types typescript --project-id sqqpnlotyyootgdjzqkz --schema public > packages/core/src/types/supabase.ts`
