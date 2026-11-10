@@ -369,11 +369,11 @@ function HeaderRightButtons() {
 const SCREEN_TITLES = {
   Dashboard: 'SAPS Golf',
   Leaderboard: 'Standings',
-  Play: 'My Match',
   Team: 'My Team',
   More: 'More',
   Tournaments: 'Tournaments',
   TournamentDetails: 'Tournament',
+  TournamentDraft: 'Draft',
   TournamentScorecard: 'Match Scorecard',
   TeamsBrowser: 'Teams',
   TeamResults: 'Team Results',
@@ -430,7 +430,6 @@ function HomeStack() {
       <Stack.Screen name="DraftStatus" component={DraftStatusScreen} />
       <Stack.Screen name="DraftPicker" component={DraftPickerScreen} />
       <Stack.Screen name="DraftResults" component={DraftResultsScreen} />
-      <Stack.Screen name="SeasonSignup" component={SeasonSignupScreen} />
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
       {/* Cross-tab targets: Dashboard and TournamentDetails navigate to these */}
       <Stack.Screen name="PlayingGroupScorecard" component={PlayingGroupScorecardScreen} />
@@ -448,7 +447,6 @@ function TeeSheetStack() {
       <Stack.Screen name="WeeklyTeeSheet" component={WeeklyTeeSheetScreen} options={{ title: 'Tee Sheet' }} />
       {/* Cross-tab navigation targets */}
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
-      <Stack.Screen name="Team" component={TeamScreen} />
     </Stack.Navigator>
   );
 }

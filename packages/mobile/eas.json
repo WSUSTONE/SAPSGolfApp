@@ -34,7 +34,8 @@
     "staging-store": {
       "distribution": "store",
       "env": {
-        "APP_VARIANT": "testing"
+        "APP_VARIANT": "testing",
+        "EXPO_PUBLIC_CHATBOT_URL": "https://saps.wsustone.com/.netlify/functions/chatbot-proxy"
       },
       "ios": {
         "resourceClass": "m-medium",
@@ -48,7 +49,8 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "APP_VARIANT": "preview"
+        "APP_VARIANT": "preview",
+        "EXPO_PUBLIC_CHATBOT_URL": "https://saps.wsustone.com/.netlify/functions/chatbot-proxy"
       },
       "ios": {
         "resourceClass": "m-medium",
@@ -74,7 +76,8 @@
     },
     "production": {
       "env": {
-        "APP_VARIANT": "production"
+        "APP_VARIANT": "production",
+        "EXPO_PUBLIC_CHATBOT_URL": "https://saps.wsustone.com/.netlify/functions/chatbot-proxy"
       },
       "ios": {
         "resourceClass": "m-medium"
