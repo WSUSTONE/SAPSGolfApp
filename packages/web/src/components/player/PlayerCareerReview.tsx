@@ -96,6 +96,12 @@ const PlayerCareerReview: React.FC<PlayerCareerReviewProps> = ({ playerId }) => 
   const [recaps, setRecaps] = useState<PlayerRecap[]>([]);
   const [teamRecaps, setTeamRecaps] = useState<TeamRecap[]>([]);
   const [seasons, setSeasons] = useState<Record<string, SeasonInfo>>({});
+  const [historicalTournamentScores, setHistoricalTournamentScores] = useState<
+    { course_nickname: string; gross_score: number; differential: number; round_number: number }[]
+  >([]);
+  const [liveTournamentRounds, setLiveTournamentRounds] = useState<
+    { tournament_name: string; round_date: string | null; gross_total: number; differential: number | null; season_id: string | null }[]
+  >([]);
 
   useEffect(() => {
     const loadData = async () => {
@@ -114,8 +120,46 @@ const PlayerCareerReview: React.FC<PlayerCareerReviewProps> = ({ playerId }) => 
         const playerRecaps = (recapData as unknown as PlayerRecap[]) || [];
         setRecaps(playerRecaps);
 
-        // Fetch season info for all seasons the player has recaps for
-        const seasonIds = [...new Set(playerRecaps.map(r => r.season_id))];
+        // Fetch historical tournament scores (pre-app rounds, no season FK)
+        const { data: histData } = await supabase
+          .from('historical_tournament_scores')
+          .select('course_nickname, gross_score, differential, round_number')
+          .eq('player_id', playerId)
+          .order('round_number', { ascending: true });
+        setHistoricalTournamentScores((histData as any) || []);
+
+        // Fetch live tournament rounds directly — round_results may belong to a
+        // different season_id than the season a player's recap was finalized for,
+        // so the recap's tournament_season_scores can be missing rounds.
+        const { data: liveRoundData } = await supabase
+          .from('tournament_round_results')
+          .select(`
+            gross_total,
+            differential,
+            holes_completed,
+            tournaments ( name, season_id ),
+            tournament_rounds ( date )
+          `)
+          .eq('player_id', playerId)
+          .in('holes_completed', [9, 18])
+          .not('differential', 'is', null);
+        setLiveTournamentRounds(
+          ((liveRoundData as any) || []).map((r: any) => ({
+            tournament_name: r.tournaments?.name ?? '—',
+            round_date: r.tournament_rounds?.date ?? null,
+            gross_total: r.gross_total,
+            differential: r.holes_completed === 18
+              ? (r.differential != null ? Math.round(r.differential / 2 * 100) / 100 : null)
+              : r.differential,
+            season_id: r.tournaments?.season_id ?? null,
+          }))
+        );
+
+        // Fetch season info for all seasons (recaps + live rounds)
+        const liveSeasonIds = ((liveRoundData as any) || [])
+          .map((r: any) => r.tournaments?.season_id)
+          .filter(Boolean) as string[];
+        const seasonIds = [...new Set([...playerRecaps.map(r => r.season_id), ...liveSeasonIds])];
         if (seasonIds.length > 0) {
           const { data: seasonData, error: seasonErr } = await supabase
             .from('seasons')
@@ -159,7 +203,15 @@ const PlayerCareerReview: React.FC<PlayerCareerReviewProps> = ({ playerId }) => 
     const totalTies = recaps.reduce((s, r) => s + r.ties, 0);
     const totalPoints = recaps.reduce((s, r) => s + r.total_points, 0);
     const totalForfeits = recaps.reduce((s, r) => s + r.forfeits, 0);
-    const totalTournamentRounds = recaps.reduce((s, r) => s + r.tournament_rounds_played, 0);
+    // Count recap rounds + live rounds not already in any recap + historical
+    const recapRoundCount = recaps.reduce((s, r) => s + r.tournament_rounds_played, 0);
+    const recapTournamentKeys = new Set(
+      recaps.flatMap(r => (r.tournament_season_scores ?? []).map(s => `${s.name}|${s.date ?? ''}`))
+    );
+    const liveOnlyCount = liveTournamentRounds.filter(
+      r => !recapTournamentKeys.has(`${r.tournament_name}|${r.round_date ?? ''}`)
+    ).length;
+    const totalTournamentRounds = recapRoundCount + liveOnlyCount + historicalTournamentScores.length;
     const bestRank = recaps.reduce((best, r) => {
       if (r.final_rank_overall == null) return best;
       if (best == null || r.final_rank_overall < best) return r.final_rank_overall;
@@ -190,15 +242,22 @@ const PlayerCareerReview: React.FC<PlayerCareerReviewProps> = ({ playerId }) => 
       lowNet,
       winPct: Math.round(winPct * 10) / 10,
     };
-  }, [recaps]);
+  }, [recaps, historicalTournamentScores, liveTournamentRounds]);
 
-  // All tournament scores across seasons (from last_tournament_scores JSON)
+  // All tournament scores: recap snapshots + live round_results (fills gaps
+  // when recap was finalized before rounds were assigned to that season) +
+  // historical pre-app rounds.
   const allTournamentScores = useMemo(() => {
     const scores: { seasonName: string; date: string | null; name: string; gross: number; net: number | null; diff: number; mult: number }[] = [];
+
+    // 1. Recap snapshots (frozen at finalize time)
+    const recapKeys = new Set<string>();
     recaps.forEach(r => {
       const seasonName = seasons[r.season_id]?.name || 'Unknown';
       if (r.tournament_season_scores) {
         r.tournament_season_scores.forEach(s => {
+          const key = `${s.name}|${s.date ?? ''}`;
+          recapKeys.add(key);
           scores.push({
             seasonName,
             date: s.date,
@@ -211,15 +270,47 @@ const PlayerCareerReview: React.FC<PlayerCareerReviewProps> = ({ playerId }) => 
         });
       }
     });
-    // Sort by date desc, nulls last
+
+    // 2. Live rounds not already captured in any recap snapshot
+    liveTournamentRounds.forEach(r => {
+      const key = `${r.tournament_name}|${r.round_date ?? ''}`;
+      if (!recapKeys.has(key)) {
+        scores.push({
+          seasonName: (r.season_id && seasons[r.season_id]?.name) || 'Unknown Season',
+          date: r.round_date,
+          name: r.tournament_name,
+          gross: r.gross_total,
+          net: null,
+          diff: r.differential ?? 0,
+          mult: 1,
+        });
+      }
+    });
+
+    // 3. Historical pre-app rounds
+    historicalTournamentScores.forEach(h => {
+      scores.push({
+        seasonName: 'Historical',
+        date: null,
+        name: h.course_nickname,
+        gross: h.gross_score,
+        net: null,
+        diff: h.differential,
+        mult: 1,
+      });
+    });
+
+    // Sort by date desc, nulls (historical) last.
+    // Append a time component before parsing to avoid UTC-midnight off-by-one in
+    // timezones west of UTC (bare YYYY-MM-DD strings are treated as UTC by Date).
     scores.sort((a, b) => {
       if (!a.date && !b.date) return 0;
       if (!a.date) return 1;
       if (!b.date) return -1;
-      return new Date(b.date).getTime() - new Date(a.date).getTime();
+      return new Date(b.date + 'T12:00:00').getTime() - new Date(a.date + 'T12:00:00').getTime();
     });
     return scores;
-  }, [recaps, seasons]);
+  }, [recaps, seasons, liveTournamentRounds, historicalTournamentScores]);
 
   // Team history: for each recap, find the matching team recap
   const teamHistory = useMemo(() => {
@@ -497,11 +588,20 @@ const PlayerCareerReview: React.FC<PlayerCareerReviewProps> = ({ playerId }) => 
                   {allTournamentScores.map((s, idx) => (
                     <TableRow key={idx} hover>
                       <TableCell>
-                        {s.date ? new Date(s.date).toLocaleDateString() : '—'}
+                        {s.date ? new Date(s.date + 'T12:00:00').toLocaleDateString() : '—'}
                       </TableCell>
                       <TableCell>{s.name}</TableCell>
                       <TableCell>
-                        <Typography variant="caption" color="text.secondary">{s.seasonName}</Typography>
+                        <Typography
+                          variant="caption"
+                          color={
+                            s.seasonName === 'Historical' ? 'warning.main' :
+                            s.seasonName === 'Live' ? 'info.main' :
+                            'text.secondary'
+                          }
+                        >
+                          {s.seasonName}
+                        </Typography>
                       </TableCell>
                       <TableCell align="center">
                         <Typography variant="body2" fontWeight="medium">{s.gross}</Typography>

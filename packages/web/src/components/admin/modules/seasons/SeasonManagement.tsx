@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { 
-  Box, 
-  Typography, 
-  Button, 
-  TextField, 
-  Grid, 
+import {
+  Box,
+  Typography,
+  Button,
+  TextField,
+  Grid,
   IconButton,
   FormControlLabel,
   Switch,
@@ -17,6 +17,7 @@ import {
   Autocomplete,
   alpha,
   Chip,
+  Tooltip,
   type Theme,
 } from '@mui/material';
 import { 
@@ -885,15 +886,30 @@ const SeasonManagement: React.FC = () => {
                     Setup Players
                   </Button>
                 )}
-                <Button
-                  variant="outlined"
-                  color="secondary"
-                  size="small"
-                  startIcon={<TrophyIcon />}
-                  onClick={() => handleOpenFinalizeDialog(row)}
-                >
-                  {(row as any).finalized_at ? 'Re-finalize' : 'Finalize'}
-                </Button>
+                {(() => {
+                  const seasonEnded = !row.end_date || new Date(row.end_date) <= new Date();
+                  const alreadyFinalized = !!(row as any).finalized_at;
+                  const label = alreadyFinalized ? 'Re-finalize' : 'Finalize';
+                  const tooltipMsg = seasonEnded
+                    ? (alreadyFinalized ? 'Rebuild the season recap snapshot' : 'Snapshot final standings and stats')
+                    : `Season ends ${new Date(row.end_date!).toLocaleDateString()} — unavailable until then`;
+                  return (
+                    <Tooltip title={tooltipMsg}>
+                      <span>
+                        <Button
+                          variant="outlined"
+                          color="secondary"
+                          size="small"
+                          startIcon={<TrophyIcon />}
+                          disabled={!seasonEnded}
+                          onClick={() => handleOpenFinalizeDialog(row)}
+                        >
+                          {label}
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  );
+                })()}
                 {isTestSeason(row.name) && (
                   <Button
                     variant="outlined"
