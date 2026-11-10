@@ -187,7 +187,6 @@ function App() {
           <Route path="/how-tos/player-quick-start" element={<PlayerQuickStart />} />
           <Route path="/flyers" element={<Flyers />} />
           {features.teamDraft && <Route path="/draft/:draftId" element={<DraftView />} />}
-          {features.teamDraft && <Route path="/admin/draft/:draftId" element={<DraftView />} />}
           {pages.seasonSignup && <Route path="/season" element={<Season />} />}
           <Route path="/tournament-signup" element={<TournamentSignup />} />
           <Route path="/tournament-draft/:tournamentId" element={<TournamentDraftView />} />
