@@ -542,6 +542,15 @@ export default function PlayerSetupScreen({ navigation }) {
             )}
           </View>
         )}
+
+        {/* Always-visible escape hatch — user may have signed in with wrong account */}
+        <TouchableOpacity
+          style={styles.signOutLink}
+          onPress={signOut}
+          disabled={isSubmitting}
+        >
+          <Text style={styles.signOutLinkText}>Sign out</Text>
+        </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -699,6 +708,15 @@ const makeStyles = (colors) => StyleSheet.create({
   textButtonText: {
     color: colors.primary,
     fontSize: 14,
+  },
+  signOutLink: {
+    alignItems: 'center',
+    paddingVertical: 16,
+    marginTop: 8,
+  },
+  signOutLinkText: {
+    color: colors.textLight,
+    fontSize: 13,
   },
   errorContainer: {
     backgroundColor: colors.error + '22',

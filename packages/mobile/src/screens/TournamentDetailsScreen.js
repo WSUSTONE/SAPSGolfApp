@@ -1009,7 +1009,9 @@ export default function TournamentDetailsScreen({ route, navigation }) {
     );
   }
 
-  const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+  const computedStatus = tournament.status === 'completed'
+    ? 'completed'
+    : computeTournamentStatus(tournament.start_date, tournament.end_date);
   const statusConfig = getStatusConfig(computedStatus);
   const availableTabs = getAvailableTabs();
 
@@ -1293,7 +1295,9 @@ function OverviewTab({
 }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+  const computedStatus = tournament.status === 'completed'
+    ? 'completed'
+    : computeTournamentStatus(tournament.start_date, tournament.end_date);
   const statusConfig = getStatusConfig(computedStatus);
   const isTeamCup = tournament.format_subtype === 'team_cup_play';
   const isHorseRace = tournament.format_subtype === 'horse_race';

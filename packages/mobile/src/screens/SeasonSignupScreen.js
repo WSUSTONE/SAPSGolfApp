@@ -219,7 +219,7 @@ export default function SeasonSignupScreen({ navigation }) {
           .from('seasons')
           .select('id, name, start_date, end_date, is_active')
           .eq('is_active', true)
-          .gte('start_date', currentDate)
+          .gte('end_date', currentDate)
           .order('start_date', { ascending: true });
 
         if (fetchError) throw fetchError;
