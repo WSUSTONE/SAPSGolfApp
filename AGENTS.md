@@ -38,13 +38,48 @@ Use conventional commits: `feat(mobile): ...`, `fix(core): ...`, `chore: ...`
 
 Common scopes: `mobile`, `web`, `core`, `mobile,web`, `core,mobile`
 
-### Database Rules
+### Database Changes
 
-- Every schema change gets a migration created with `supabase migration new <name>` (14-digit timestamp version). Rules: `supabase/MIGRATIONS.md`
-- Apply migrations only with `supabase db push`, never the dashboard SQL editor
-- One-off data fixes/backfills go in `supabase/scripts/`, not `supabase/migrations/`
-- RPCs that write shared data must use `SECURITY DEFINER` to bypass RLS
-- Always add `GRANT EXECUTE ON FUNCTION ... TO authenticated`
+Production is Supabase project `sqqpnlotyyootgdjzqkz`. `supabase/migrations/` must always
+match what production has applied; `supabase migration list` should show local = remote.
+Details and the league settings keys: `supabase/MIGRATIONS.md`.
+
+**Schema change** (tables, columns, functions, policies, grants):
+1. Branch from an up-to-date `master`.
+2. `supabase migration new <short_snake_case_name>`, then write the SQL in the new file.
+   To change an existing function, start from its latest definition (newest migration that
+   defines it, else `20261110000000_baseline.sql`) and use `CREATE OR REPLACE FUNCTION`.
+3. Check locally: `./scripts/check-migrations.sh`, then `supabase db reset` (needs Docker).
+4. Update `packages/core/docs/db-schema.md`. If the apps use what changed, regenerate types:
+   `supabase gen types typescript --project-id sqqpnlotyyootgdjzqkz --schema public > packages/core/src/types/supabase.ts`
+5. Open a PR. CI checks migration names and rebuilds the database from scratch.
+6. After merge, from a `master` checkout: `supabase db push --dry-run`, then `supabase db push`.
+   If the CLI fails with "login role status 403", `export SUPABASE_DB_PASSWORD=...` first.
+7. Confirm `supabase migration list` shows the new version on both sides.
+
+**Data change** (backfill, repair, import, one-off fix):
+- Write it as `supabase/scripts/<YYYYMMDD>_<name>.sql`, safe to re-run, inside `BEGIN; ... COMMIT;`.
+- Run it once against production with `psql`, and commit the script as a record. It is not a migration.
+
+**League rule change** (index multiplier, best-N, 9-hole cap, timezone, default tees):
+- Rules live in `public.leagues.config` (row `slug = 'saps'`), not in function bodies.
+- To change a value: update that row with a script as above, and update `supabase/seed/saps/league.sql` to match.
+- To add a rule: a migration that reads it with `league_setting_int/numeric/text(path, default)`,
+  where the default is the current behaviour, plus the key in `league.sql` and `MIGRATIONS.md`.
+
+**Reference data** (courses, tees, `course_data`): edit `supabase/seed/saps/courses.sql`, and apply the
+same change to production with a script.
+
+**Never:**
+- Change the schema from the dashboard SQL editor.
+- Edit a migration that has already been pushed.
+- Run anything in `supabase/migrations_archive/`.
+- Commit keys or passwords.
+
+**Function rules:**
+- RPCs that write shared data must use `SECURITY DEFINER` to bypass RLS.
+- Always add `GRANT EXECUTE ON FUNCTION ... TO authenticated`.
+- Admin checks use `public.is_admin(player_id)` via `player_auth_mappings`; `is_admin()` with no args checks the JWT role.
 
 ### Critical: Scores Table Positional Columns
 
