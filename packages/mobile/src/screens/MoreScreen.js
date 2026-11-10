@@ -53,9 +53,15 @@ export default function MoreScreen({ navigation }) {
             icon="👤"
             label="My Profile"
             onPress={() => go('PlayerDetails', { playerId: player.id, playerName: player.name, isOwnProfile: true })}
-            last
           />
         )}
+        <Row
+          icon="🔔"
+          label="Notifications"
+          badge={unreadCount > 0 ? unreadCount : undefined}
+          onPress={() => go('Notifications')}
+          last
+        />
       </View>
 
       {/* League */}
@@ -63,7 +69,8 @@ export default function MoreScreen({ navigation }) {
       <View style={styles.section}>
         <Row icon="🏆" label="Tournaments" onPress={() => go('Tournaments')} />
         <Row icon="📈" label="Index Performance" onPress={() => go('IndexPerformance')} />
-        <Row icon="�" label="Player Directory" onPress={() => go('PlayerDirectory')} />
+        <Row icon="👥" label="Player Directory" onPress={() => go('PlayerDirectory')} />
+        <Row icon="📋" label="Season Signup" onPress={() => go('SeasonSignup')} />
         <Row icon="📚" label="Rules & Bylaws" onPress={() => go('RulesAndBylaws')} last />
       </View>
 
