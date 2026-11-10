@@ -259,6 +259,7 @@ const SeasonTeeMappings: React.FC = () => {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [tees, setTees] = useState<Tee[]>([]);
+  const [teesLoaded, setTeesLoaded] = useState(false);
   const [selectedSeason, setSelectedSeason] = useState<string>('');
   const [mappings, setMappings] = useState<SeasonTeeMapping[]>([]);
   const [loading, setLoading] = useState(true);
@@ -328,10 +329,12 @@ const SeasonTeeMappings: React.FC = () => {
 
       console.log('Tees loaded for course:', courseId, data);
       setTees(data || []);
+      setTeesLoaded(true);
     } catch (err: any) {
       console.error('Error loading tees for course:', err);
       setError(err.message || 'Failed to load tees for course');
       setTees([]);
+      setTeesLoaded(true);
     }
   };
 
@@ -495,7 +498,7 @@ const SeasonTeeMappings: React.FC = () => {
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}
       
-      {tees.length === 0 && !loading && (
+      {tees.length === 0 && teesLoaded && !loading && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           <Typography variant="body2">
             <strong>No tees found in the system!</strong>
