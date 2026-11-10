@@ -312,7 +312,13 @@ export default function TeamScreen({ navigation, route }) {
 
         {/* Team Players */}
         <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground }]}>
-          {teamPlayers.map(renderPlayerRow)}
+          {teamPlayers.length === 0 ? (
+            <Text style={[CommonStyles.text, { color: colors.textSecondary, textAlign: 'center', paddingVertical: Spacing.md }]}>
+              No players on this team yet.
+            </Text>
+          ) : (
+            teamPlayers.map(renderPlayerRow)
+          )}
         </View>
 
         {/* Action Buttons */}

@@ -269,7 +269,6 @@ export default function TeamsBrowserScreen({ navigation, route }) {
           name: team.name,
           playerCount: displayNames.length,
           isCurrentTeam: team.id === playerActualTeamId,
-          isBeingViewed: team.id === currentTeamId,
           playerNames: displayNames.slice(0, 3),
         };
       }) || [];
