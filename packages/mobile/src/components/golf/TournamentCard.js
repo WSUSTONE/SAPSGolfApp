@@ -43,7 +43,9 @@ export default function TournamentCard({ tournament, onPress }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   
-  const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+  const computedStatus = tournament.status === 'completed'
+    ? 'completed'
+    : computeTournamentStatus(tournament.start_date, tournament.end_date);
   const statusConfig = getStatusConfig(computedStatus, colors);
   const scoringLabel = ScoringTypeLabels[tournament.scoring_type] || tournament.scoring_type;
   

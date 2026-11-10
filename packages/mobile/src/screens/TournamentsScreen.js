@@ -73,7 +73,10 @@ export default function TournamentsScreen({ navigation }) {
     
     // Filter by status
     if (statusFilter !== 'all') {
-      result = result.filter(t => computeTournamentStatus(t.start_date, t.end_date) === statusFilter);
+      result = result.filter(t => {
+        const effective = t.status === 'completed' ? 'completed' : computeTournamentStatus(t.start_date, t.end_date);
+        return effective === statusFilter;
+      });
     }
     
     // Filter by search query
