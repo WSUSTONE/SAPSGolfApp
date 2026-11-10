@@ -93,7 +93,6 @@ async function buildPersonaContext(personaDefinition) {
 export async function handler(event) {
   console.log("[CHATBOT] Function invoked");
   console.log("[CHATBOT] API Key present:", !!process.env.GROQ_API_KEY);
-  console.log("[CHATBOT] API Key length:", process.env.GROQ_API_KEY?.length || 0);
   
   if (!process.env.GROQ_API_KEY || !process.env.GROQ_API_KEY.trim()) {
     console.error('[CHATBOT] Missing GROQ_API_KEY environment variable');

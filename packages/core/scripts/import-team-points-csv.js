@@ -38,11 +38,14 @@ const supabaseUrl = process.env.SUPABASE_URL ||
                    'https://sqqpnlotyyootgdjzqkz.supabase.co';
 
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ||
-                          process.env.SUPABASE_SERVICE_KEY ||
-                          // Use provided service role key
-                          'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcXBubG90eXlvb3RnZGp6cWt6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NjIxNjczNywiZXhwIjoyMDYxNzkyNzM3fQ.B1SAPTAKDJKdC1m8u6k2oEC5yWGN-cu6oVOnS62w3dY';
+                          process.env.SUPABASE_SERVICE_KEY ;
 console.log(`🔗 Connecting to Supabase: ${supabaseUrl}`);
 console.log(`🔑 Using SERVICE ROLE key`);
+if (!supabaseUrl || !supabaseServiceKey) {
+  console.error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in packages/core/.env');
+  process.exit(1);
+}
+
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 /**
