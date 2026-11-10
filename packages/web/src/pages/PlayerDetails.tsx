@@ -381,9 +381,9 @@ const PlayerDetails: React.FC = () => {
     loadPlayerData();
   }, [playerId, playerService]);
 
-  // Handle back navigation
+  // Handle back navigation — use explicit URL so direct links don't exit the app
   const handleBack = () => {
-    navigate(-1);
+    navigate('/players');
   };
 
   // Validate the picked file, then open the crop dialog. The actual upload

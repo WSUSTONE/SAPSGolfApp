@@ -69,7 +69,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                 <Button 
                   size="small" 
                   variant="outlined"
-                  onClick={() => navigate(`/matches/${match.id}`)}
+                  onClick={() => navigate(`/matchDetails/${match.id}`)}
                 >
                   View Details
                 </Button>

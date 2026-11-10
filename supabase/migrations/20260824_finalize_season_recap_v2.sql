@@ -173,6 +173,7 @@ BEGIN
     WHERE m.season_id = p_season_id
       AND m.status = 'completed'
       AND pm.gross_score IS NOT NULL
+      AND pm.gross_score > 0
     UNION ALL
     SELECT
       pm.opponent_id AS player_id,
@@ -186,6 +187,7 @@ BEGIN
     WHERE m.season_id = p_season_id
       AND m.status = 'completed'
       AND pm.opponent_gross_score IS NOT NULL
+      AND pm.opponent_gross_score > 0
   ), last20 AS (
     SELECT
       player_id,
@@ -352,17 +354,17 @@ BEGIN
         WHEN ps.player_id = pb.player_id THEN ps.points
         WHEN ps.opponent_id = pb.player_id THEN ps.opponent_points
         ELSE 0 END) AS total_points,
-      MIN(CASE WHEN ps.player_id = pb.player_id AND ps.player_absent = false THEN ps.gross_score
-           WHEN ps.opponent_id = pb.player_id AND ps.opponent_absent = false THEN ps.opponent_gross_score
+      MIN(CASE WHEN ps.player_id = pb.player_id AND ps.player_absent = false AND COALESCE(ps.gross_score, 0) > 0 THEN ps.gross_score
+           WHEN ps.opponent_id = pb.player_id AND ps.opponent_absent = false AND COALESCE(ps.opponent_gross_score, 0) > 0 THEN ps.opponent_gross_score
            ELSE NULL END) AS low_gross,
-      MIN(CASE WHEN ps.player_id = pb.player_id AND ps.player_absent = false THEN ps.net_score
-           WHEN ps.opponent_id = pb.player_id AND ps.opponent_absent = false THEN ps.opponent_net_score
+      MIN(CASE WHEN ps.player_id = pb.player_id AND ps.player_absent = false AND COALESCE(ps.gross_score, 0) > 0 THEN ps.net_score
+           WHEN ps.opponent_id = pb.player_id AND ps.opponent_absent = false AND COALESCE(ps.opponent_gross_score, 0) > 0 THEN ps.opponent_net_score
            ELSE NULL END) AS low_net,
-      AVG(CASE WHEN ps.player_id = pb.player_id AND ps.player_absent = false THEN ps.gross_score
-           WHEN ps.opponent_id = pb.player_id AND ps.opponent_absent = false THEN ps.opponent_gross_score
+      AVG(CASE WHEN ps.player_id = pb.player_id AND ps.player_absent = false AND COALESCE(ps.gross_score, 0) > 0 THEN ps.gross_score
+           WHEN ps.opponent_id = pb.player_id AND ps.opponent_absent = false AND COALESCE(ps.opponent_gross_score, 0) > 0 THEN ps.opponent_gross_score
            ELSE NULL END)::numeric(6,3) AS avg_gross,
-      AVG(CASE WHEN ps.player_id = pb.player_id AND ps.player_absent = false THEN ps.net_score
-           WHEN ps.opponent_id = pb.player_id AND ps.opponent_absent = false THEN ps.opponent_net_score
+      AVG(CASE WHEN ps.player_id = pb.player_id AND ps.player_absent = false AND COALESCE(ps.gross_score, 0) > 0 THEN ps.net_score
+           WHEN ps.opponent_id = pb.player_id AND ps.opponent_absent = false AND COALESCE(ps.opponent_gross_score, 0) > 0 THEN ps.opponent_net_score
            ELSE NULL END)::numeric(6,3) AS avg_net,
       MAX(CASE WHEN ps.player_id = pb.player_id THEN ps.points
            WHEN ps.opponent_id = pb.player_id THEN ps.opponent_points

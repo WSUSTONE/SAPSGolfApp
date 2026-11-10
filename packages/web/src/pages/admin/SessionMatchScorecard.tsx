@@ -1429,7 +1429,7 @@ const SessionMatchScorecard: React.FC = () => {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <Button
             startIcon={<ArrowBackIcon />}
-            onClick={() => navigate(-1)}
+            onClick={() => navigate(tournamentId ? `/admin/tournaments/${tournamentId}/rounds` : '/admin/tournaments')}
           >
             Back
           </Button>

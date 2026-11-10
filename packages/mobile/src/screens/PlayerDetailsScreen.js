@@ -307,15 +307,15 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       setIsLoading(true);
       setError(null);
 
-      // First get the active season
+      // First get the active season (maybeSingle so off-season returns null, not an error)
       const activeSeasonRes = await supabase
         .from('seasons')
         .select('id')
         .eq('is_active', true)
         .limit(1)
-        .single();
+        .maybeSingle();
 
-      const activeSeasonId = activeSeasonRes.data?.id;
+      const activeSeasonId = activeSeasonRes.data?.id ?? null;
       setSeasonId(activeSeasonId);
 
       // Then fetch player data

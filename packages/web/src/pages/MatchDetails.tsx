@@ -735,8 +735,8 @@ const MatchDetailsPage: React.FC = () => {
     return (
       <Box p={3}>
         <Typography color="error">Error: {error.message}</Typography>
-        <Button startIcon={<ArrowBack />} onClick={() => navigate(-1)} sx={{ mt: 2 }}>
-          
+        <Button startIcon={<ArrowBack />} onClick={() => navigate('/schedule')} sx={{ mt: 2 }}>
+          Back to Schedule
         </Button>
       </Box>
     );
