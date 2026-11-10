@@ -59,7 +59,7 @@ import { MenuProvider, useMenu } from './src/contexts/MenuContext';
 import { ROOT_TAB_SCREENS } from './src/navigation/rootScreens';
 import { AdminModeToggle } from './src/components/common/AdminModeToggle';
 import GlobalMenu from './src/components/ui/GlobalMenu';
-import { navigationRef } from './src/navigation/navigationRef';
+import { navigationRef, navigateToScreen } from './src/navigation/navigationRef';
 import { Provider as PaperProvider } from 'react-native-paper';
 import { ChatProvider, useChatContext } from './src/contexts/ChatContext';
 import { notificationService } from './src/services/notificationService';
@@ -337,7 +337,7 @@ function NotificationsHeaderButton() {
 
   return (
     <Pressable
-      onPress={() => navigation.navigate('Notifications')}
+      onPress={() => navigateToScreen('Notifications')}
       accessibilityLabel={`Notifications ${unreadCount > 0 ? `(${unreadCount} unread)` : ''}`}
     >
       <Text style={styles.headerIcon}>🔔</Text>
@@ -369,11 +369,11 @@ function HeaderRightButtons() {
 const SCREEN_TITLES = {
   Dashboard: 'SAPS Golf',
   Leaderboard: 'Standings',
-  Play: 'My Match',
   Team: 'My Team',
   More: 'More',
   Tournaments: 'Tournaments',
   TournamentDetails: 'Tournament',
+  TournamentDraft: 'Draft',
   TournamentScorecard: 'Match Scorecard',
   TeamsBrowser: 'Teams',
   TeamResults: 'Team Results',
@@ -430,7 +430,6 @@ function HomeStack() {
       <Stack.Screen name="DraftStatus" component={DraftStatusScreen} />
       <Stack.Screen name="DraftPicker" component={DraftPickerScreen} />
       <Stack.Screen name="DraftResults" component={DraftResultsScreen} />
-      <Stack.Screen name="SeasonSignup" component={SeasonSignupScreen} />
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
       {/* Cross-tab targets: Dashboard and TournamentDetails navigate to these */}
       <Stack.Screen name="PlayingGroupScorecard" component={PlayingGroupScorecardScreen} />
@@ -448,7 +447,6 @@ function TeeSheetStack() {
       <Stack.Screen name="WeeklyTeeSheet" component={WeeklyTeeSheetScreen} options={{ title: 'Tee Sheet' }} />
       {/* Cross-tab navigation targets */}
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
-      <Stack.Screen name="Team" component={TeamScreen} />
     </Stack.Navigator>
   );
 }
@@ -487,6 +485,7 @@ function MoreStack() {
       <Stack.Screen name="TournamentDraft" component={TournamentDraftScreen} />
       <Stack.Screen name="PlayingGroupScorecard" component={PlayingGroupScorecardScreen} />
       <Stack.Screen name="TeamScorecard" component={TeamScorecardScreen} />
+      <Stack.Screen name="TournamentScorecard" component={TournamentScorecardScreen} />
       <Stack.Screen name="PlayerDirectory" component={PlayerDirectoryScreen} />
       <Stack.Screen name="IndexPerformance" component={IndexPerformanceScreen} options={{ title: 'Index Performance' }} />
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />

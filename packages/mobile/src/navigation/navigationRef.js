@@ -8,6 +8,7 @@ export function navigate(name, params) {
   }
 }
 
+
 // Screens that live inside a specific tab's stack. A bare navigate() only
 // resolves screens reachable from the *current* tab, so navigating to one of
 // these from elsewhere (e.g. the global menu, which may be open on any tab)
@@ -47,7 +48,11 @@ export function navigateToScreen(name, params) {
   if (!navigationRef.isReady()) return;
   const tab = SCREEN_TO_TAB[name];
   if (tab) {
-    navigationRef.navigate(tab, { screen: name, params });
+    // initial: false prevents the tab from resetting its stack to the root
+    // screen when it hasn't been visited yet this session. Without it,
+    // navigating to Notifications (or any MoreTab screen) replaces whatever
+    // was on the More stack, making Player Directory unreachable until restart.
+    navigationRef.navigate(tab, { screen: name, params, initial: false });
   } else {
     navigationRef.navigate(name, params);
   }

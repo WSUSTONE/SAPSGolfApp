@@ -321,7 +321,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
 
   // Navigate to selected team
   const handleTeamSelect = (team) => {
-    navigation.navigate('Team', {
+    navigation.replace('Team', {
       teamId: team.id,
       teamName: team.name
     });

@@ -814,7 +814,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
           </View>
           {tournamentId && (
             <TouchableOpacity
-              onPress={() => navigation.navigate('TournamentDetails', { tournamentId, tournamentName, initialTab: 'leaderboard', fromScorecard: true })}
+              onPress={() => navigation.push('TournamentDetails', { tournamentId, tournamentName, initialTab: 'leaderboard', fromScorecard: true })}
               style={styles.leaderboardPill}
               accessibilityRole="button"
               accessibilityLabel="View tournament leaderboard"

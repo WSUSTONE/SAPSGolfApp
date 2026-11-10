@@ -17,7 +17,7 @@ import { personaConfig, defaultPersonaId, ChatbotPersonaId } from '../../chatbot
 import { useChatAssistant } from '../../hooks/useChatAssistant';
 import { Colors } from '../../styles/CommonStyles';
 import { useTheme } from '../../contexts/ThemeContext';
-import { navigationRef } from '../../navigation/navigationRef';
+import { navigateToScreen } from '../../navigation/navigationRef';
 
 interface ChatAssistantModalProps {
   visible: boolean;
@@ -37,7 +37,7 @@ const routeMap: Record<string, string> = {
   '/leaderboard': 'Leaderboard',
   '/teams': 'TeamsBrowser',
   '/matches': 'Dashboard',
-  '/my-profile': 'PlayerProfile',
+  '/my-profile': 'PlayerDirectory',
   '/admin': 'Dashboard',
   '/admin/test-data': 'Dashboard',
 };
@@ -125,10 +125,10 @@ export const ChatAssistantModal: React.FC<ChatAssistantModalProps> = ({
     }
   };
 
-  const handleAction = (label: string, path: string) => {
+  const handleAction = (_label: string, path: string) => {
     const targetRoute = routeMap[path];
     if (targetRoute) {
-      navigationRef.current?.navigate(targetRoute as never);
+      navigateToScreen(targetRoute);
     }
     onDismiss();
   };
