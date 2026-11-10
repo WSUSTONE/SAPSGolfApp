@@ -328,7 +328,9 @@ const AdminTournamentHub = () => {
     );
   }
 
-  const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+  const computedStatus = tournament.status === 'completed'
+    ? 'completed'
+    : computeTournamentStatus(tournament.start_date, tournament.end_date);
   const isHorseRace = tournament.format_subtype === 'horse_race';
   const isBestBall2 = tournament.scoring_type === 'best_ball_2';
 

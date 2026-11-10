@@ -73,7 +73,12 @@ const Tournaments = () => {
     
     // Filter by status
     if (statusFilter !== 'all') {
-      result = result.filter(tournament => computeTournamentStatus(tournament.start_date, tournament.end_date) === statusFilter);
+      result = result.filter(tournament => {
+        const s = tournament.status === 'completed'
+          ? 'completed'
+          : computeTournamentStatus(tournament.start_date, tournament.end_date);
+        return s === statusFilter;
+      });
     }
     
     // Filter by search query
@@ -197,7 +202,10 @@ const Tournaments = () => {
           {filteredTournaments.map((tournament) => (
             <Grid item xs={12} sm={6} md={4} key={tournament.id}>
               {(() => {
-                const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+                // DB status wins when explicitly set to completed; otherwise derive from dates
+                const computedStatus = tournament.status === 'completed'
+                  ? 'completed'
+                  : computeTournamentStatus(tournament.start_date, tournament.end_date);
                 return (
               <Card
                 elevation={3}

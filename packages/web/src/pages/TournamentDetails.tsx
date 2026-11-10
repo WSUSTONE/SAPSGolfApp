@@ -561,7 +561,9 @@ const TournamentDetails = () => {
     );
   }
 
-  const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+  const computedStatus = tournament.status === 'completed'
+    ? 'completed'
+    : computeTournamentStatus(tournament.start_date, tournament.end_date);
 
   // ── email helpers ──────────────────────────────────────────────────────────
   const emailListText = emailRecipients.map(r => r.email).join(', ');
