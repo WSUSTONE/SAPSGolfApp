@@ -14,7 +14,6 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../contexts/AuthContext';
-import { useMenu } from '../contexts/MenuContext';
 import { navigateToScreen } from '../navigation/navigationRef';
 import { serviceFactory, supabase } from '../config/supabase';
 import { CommonStyles, Spacing, Typography } from '../styles/CommonStyles';
@@ -67,7 +66,6 @@ export default function DashboardScreen({ navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user, player, playerData, isLoading, isLinked, refreshMatches, isAdmin, adminModeEnabled } = useAuth();
-  const { toggleMenu } = useMenu();
   const { openChat } = useChatContext();
   const insets = useSafeAreaInsets();
   const [isStartingMatch, setIsStartingMatch] = useState(false);

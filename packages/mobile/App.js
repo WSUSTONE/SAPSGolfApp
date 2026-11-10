@@ -55,10 +55,8 @@ import MessageBanner from './src/components/MessageBanner';
 import AppUpdateBanner from './src/components/AppUpdateBanner';
 import ForceUpdateGate from './src/components/ForceUpdateGate';
 import { CommonStyles } from './src/styles/CommonStyles';
-import { MenuProvider, useMenu } from './src/contexts/MenuContext';
 import { ROOT_TAB_SCREENS } from './src/navigation/rootScreens';
 import { AdminModeToggle } from './src/components/common/AdminModeToggle';
-import GlobalMenu from './src/components/ui/GlobalMenu';
 import { navigationRef, navigateToScreen } from './src/navigation/navigationRef';
 import { Provider as PaperProvider } from 'react-native-paper';
 import { ChatProvider, useChatContext } from './src/contexts/ChatContext';
@@ -153,25 +151,15 @@ function ScoringScreenWrapper({ route, navigation }) {
 function CustomHeader({ navigation, title, showBack = true }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const { toggleMenu } = useMenu();
   return (
     <View style={[
       customHeaderStyles.container,
       { paddingTop: insets.top + 8, backgroundColor: colors.headerBackground },
     ]}>
       <View style={customHeaderStyles.left}>
-        {showBack ? (
+        {showBack && (
           <Text onPress={() => navigation.goBack()} style={[customHeaderStyles.backButton, { color: colors.headerText }]} accessibilityLabel="Back">
             ❮
-          </Text>
-        ) : (
-          <Text
-            onPress={toggleMenu}
-            style={[customHeaderStyles.menuButton, { color: colors.headerText }]}
-            accessibilityLabel="Open menu"
-            accessibilityRole="button"
-          >
-            ☰
           </Text>
         )}
       </View>
@@ -268,12 +256,6 @@ const customHeaderStyles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '400',
     paddingHorizontal: 8
-  },
-  menuButton: {
-    color: '#fff',
-    fontSize: 24,
-    fontWeight: '600',
-    paddingHorizontal: 8,
   },
   title: {
     color: '#fff',
@@ -506,6 +488,20 @@ function MoreStack() {
 
 function MainTabs() {
   const { colors } = useTheme();
+  const { user } = useAuth();
+  const [moreTabBadge, setMoreTabBadge] = useState(0);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    notificationService.getUnreadCount(user.id).then(n => setMoreTabBadge(n || 0));
+    const sub = supabase
+      .channel(`more-tab-badge-${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `player_id=eq.${user.id}` }, () => {
+        notificationService.getUnreadCount(user.id).then(n => setMoreTabBadge(n || 0));
+      })
+      .subscribe();
+    return () => supabase.removeChannel(sub);
+  }, [user?.id]);
 
   return (
     <Tab.Navigator
@@ -538,8 +534,8 @@ function MainTabs() {
       <Tab.Screen name="HomeTab"      component={HomeStack}      options={{ title: 'Home' }} />
       <Tab.Screen name="TeeSheetTab"  component={TeeSheetStack}  options={{ title: 'Tee Sheet' }} />
       <Tab.Screen name="StandingsTab" component={StandingsStack} options={{ title: 'Standings' }} />
-      <Tab.Screen name="TeamTab" component={TeamStack} options={{ title: 'Team' }} />
-      <Tab.Screen name="MoreTab" component={MoreStack} options={{ title: 'More' }} />
+      <Tab.Screen name="TeamTab"      component={TeamStack}      options={{ title: 'Team' }} />
+      <Tab.Screen name="MoreTab"      component={MoreStack}      options={{ title: 'More', tabBarBadge: moreTabBadge > 0 ? moreTabBadge : undefined }} />
     </Tab.Navigator>
   );
 }
@@ -672,13 +668,6 @@ function AppContent() {
         </Stack.Navigator>
       </NavigationContainer>
 
-      {/* Slide-out menu overlay. The hamburger trigger lives inline in each
-          screen's header (CustomHeader) so it aligns with the title and never
-          floats over the header edge. */}
-      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 100 }]}>
-        <GlobalMenu />
-      </View>
-
       {/* Blocking force-update gate — overlays everything when the installed
           build is below app_releases.min_version. Renders null otherwise. */}
       <ForceUpdateGate />
@@ -779,11 +768,9 @@ export default function App() {
       <ThemeProvider>
         <PaperProvider>
           <AuthProvider>
-            <MenuProvider>
-              <ChatProvider>
-                <AppContent />
-              </ChatProvider>
-            </MenuProvider>
+            <ChatProvider>
+              <AppContent />
+            </ChatProvider>
           </AuthProvider>
         </PaperProvider>
       </ThemeProvider>
