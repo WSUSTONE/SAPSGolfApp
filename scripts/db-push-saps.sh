@@ -1,43 +1,21 @@
 #!/usr/bin/env bash
-# =============================================================================
-# db-push-saps.sh
-# Applies generic migrations then SAPS-specific migrations to a linked project.
-# Run this when setting up or updating the SAPS database.
+# Apply pending migrations to the linked SAPS project. With --seed, also load
+# SAPS reference data (courses, tees, course_data); the seed files are
+# idempotent, so --seed is safe to re-run.
 #
-# Usage:
-#   supabase link --project-ref sqqpnlotyyootgdjzqkz
-#   ./scripts/db-push-saps.sh
-#
-# Requires DATABASE_URL to be set for the direct psql connection used to apply
-# the saps/ migrations (which are outside the Supabase CLI migrations path).
-# Find it in: Supabase dashboard → Project Settings → Database → Connection string
-# =============================================================================
+# Usage: scripts/db-push-saps.sh [--seed]
+#   --seed requires DATABASE_URL (Supabase dashboard -> Connect -> Session pooler).
 set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(dirname "$SCRIPT_DIR")"
-SAPS_MIGRATIONS="$REPO_ROOT/supabase/migrations/saps"
+./scripts/db-push-generic.sh
 
-if [[ -z "${DATABASE_URL:-}" ]]; then
-  echo "ERROR: DATABASE_URL is required."
-  echo "  export DATABASE_URL=postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres"
-  exit 1
+if [[ "${1:-}" == "--seed" ]]; then
+  if [[ -z "${DATABASE_URL:-}" ]]; then
+    echo "ERROR: --seed requires DATABASE_URL."; exit 1
+  fi
+  for f in supabase/seed/saps/*.sql; do
+    echo "Seeding $(basename "$f")..."
+    psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$f"
+  done
 fi
-
-echo "Step 1: Pushing generic migrations..."
-cd "$REPO_ROOT"
-supabase db push
-
-echo "Step 2: Applying SAPS-specific migrations..."
-for f in "$SAPS_MIGRATIONS"/*.sql; do
-  echo "  Applying $(basename "$f")..."
-  psql "$DATABASE_URL" -f "$f"
-done
-
-echo "Step 3: Applying SAPS course data..."
-for f in "$SAPS_MIGRATIONS/course-data"/*.sql; do
-  echo "  Applying $(basename "$f")..."
-  psql "$DATABASE_URL" -f "$f"
-done
-
-echo "Done. SAPS schema and course data are up to date."
