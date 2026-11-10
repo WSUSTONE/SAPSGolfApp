@@ -318,7 +318,9 @@ const SeasonTeeMappings: React.FC = () => {
 
   const loadTeesForCourse = async (courseId: string) => {
     if (!supabase || !courseId) return;
-    
+    setTees([]);
+    setTeesLoaded(false);
+
     try {
       console.log('Loading tees for course:', courseId);
       const { data, error } = await (supabase as any).rpc('get_course_tees', {

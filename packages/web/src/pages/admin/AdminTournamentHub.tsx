@@ -280,7 +280,9 @@ const AdminTournamentHub = () => {
       setTournament((prev: any) => ({ ...prev, status: 'completed' }));
       setRecalcToast({
         open: true,
-        message: 'Tournament marked as completed — scores are now folded into player indexes.',
+        message: tournament.exclude_from_index
+          ? 'Tournament marked as completed. Scores are excluded from indexes (exclude toggle is on).'
+          : 'Tournament marked as completed — scores are now folded into player indexes.',
         severity: 'success',
       });
     }

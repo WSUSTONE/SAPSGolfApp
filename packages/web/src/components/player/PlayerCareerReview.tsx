@@ -613,9 +613,9 @@ const PlayerCareerReview: React.FC<PlayerCareerReviewProps> = ({ playerId }) => 
                       </Typography>
                       <Grid container spacing={1}>
                         <Grid item xs={4} sm={2}>
-                          <Typography variant="caption" color="text.secondary">Team Record</Typography>
+                          <Typography variant="caption" color="text.secondary">Team W / GP</Typography>
                           <Typography variant="body2">
-                            {teamRecap.matches_won}-{teamRecap.matches_played - teamRecap.matches_won}
+                            {teamRecap.matches_won} / {teamRecap.matches_played}
                           </Typography>
                         </Grid>
                         <Grid item xs={4} sm={2}>
