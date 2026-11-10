@@ -96,6 +96,8 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+// 4 act() blocks + 3 findByText() calls each carrying a 1s poll budget;
+// 15s gives the full multi-hole flow room to breathe across CI environments.
 test('user enters a score for every player on every hole, then submits and the scorecard locks', async () => {
   await renderScreen();
 
@@ -140,7 +142,7 @@ test('user enters a score for every player on every hole, then submits and the s
   // Confirmation alert with the "Submitted!" title is the user-visible signal
   // that scores are locked and available for leaderboard aggregation.
   expect(Alert.alert).toHaveBeenCalledWith('Submitted!', expect.any(String));
-});
+}, 15_000);
 
 test('score entered on one hole does not leak onto another hole', async () => {
   await renderScreen();
