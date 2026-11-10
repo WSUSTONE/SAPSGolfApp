@@ -19,7 +19,9 @@ packages/
   web/      Vite + React web app (Netlify)
   core/     Shared TypeScript types, services, utilities
 supabase/
-  migrations/   DB schema — apply via Supabase dashboard or CLI
+  migrations/   DB schema, applied with `supabase db push` (see supabase/MIGRATIONS.md)
+  seed/saps/    SAPS reference data
+  migrations_archive/  Pre-baseline history, never applied
 scripts/        Repo-level utilities
 ```
 
@@ -38,7 +40,9 @@ Common scopes: `mobile`, `web`, `core`, `mobile,web`, `core,mobile`
 
 ### Database Rules
 
-- Every schema change gets a migration file: `supabase/migrations/YYYYMMDD_description.sql`
+- Every schema change gets a migration created with `supabase migration new <name>` (14-digit timestamp version). Rules: `supabase/MIGRATIONS.md`
+- Apply migrations only with `supabase db push`, never the dashboard SQL editor
+- One-off data fixes/backfills go in `supabase/scripts/`, not `supabase/migrations/`
 - RPCs that write shared data must use `SECURITY DEFINER` to bypass RLS
 - Always add `GRANT EXECUTE ON FUNCTION ... TO authenticated`
 

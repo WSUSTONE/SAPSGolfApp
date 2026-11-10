@@ -1,0 +1,36 @@
+name: Migrations
+
+# Proves supabase/migrations still builds a database from scratch and that
+# the SAPS seed loads on top of it.
+on:
+  pull_request:
+    branches: [master]
+    paths: ['supabase/**', 'scripts/check-migrations.sh', '.github/workflows/migrations.yml']
+  push:
+    branches: [master]
+    paths: ['supabase/**', 'scripts/check-migrations.sh', '.github/workflows/migrations.yml']
+
+concurrency:
+  group: migrations-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migrations:
+    name: migrations (naming + db reset)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/check-migrations.sh
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      # supabase/config.toml is gitignored, so generate a default one and
+      # point the seed at the SAPS reference data.
+      - name: Configure local Supabase
+        run: |
+          supabase init --force
+          sed -i 's#^sql_paths = .*#sql_paths = ["./seed/saps/*.sql"]#' supabase/config.toml
+      - name: Start Supabase and apply migrations + seed
+        run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,realtime,postgres-meta,supavisor
+      - name: Rebuild from scratch
+        run: supabase db reset

@@ -16,7 +16,9 @@ packages/
   web/      Vite + React web app (Netlify)
   core/     Shared TypeScript types, services, and utilities
 supabase/
-  migrations/   All DB schema changes (apply via Supabase dashboard or CLI)
+  migrations/   All DB schema changes, applied with `supabase db push` (see supabase/MIGRATIONS.md)
+  seed/saps/    SAPS reference data (courses, tees, course_data)
+  migrations_archive/  Pre-baseline history, never applied
   functions/    Edge functions
 scripts/        Repo-level utility scripts
 ```
@@ -36,10 +38,12 @@ Use conventional commits: `feat(mobile): ...`, `fix(core): ...`, `chore: ...`
 Scopes: `mobile`, `web`, `core`, or combinations like `mobile,web`
 
 ### Database Migrations
-- All schema changes go in `supabase/migrations/` as `YYYYMMDD_description.sql`
+Full rules: `supabase/MIGRATIONS.md`.
+- Create every schema change with `supabase migration new <name>` (14-digit timestamp version)
+- Apply only with `supabase db push`; never paste migrations into the dashboard SQL editor
+- One-off data fixes, imports and backfills go in `supabase/scripts/`, not migrations
 - Use `CREATE OR REPLACE FUNCTION` with `SECURITY DEFINER` for RPCs that bypass RLS
 - Always `GRANT EXECUTE ON FUNCTION ... TO authenticated`
-- Apply via Supabase dashboard SQL editor or `supabase db push`
 
 ### Scores Table
 The `public.scores` table stores per-hole scores using **positional columns** (always 1–9):
@@ -53,7 +57,7 @@ For back nine matches, course hole 10 → `p_hole1`, hole 11 → `p_hole2`, etc.
 ### RPC Pattern
 Mobile and web both write scores via `update_player_score` RPC and read via
 `get_player_match_scores` RPC. Both must be `SECURITY DEFINER` to bypass RLS on
-the `scores` table. See `supabase/migrations/20260424_create_update_player_score_rpc.sql`.
+the `scores` table. See `update_player_score` in `supabase/migrations/20261110000000_baseline.sql`.
 
 ## Mobile Release Process
 
