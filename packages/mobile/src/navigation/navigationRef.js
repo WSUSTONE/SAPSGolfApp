@@ -13,8 +13,10 @@ export function navigate(name, params) {
 // resolves screens reachable from the *current* tab, so navigating to one of
 // these from elsewhere (e.g. the global menu, which may be open on any tab)
 // throws "not handled by any navigator". Route through the owning tab instead.
-// Screens present in every stack (e.g. PlayerDetails) are omitted on purpose —
-// a bare navigate resolves them within whatever tab is active.
+// Screens present in every stack (e.g. PlayerDetails) are omitted — a bare
+// navigate resolves them within whatever tab is active. Screens only in some
+// stacks (e.g. TournamentDetails) must be listed so cross-tab links hop to
+// the right tab first.
 const SCREEN_TO_TAB = {
   // HomeTab
   Dashboard: 'HomeTab',
@@ -31,6 +33,7 @@ const SCREEN_TO_TAB = {
   More: 'MoreTab',
   PlayerDirectory: 'MoreTab',
   Tournaments: 'MoreTab',
+  TournamentDetails: 'MoreTab',
   Notifications: 'MoreTab',
   RulesAndBylaws: 'MoreTab',
   DocumentDetail: 'MoreTab',
