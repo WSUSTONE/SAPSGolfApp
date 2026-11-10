@@ -104,6 +104,7 @@ const HistoricalStats: React.FC = () => {
   const [seasonSummary, setSeasonSummary] = useState<any>(null);
   const [playerRecaps, setPlayerRecaps] = useState<any[]>([]);
   const [teamRecaps, setTeamRecaps] = useState<any[]>([]);
+  const [playoffBracket, setPlayoffBracket] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   const loadData = async (targetSeasonId?: string) => {
@@ -120,15 +121,17 @@ const HistoricalStats: React.FC = () => {
         return;
       }
 
-      const [summary, players, teams] = await Promise.all([
+      const [summary, players, teams, bracketResult] = await Promise.all([
         historicalDataService.getSeasonSummary(seasonToLoad),
         historicalDataService.getPlayerSeasonRecaps(seasonToLoad),
-        historicalDataService.getTeamSeasonRecaps(seasonToLoad)
+        historicalDataService.getTeamSeasonRecaps(seasonToLoad),
+        (supabase as any).rpc('get_playoff_bracket', { p_season_id: seasonToLoad }),
       ]);
 
       setSeasonSummary(summary);
       setPlayerRecaps(players);
       setTeamRecaps(teams);
+      setPlayoffBracket(bracketResult?.data?.exists ? bracketResult.data : null);
       setSelectedSeasonId(seasonToLoad);
     } catch (err: any) {
       setError(err.message || 'Failed to load historical data');
@@ -161,12 +164,25 @@ const HistoricalStats: React.FC = () => {
     );
   }, [teamRecaps, searchQuery]);
 
+  // Team champion from the playoff final match result
+  const seasonChampion = useMemo(() => {
+    const final = playoffBracket?.championship?.final;
+    if (!final?.winner_team_id) return null;
+    const name = final.winner_team_id === final.home_team_id ? final.home_team_name : final.away_team_name;
+    const runnerUp = final.winner_team_id === final.home_team_id ? final.away_team_name : final.home_team_name;
+    const winnerScore = final.winner_team_id === final.home_team_id ? final.home_score : final.away_score;
+    const loserScore  = final.winner_team_id === final.home_team_id ? final.away_score : final.home_score;
+    return { name, runnerUp, winnerScore, loserScore };
+  }, [playoffBracket]);
+
   // Awards derived from player recap data
   const awards = useMemo(() => {
     if (playerRecaps.length === 0) return null;
 
-    const withGross = playerRecaps.filter(p => p.low_gross != null);
-    const withNet = playerRecaps.filter(p => p.low_net != null);
+    // Exclude 0-or-negative gross scores — a 0 means a hole was never entered (bad data),
+    // and low_net for the same player would inherit that bogus value.
+    const withGross = playerRecaps.filter(p => p.low_gross != null && p.low_gross > 0);
+    const withNet = playerRecaps.filter(p => p.low_net != null && p.low_gross != null && p.low_gross > 0);
     const withIndex = playerRecaps.filter(p => p.starting_index != null && p.ending_index != null);
     const withTournGross = playerRecaps.filter(p => p.tournament_low_gross != null && p.tournament_rounds_played > 0);
     const withTournNet = playerRecaps.filter(p => p.tournament_low_net != null && p.tournament_rounds_played > 0);
@@ -515,6 +531,59 @@ const HistoricalStats: React.FC = () => {
           </Typography>
         ) : (
           <Box>
+            {/* Season Champion */}
+            {seasonChampion && (
+              <>
+                <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: '0.7rem' }}>
+                  Season Champion
+                </Typography>
+                <Grid container spacing={{ xs: 1, sm: 1.5 }} sx={{ mb: 3 }}>
+                  <Grid item xs={12} sm={6}>
+                    <Card sx={{ height: '100%', border: '2px solid', borderColor: 'warning.main' }}>
+                      <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', mb: 1, gap: 0.5 }}>
+                          <TrophyIcon sx={{ fontSize: 16, color: 'gold' }} />
+                          <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5, fontSize: '0.65rem' }}>
+                            Playoff Champion
+                          </Typography>
+                        </Box>
+                        <Typography variant="h6" fontWeight="bold">
+                          {seasonChampion.name}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          def. {seasonChampion.runnerUp} in the Championship
+                        </Typography>
+                        <Box sx={{ mt: 0.5 }}>
+                          <Chip
+                            label={`${seasonChampion.winnerScore} – ${seasonChampion.loserScore}`}
+                            size="small"
+                            color="warning"
+                            sx={{ height: 20, fontSize: '0.7rem' }}
+                          />
+                        </Box>
+                      </CardContent>
+                    </Card>
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <Card sx={{ height: '100%' }}>
+                      <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', mb: 1, gap: 0.5 }}>
+                          <TrophyIcon sx={{ fontSize: 14, color: 'silver' }} />
+                          <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5, fontSize: '0.65rem' }}>
+                            Runner-Up
+                          </Typography>
+                        </Box>
+                        <Typography variant="subtitle2" fontWeight="bold">
+                          {seasonChampion.runnerUp}
+                        </Typography>
+                      </CardContent>
+                    </Card>
+                  </Grid>
+                </Grid>
+                <Divider sx={{ my: 2 }} />
+              </>
+            )}
+
             {/* Position Champions */}
             <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: '0.7rem' }}>
               Position Champions
