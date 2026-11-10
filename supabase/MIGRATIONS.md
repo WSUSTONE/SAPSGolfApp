@@ -5,7 +5,7 @@
 | Path | What it is | Applied by |
 | --- | --- | --- |
 | `supabase/migrations/` | Schema changes, in version order | `supabase db push` (tracked in `supabase_migrations.schema_migrations`) |
-| `supabase/seed/saps/` | SAPS reference data: courses, tees, `course_data` | `scripts/db-push-saps.sh --seed`, and `supabase db reset` locally |
+| `supabase/seed/saps/` | SAPS reference data: courses, tees, `course_data`, the `leagues` row | `scripts/db-push-saps.sh --seed`, and `supabase db reset` locally |
 | `supabase/scripts/` | One-off data fixes, backfills, imports, per-project setup (e.g. `cron_jobs.template.sql`) | Run by hand with `psql`, once |
 | `supabase/migrations_archive/` | Every migration from before the baseline | Never. Kept for history only |
 
@@ -16,6 +16,27 @@ policies.
 
 The schema is league-neutral; SAPS-specific data lives in `seed/saps/`. A new league
 gets a new Supabase project, `scripts/db-push-generic.sh`, and its own seed folder.
+
+## League settings
+
+League rules live in `public.leagues.config` (same shape as GolfLeague's `leagues` table),
+not in function bodies. Functions read them with `league_setting_int/numeric/text(path, default)`,
+where the default is the value that used to be hard-coded. Current keys:
+
+| Key | SAPS value | Used by |
+| --- | --- | --- |
+| `handicap.matchIndex.poolSize` | 20 | `compute_player_index_from_gross*`, `get_player_last_20_gross*` |
+| `handicap.matchIndex.bestN` | 8 | `compute_player_index_from_gross*` |
+| `handicap.matchIndex.multiplier` | 0.96 | `compute_player_index_from_gross*` |
+| `handicap.matchIndex.firstYearRepeat` | 3 | `compute_player_index_from_gross*` |
+| `handicap.tournamentIndex.bestN` | 8 (season `handicap_tournament_best_n` wins) | `compute_player_tournament_index*` |
+| `handicap.tournamentIndex.multiplier` | 0.96 | `compute_player_tournament_index*` |
+| `handicap.nineHoleCourseHandicapCap` | 20 (`null` = no cap) | `recalculate_player_match_handicaps` |
+| `timezone` | `America/New_York` | `get_player_tournament_differentials`, `get_player_tournament_handicap_card` |
+| `defaultTeeGender` | `men` | `get_course_tees` |
+
+Per-season rules (index weights, best-N/last-M, fees) stay on `seasons`; per-round rules
+(`score_multiplier`, `exclude_from_index`) stay on `tournament_rounds`.
 
 ## Making a schema change
 
