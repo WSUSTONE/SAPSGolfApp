@@ -276,16 +276,29 @@ const AdminTournamentHub = () => {
       .eq('id', id);
     if (updateErr) {
       setRecalcToast({ open: true, message: updateErr.message, severity: 'error' });
-    } else {
-      setTournament((prev: any) => ({ ...prev, status: 'completed' }));
-      setRecalcToast({
-        open: true,
-        message: tournament.exclude_from_index
-          ? 'Tournament marked as completed. Scores are excluded from indexes (exclude toggle is on).'
-          : 'Tournament marked as completed — scores are now folded into player indexes.',
-        severity: 'success',
-      });
+      return;
     }
+    setTournament((prev: any) => ({ ...prev, status: 'completed' }));
+
+    // The auto-recalc trigger only fires when transitioning from an in-progress
+    // state. Call the RPC directly so it always runs regardless of prior status.
+    if (!tournament.exclude_from_index) {
+      const { error: recalcErr } = await (supabase as any).rpc('admin_recalc_tournament_results', {
+        p_tournament_id: id,
+      });
+      if (recalcErr) {
+        setRecalcToast({ open: true, message: `Completed but recalc failed: ${recalcErr.message}`, severity: 'warning' });
+        return;
+      }
+    }
+
+    setRecalcToast({
+      open: true,
+      message: tournament.exclude_from_index
+        ? 'Tournament marked as completed. Scores are excluded from indexes (exclude toggle is on).'
+        : 'Tournament marked as completed — scores folded into player indexes.',
+      severity: 'success',
+    });
   };
 
   const handleToggleExcludeFromIndex = async () => {
