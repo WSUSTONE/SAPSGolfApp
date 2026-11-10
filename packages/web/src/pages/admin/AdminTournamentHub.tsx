@@ -268,6 +268,24 @@ const AdminTournamentHub = () => {
     }
   };
 
+  const handleMarkCompleted = async () => {
+    if (!id || !tournament) return;
+    const { error: updateErr } = await supabase
+      .from('tournaments')
+      .update({ status: 'completed' })
+      .eq('id', id);
+    if (updateErr) {
+      setRecalcToast({ open: true, message: updateErr.message, severity: 'error' });
+    } else {
+      setTournament((prev: any) => ({ ...prev, status: 'completed' }));
+      setRecalcToast({
+        open: true,
+        message: 'Tournament marked as completed — scores are now folded into player indexes.',
+        severity: 'success',
+      });
+    }
+  };
+
   const handleToggleExcludeFromIndex = async () => {
     if (!id || !tournament) return;
     const newValue = !tournament.exclude_from_index;
@@ -351,6 +369,17 @@ const AdminTournamentHub = () => {
           )}
         </Box>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          {tournament.status !== 'completed' && (
+            <Button
+              variant="contained"
+              size="small"
+              color="success"
+              startIcon={<TrophyIcon />}
+              onClick={handleMarkCompleted}
+            >
+              Mark as Completed
+            </Button>
+          )}
           <Button
             variant="outlined"
             size="small"
