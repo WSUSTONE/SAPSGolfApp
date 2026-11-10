@@ -526,8 +526,8 @@ const AdminTournamentHub = () => {
             <Box>
               <Typography variant="subtitle2">Exclude from Handicap Index</Typography>
               <Typography variant="caption" color="text.secondary">
-                When on, this tournament's scores <strong>never</strong> count toward player indexes — for practice or test events.
-                In-progress tournaments are already held automatically; their scores fold in once the tournament is marked Completed.
+                Turn on to permanently exclude this tournament's scores from handicap indexes (practice or test events only).
+                Leave off for normal tournaments — scores are held until the tournament is marked Completed, then automatically count.
               </Typography>
             </Box>
             <FormControlLabel
