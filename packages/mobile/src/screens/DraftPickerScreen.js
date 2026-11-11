@@ -104,7 +104,7 @@ export default function DraftPickerScreen({ navigation, route }) {
                 draftId,
                 draftState.current_team.id,
                 selectedPlayer.player_id,
-                user?.id || 'captain'
+                user?.id || null
               );
 
               if (result.success) {

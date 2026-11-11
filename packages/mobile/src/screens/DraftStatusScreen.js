@@ -6,10 +6,10 @@ import {
   TouchableOpacity,
   RefreshControl,
   Alert,
-  Dimensions,
   StyleSheet,
   Animated,
   TextInput,
+  useWindowDimensions,
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -21,11 +21,10 @@ import PositionBadge from '../components/golf/PositionBadge';
 import { serviceFactory, supabase } from '../config/supabase';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const TEAM_CARD_WIDTH = SCREEN_WIDTH * 0.75;
-
 export default function DraftStatusScreen({ route, navigation }) {
   const { colors } = useTheme();
+  const { width: SCREEN_WIDTH } = useWindowDimensions();
+  const TEAM_CARD_WIDTH = SCREEN_WIDTH * 0.75;
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { draftId } = route.params;
   const { user, player, isAdmin, adminModeEnabled } = useAuth();
