@@ -7,6 +7,7 @@ import {
   TextInput,
   StyleSheet,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -30,6 +31,7 @@ export default function WeeklyTeeSheetScreen({ route }) {
   const [matches, setMatches] = useState([]);
   const [loadingWeeks, setLoadingWeeks] = useState(true);
   const [loadingMatches, setLoadingMatches] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
   const [tournamentSections, setTournamentSections] = useState([]);
@@ -214,6 +216,15 @@ export default function WeeklyTeeSheetScreen({ route }) {
     return () => { cancelled = true; };
   }, [selectedSeasonId, selectedWeek, weeks]);
 
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await resolveSeasonAndWeeks();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [resolveSeasonAndWeeks]);
+
   useEffect(() => {
     resolveSeasonAndWeeks();
     const year = new Date().getFullYear();
@@ -298,7 +309,12 @@ export default function WeeklyTeeSheetScreen({ route }) {
 
   return (
     <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} tintColor={Colors.primary} />
+        }
+      >
         <Text style={styles.title}>Weekly Tee Sheet</Text>
 
         <ScrollView

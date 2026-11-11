@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -16,13 +16,27 @@ import StatusBadge, { MATCH_STATUS, getStatusBadgeProps } from '../components/ui
 import OpponentContactInline from '../components/golf/OpponentContactInline';
 import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
 
+const getMatchPerspective = (match, currentPlayerId) => {
+  const iAmOpponent = !!(currentPlayerId && match.opponent_id === currentPlayerId);
+  return {
+    iAmOpponent,
+    myHandicap:    iAmOpponent ? match.opponent_handicap : match.player_handicap,
+    theirName:     iAmOpponent ? match.player_name       : match.opponent_name,
+    theirHandicap: iAmOpponent ? match.player_handicap   : match.opponent_handicap,
+    theirTeamName: iAmOpponent ? match.player_team_name  : match.opponent_team_name,
+  };
+};
+
 export default function PlayScreen({ navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { playerData } = useAuth();
+  const { player, playerData } = useAuth();
   const [isStartingMatch, setIsStartingMatch] = useState(false);
 
-  const match = playerData?.upcomingMatches?.[0] ?? null;
+  const match = useMemo(() => {
+    const list = playerData?.upcomingMatches || [];
+    return list.find(m => m.status !== 'completed' && m.status !== 'Completed') ?? null;
+  }, [playerData?.upcomingMatches]);
 
   const openScoringScreen = (m) => {
     navigation.navigate('ScoringScreen', {
@@ -84,7 +98,8 @@ export default function PlayScreen({ navigation }) {
   }
 
   const { label: statusLabel, variant: statusVariant } = getStatusBadgeProps(match.status);
-  const strokesResult = calculateStrokesGiven(match.player_handicap, match.opponent_handicap);
+  const { iAmOpponent, myHandicap, theirName, theirHandicap, theirTeamName } = getMatchPerspective(match, player?.id);
+  const strokesResult = calculateStrokesGiven(myHandicap, theirHandicap);
 
   return (
     <ScrollView
@@ -125,12 +140,12 @@ export default function PlayScreen({ navigation }) {
 
         {/* Opponent */}
         <View style={styles.opponentBlock}>
-          {match.opponent_team_name && (
-            <Text style={styles.opponentTeam}>{match.opponent_team_name}</Text>
+          {theirTeamName && (
+            <Text style={styles.opponentTeam}>{theirTeamName}</Text>
           )}
           <Text style={styles.opponentName}>
-            {match.opponent_name || 'TBD'}
-            {match.opponent_handicap != null ? `  (${match.opponent_handicap})` : ''}
+            {theirName || 'TBD'}
+            {theirHandicap != null ? `  (${theirHandicap})` : ''}
           </Text>
           {strokesResult && (
             <Text style={[
@@ -151,7 +166,7 @@ export default function PlayScreen({ navigation }) {
         </View>
 
         {/* Contact */}
-        <OpponentContactInline match={match} />
+        <OpponentContactInline match={match} isOpponentPerspective={iAmOpponent} />
 
         {/* Action */}
         <View style={{ marginTop: Spacing.md }}>
