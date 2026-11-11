@@ -437,16 +437,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     try {
       setIsLoading(true);
 
-      // Debug: Log match data to diagnose confirmation issues
       const effectiveReadOnly = readOnly || match?.readOnly || false;
-      console.log('[ScoringScreen] Match data:', {
-        id: match?.id,
-        status: match?.status,
-        readOnly: readOnly,
-        matchReadOnly: match?.readOnly,
-        effectiveReadOnly: effectiveReadOnly,
-        isMatchCompleted: match?.status === 'completed' || match?.status === 'Completed' || effectiveReadOnly
-      });
 
       // Ensure we have full match data with course_id
       let effectiveMatch = match;
@@ -482,7 +473,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       if (resolvedBestBall !== isBestBall) setIsBestBall(resolvedBestBall);
 
       if (!match.course_id && match.id) {
-        console.log('[ScoringScreen] Fetching full match data for:', match.id);
         const { data: fullMatch, error: matchError } = await supabase
           .from('matches')
           .select('id, course_id, course, nine_played, status, week_number, season_id')
@@ -491,7 +481,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         if (!matchError && fullMatch) {
           effectiveMatch = { ...match, ...fullMatch };
           setMatchInfo(effectiveMatch);
-          console.log('[ScoringScreen] Loaded full match data:', { course_id: fullMatch.course_id, course: fullMatch.course });
         } else {
           console.error('[ScoringScreen] Failed to fetch match data:', matchError);
         }
@@ -716,15 +705,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           if (rowData.opponent_confirmed) setOpponentConfirmed(true);
           if (rowData.player_absent) setPlayerAbsent(true);
           if (rowData.opponent_absent) setOpponentAbsent(true);
-          console.log('[ScoringScreen] Loaded match data from DB:', {
-            status: rowData.status,
-            player_name: rowData.player?.name,
-            opponent_name: rowData.opponent?.name,
-            player_handicap: rowData.player_handicap,
-            opponent_handicap: rowData.opponent_handicap,
-            player_confirmed: rowData.player_confirmed,
-            opponent_confirmed: rowData.opponent_confirmed,
-          });
         } else if (rowError) {
           console.error('[ScoringScreen] Failed to load player_match data:', rowError);
         }
