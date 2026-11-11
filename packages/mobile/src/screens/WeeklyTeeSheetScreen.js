@@ -7,6 +7,7 @@ import {
   TextInput,
   StyleSheet,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -15,7 +16,7 @@ import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyle
 import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
 import { RookieBadge } from '../components/ui/RookieBadge';
 
-export default function WeeklyTeeSheetScreen({ route }) {
+export default function WeeklyTeeSheetScreen({ route, navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { playerData, isAdmin, adminModeEnabled } = useAuth();
@@ -30,6 +31,7 @@ export default function WeeklyTeeSheetScreen({ route }) {
   const [matches, setMatches] = useState([]);
   const [loadingWeeks, setLoadingWeeks] = useState(true);
   const [loadingMatches, setLoadingMatches] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
   const [tournamentSections, setTournamentSections] = useState([]);
@@ -214,6 +216,15 @@ export default function WeeklyTeeSheetScreen({ route }) {
     return () => { cancelled = true; };
   }, [selectedSeasonId, selectedWeek, weeks]);
 
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await resolveSeasonAndWeeks();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [resolveSeasonAndWeeks]);
+
   useEffect(() => {
     resolveSeasonAndWeeks();
     const year = new Date().getFullYear();
@@ -298,8 +309,18 @@ export default function WeeklyTeeSheetScreen({ route }) {
 
   return (
     <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Weekly Tee Sheet</Text>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} tintColor={Colors.primary} />
+        }
+      >
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Weekly Tee Sheet</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Schedule')} style={styles.scheduleLink}>
+            <Text style={[styles.scheduleLinkText, { color: Colors.primary }]}>Full Season ›</Text>
+          </TouchableOpacity>
+        </View>
 
         <ScrollView
           ref={weekScrollRef}
@@ -478,10 +499,24 @@ const makeStyles = (colors) => StyleSheet.create({
     padding: Spacing.md,
     paddingBottom: Spacing.xxxl,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
   title: {
     fontSize: Typography.xl,
     fontWeight: '700',
     color: colors.textPrimary,
+  },
+  scheduleLink: {
+    paddingVertical: 4,
+    paddingLeft: Spacing.sm,
+  },
+  scheduleLinkText: {
+    fontSize: Typography.sm,
+    fontWeight: '600',
   },
   subtitle: {
     marginTop: 4,

@@ -657,7 +657,7 @@ export default function TeamScorecardScreen({ route, navigation }) {
         <Text style={styles.messageTitle}>Not Your Round</Text>
         <Text style={styles.messageBody}>Your team is not assigned to this round.</Text>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backBtnText}>❮</Text>
+          <Text style={styles.backBtnText}>Go Back</Text>
         </TouchableOpacity>
       </View>
     );
@@ -670,7 +670,7 @@ export default function TeamScorecardScreen({ route, navigation }) {
         <Text style={styles.messageTitle}>No Team Assigned</Text>
         <Text style={styles.messageBody}>You are not assigned to a team in this tournament.</Text>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backBtnText}>❮</Text>
+          <Text style={styles.backBtnText}>Go Back</Text>
         </TouchableOpacity>
       </View>
     );
@@ -682,7 +682,7 @@ export default function TeamScorecardScreen({ route, navigation }) {
         <Text style={styles.messageIcon}>⚠️</Text>
         <Text style={styles.messageTitle}>Not Found</Text>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backBtnText}>❮</Text>
+          <Text style={styles.backBtnText}>Go Back</Text>
         </TouchableOpacity>
       </View>
     );
@@ -695,7 +695,7 @@ export default function TeamScorecardScreen({ route, navigation }) {
         <Text style={styles.messageTitle}>No Hole Data</Text>
         <Text style={styles.messageBody}>Course hole information has not been configured for this round.</Text>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backBtnText}>❮</Text>
+          <Text style={styles.backBtnText}>Go Back</Text>
         </TouchableOpacity>
       </View>
     );

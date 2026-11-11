@@ -352,24 +352,6 @@ export default function TeamResultsScreen({ navigation, route }) {
       .then(({ data }) => setRookiePlayerIds(new Set((data ?? []).map(p => p.id))));
   }, [teamId]);
 
-  // Calculate season record from completed matches
-  const calculateSeasonRecord = () => {
-    if (!teamMatches || teamMatches.length === 0) return null;
-    
-    let wins = 0;
-    let losses = 0;
-    let ties = 0;
-    
-    teamMatches.forEach(match => {
-      if (match.status !== 'completed') return;
-      
-      // We need match details with scores to determine win/loss
-      // For now, we'll calculate this from available data
-    });
-    
-    return { wins, losses, ties, total: wins + losses + ties };
-  };
-
   // Format score display as gross/net without labels (e.g., 44/38)
   const formatScore = (grossScore, netScore) => {
     const hasGross = typeof grossScore === 'number' && isFinite(grossScore) && grossScore > 0;
@@ -382,11 +364,9 @@ export default function TeamResultsScreen({ navigation, route }) {
 
   // Get match result for a team match
   const getMatchResult = (match) => {
-    if (match.status !== 'completed') return { label: 'UP', color: colors.warning, icon: '⏳' };
-    
-    // For completed matches, we'd need scores to determine win/loss
-    // This is a placeholder - in production, match results should be stored
-    return { label: 'DONE', color: colors.success, icon: '✓' };
+    if (match.status === 'completed') return { label: 'DONE', color: colors.success, icon: '✓' };
+    if (match.status === 'in_progress') return { label: 'LIVE', color: colors.warning, icon: '▶' };
+    return { label: 'SCHED', color: colors.textSecondary, icon: '📅' };
   };
 
   // Render match selection buttons

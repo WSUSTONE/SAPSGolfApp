@@ -959,12 +959,12 @@ export default function PlayerDetailsScreen({ route, navigation }) {
 
                       <View style={{
                         flex: 1,
-                        backgroundColor: indexBreakdown.tournament_source === 'historical' ? colors.warning + '22' : indexBreakdown.tournament_source === 'real' ? colors.info + '22' : colors.backgroundTertiary,
+                        backgroundColor: indexBreakdown.tournament_source === 'historical' ? colors.warning + '22' : (indexBreakdown.tournament_source === 'real' || indexBreakdown.tournament_source === 'mixed') ? colors.info + '22' : colors.backgroundTertiary,
                         borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
                       }}>
                         <Text style={{
                           fontSize: 20, fontWeight: '800',
-                          color: indexBreakdown.tournament_source === 'historical' ? colors.warning : indexBreakdown.tournament_source === 'real' ? colors.info : colors.textSecondary,
+                          color: indexBreakdown.tournament_source === 'historical' ? colors.warning : (indexBreakdown.tournament_source === 'real' || indexBreakdown.tournament_source === 'mixed') ? colors.info : colors.textSecondary,
                         }}>
                           {indexBreakdown.tournament_index != null ? Number(indexBreakdown.tournament_index).toFixed(1) : 'N/A'}
                         </Text>
@@ -974,10 +974,10 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                         {indexBreakdown.tournament_source !== 'none' && (
                           <View style={{
                             marginTop: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
-                            backgroundColor: indexBreakdown.tournament_source === 'historical' ? colors.warning : colors.success,
+                            backgroundColor: indexBreakdown.tournament_source === 'historical' ? colors.warning : indexBreakdown.tournament_source === 'mixed' ? colors.info : colors.success,
                           }}>
                             <Text style={{ fontSize: 9, color: colors.textOnPrimary, fontWeight: '700' }}>
-                              {indexBreakdown.tournament_source === 'historical' ? 'HISTORICAL' : 'LIVE'}
+                              {indexBreakdown.tournament_source === 'historical' ? 'HISTORICAL' : indexBreakdown.tournament_source === 'mixed' ? 'MIXED' : 'LIVE'}
                             </Text>
                           </View>
                         )}
@@ -1115,6 +1115,11 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                                 <Text style={{ fontSize: 9, color: colors.textOnPrimary, fontWeight: '700' }}>LIVE</Text>
                               </View>
                             )}
+                            {indexBreakdown?.tournament_source === 'mixed' && (
+                              <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: colors.info, marginRight: 8 }}>
+                                <Text style={{ fontSize: 9, color: colors.textOnPrimary, fontWeight: '700' }}>HIST + LIVE</Text>
+                              </View>
+                            )}
                             {hasData && (
                               <Text style={{ fontSize: 16, color: colors.textSecondary }}>
                                 {tournamentExpanded ? '▲' : '▼'}
@@ -1135,7 +1140,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                             <View style={{ marginTop: Spacing.sm }}>
                               <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm }}>
                                 {usedCount} of {totalCount} scores used in index (best highlighted). A 2x/3x weighted round appears as multiple tiles.
-                                {indexBreakdown?.tournament_source === 'historical' ? ' Historical data.' : ''}
+                                {indexBreakdown?.tournament_source === 'historical' ? ' Historical data.' : indexBreakdown?.tournament_source === 'mixed' ? ' Historical and live rounds combined.' : ''}
                               </Text>
                               <View style={mpStyles.grid}>
                                 {tournamentCardExpanded.map(({ row, key, copyNum, totalCopies }) => (

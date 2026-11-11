@@ -50,6 +50,7 @@ import NotificationTestScreen from './src/screens/NotificationTestScreen';
 import DeleteAccountScreen from './src/screens/DeleteAccountScreen';
 import MoreScreen from './src/screens/MoreScreen';
 import WeeklyTeeSheetScreen from './src/screens/WeeklyTeeSheetScreen';
+import ScheduleScreen from './src/screens/ScheduleScreen';
 import IndexPerformanceScreen from './src/screens/IndexPerformanceScreen';
 import MessageBanner from './src/components/MessageBanner';
 import AppUpdateBanner from './src/components/AppUpdateBanner';
@@ -373,6 +374,7 @@ const SCREEN_TITLES = {
   Feedback: 'Send Feedback',
   Notifications: 'Notifications',
   WeeklyTeeSheet: 'Weekly Tee Sheet',
+  Schedule: 'Season Schedule',
   PlayingGroupScorecard: 'Hole-by-Hole Scoring',
 };
 
@@ -427,6 +429,7 @@ function TeeSheetStack() {
   return (
     <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
       <Stack.Screen name="WeeklyTeeSheet" component={WeeklyTeeSheetScreen} options={{ title: 'Tee Sheet' }} />
+      <Stack.Screen name="Schedule" component={ScheduleScreen} options={{ title: 'Season Schedule' }} />
       {/* Cross-tab navigation targets */}
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
     </Stack.Navigator>
