@@ -110,7 +110,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
           <Ionicons
             name="person-circle"
             size={40}
-            color={isSelected ? Colors.primary : colors.textSecondary}
+            color={isSelected ? colors.primary : colors.textSecondary}
           />
         </View>
         <View style={styles.playerInfo}>
@@ -125,7 +125,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
           )}
         </View>
         {isSelected && (
-          <Ionicons name="checkmark-circle" size={24} color={Colors.primary} />
+          <Ionicons name="checkmark-circle" size={24} color={colors.primary} />
         )}
       </TouchableOpacity>
     );
@@ -145,7 +145,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
             <Ionicons name="close" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
           <View style={styles.headerTitleContainer}>
-            <Ionicons name="person-circle" size={24} color={Colors.primary} />
+            <Ionicons name="person-circle" size={24} color={colors.primary} />
             <Text style={styles.headerTitle}>Impersonate Player</Text>
           </View>
           <View style={styles.headerSpacer} />
@@ -177,7 +177,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
         {/* Player List */}
         {loading ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={Colors.primary} />
+            <ActivityIndicator size="large" color={colors.primary} />
             <Text style={styles.loadingText}>Loading players...</Text>
           </View>
         ) : filteredPlayers.length === 0 ? (
@@ -318,8 +318,8 @@ const makeStyles = (colors) => StyleSheet.create({
     borderColor: 'transparent',
   },
   playerItemSelected: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primaryLight || '#e3f2fd',
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight || '#e3f2fd',
   },
   playerAvatar: {
     marginRight: Spacing.md,
@@ -333,7 +333,7 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textPrimary,
   },
   playerNameSelected: {
-    color: Colors.primary,
+    color: colors.primary,
   },
   playerEmail: {
     fontSize: Typography.sm,
@@ -371,7 +371,7 @@ const makeStyles = (colors) => StyleSheet.create({
     flexDirection: 'row',
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.md,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.xs,

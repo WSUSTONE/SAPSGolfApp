@@ -38,7 +38,7 @@ const makeStyles = (colors) => StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: Spacing.md,
@@ -59,7 +59,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   currentPlayer: {
     fontWeight: 'bold',
-    color: Colors.primary,
+    color: colors.primary,
   },
   compactPlayerDetails: {
     fontSize: Typography.sm,
@@ -80,7 +80,7 @@ const makeStyles = (colors) => StyleSheet.create({
     textAlign: 'center',
   },
   winningPoints: {
-    color: Colors.success,
+    color: colors.success,
   },
   compactPointsDivider: {
     fontSize: Typography.md,
@@ -97,7 +97,7 @@ const makeStyles = (colors) => StyleSheet.create({
   totalsTitle: {
     fontSize: Typography.md,
     fontWeight: 'bold',
-    color: Colors.primary,
+    color: colors.primary,
   },
   totalsRow: {
     flexDirection: 'row',
@@ -117,7 +117,7 @@ const makeStyles = (colors) => StyleSheet.create({
   totalScore: {
     fontSize: Typography.xl,
     fontWeight: 'bold',
-    color: Colors.primary,
+    color: colors.primary,
   },
   totalDivider: {
     fontSize: Typography.lg,
@@ -646,7 +646,7 @@ export default function TeamResultsScreen({ navigation, route }) {
     return (
       <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
-        <LoadingSpinner text="Loading team results..." color={Colors.primary} />
+        <LoadingSpinner text="Loading team results..." color={colors.primary} />
       </View>
     );
   }
@@ -679,14 +679,14 @@ export default function TeamResultsScreen({ navigation, route }) {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={() => loadTeamMatches(true)}
-            colors={[Colors.primary]}
+            colors={[colors.primary]}
           />
         }
       >
         {/* Inline Error Display */}
         {error && (
           <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground, margin: Spacing.md }]}>
-            <Text style={{ color: Colors.error, textAlign: 'center' }}>{error}</Text>
+            <Text style={{ color: colors.error, textAlign: 'center' }}>{error}</Text>
             <TouchableOpacity
               style={[CommonStyles.buttonPrimary, { marginTop: Spacing.md }]}
               onPress={() => loadMatchDetails(selectedMatch)}

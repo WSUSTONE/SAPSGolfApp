@@ -292,7 +292,7 @@ export default function TeamScreen({ navigation, route }) {
         <StatusBar style="dark" />
         <LoadingSpinner
           text="Loading team roster..."
-          color={Colors.primary}
+          color={colors.primary}
         />
       </View>
     );
@@ -345,7 +345,7 @@ export default function TeamScreen({ navigation, route }) {
         {/* Error Display */}
         {error && (
           <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground }]}>
-            <Text style={[CommonStyles.text, { color: Colors.error }]}>
+            <Text style={[CommonStyles.text, { color: colors.error }]}>
               Error: {error}
             </Text>
           </View>

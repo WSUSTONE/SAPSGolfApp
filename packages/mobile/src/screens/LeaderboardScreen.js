@@ -662,7 +662,7 @@ export default function LeaderboardScreen({ navigation }) {
 
       {/* Loading or Content */}
       {isLoadingLeaderboard && activeTab === 'players' ? (
-        <LoadingSpinner text="Loading leaderboard..." color={Colors.primary} />
+        <LoadingSpinner text="Loading leaderboard..." color={colors.primary} />
       ) : (
         <ScrollView
           style={[CommonStyles.scrollContent, { backgroundColor: 'transparent' }]}
@@ -678,8 +678,8 @@ export default function LeaderboardScreen({ navigation }) {
                 ]);
                 setRefreshing(false);
               }}
-              colors={[Colors.primary]}
-              tintColor={Colors.primary}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
             />
           }
         >
@@ -814,7 +814,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   activeTab: {
     borderBottomWidth: 2,
-    borderBottomColor: Colors.primary,
+    borderBottomColor: colors.primary,
   },
   tabText: {
     fontSize: Typography.body,
@@ -822,7 +822,7 @@ const makeStyles = (colors) => StyleSheet.create({
     fontWeight: '500',
   },
   activeTabText: {
-    color: Colors.primary,
+    color: colors.primary,
     fontWeight: '700',
   },
   // Games tab
@@ -930,7 +930,7 @@ const makeStyles = (colors) => StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: Spacing.md,
@@ -993,7 +993,7 @@ const makeStyles = (colors) => StyleSheet.create({
   matchScore: {
     fontSize: Typography.lg,
     fontWeight: '800',
-    color: Colors.primary,
+    color: colors.primary,
     marginTop: 2,
   },
   winBadge: {
@@ -1085,7 +1085,7 @@ const makeStyles = (colors) => StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   selectedSeasonOption: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   seasonOptionText: {
     fontSize: Typography.body,
@@ -1128,8 +1128,8 @@ const makeStyles = (colors) => StyleSheet.create({
     alignItems: 'center',
   },
   positionGroupButtonActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   positionGroupButtonText: {
     fontSize: Typography.caption,
@@ -1137,7 +1137,7 @@ const makeStyles = (colors) => StyleSheet.create({
     fontWeight: '500',
   },
   positionGroupButtonTextActive: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     fontWeight: '700',
   },
 });

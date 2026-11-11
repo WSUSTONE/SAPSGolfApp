@@ -118,7 +118,7 @@ const makeStyles = (colors) => StyleSheet.create({
     marginTop: Spacing.md,
   },
   errorText: {
-    color: Colors.error,
+    color: colors.error,
     marginBottom: Spacing.md,
     fontSize: Typography.md,
   },
@@ -311,7 +311,7 @@ const RulesAndBylawsScreen = ({ navigation }) => {
     <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
       {loading && !refreshing && Object.keys(documents || {}).length === 0 ? (
-        <LoadingSpinner text="Loading documents..." color={Colors.primary} />
+        <LoadingSpinner text="Loading documents..." color={colors.primary} />
       ) : (
         body
       )}

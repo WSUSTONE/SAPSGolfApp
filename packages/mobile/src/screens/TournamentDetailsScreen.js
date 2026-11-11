@@ -56,11 +56,11 @@ const SCRAMBLE_TEAM_TYPES = new Set(['scramble_2', 'scramble_4', 'scramble_6']);
 const getStatusConfig = (status) => {
   switch (status) {
     case 'scheduled':
-      return { label: 'Scheduled', color: Colors.info, bgColor: Colors.infoLight };
+      return { label: 'Scheduled', color: colors.info, bgColor: Colors.infoLight };
     case 'in_progress':
-      return { label: 'In Progress', color: Colors.warning, bgColor: Colors.warningLight };
+      return { label: 'In Progress', color: colors.warning, bgColor: Colors.warningLight };
     case 'completed':
-      return { label: 'Completed', color: Colors.success, bgColor: Colors.successLight };
+      return { label: 'Completed', color: colors.success, bgColor: Colors.successLight };
     default:
       return { label: status, color: Colors.gray600, bgColor: Colors.gray200 };
   }
@@ -97,18 +97,18 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   errorText: {
     fontSize: Typography.md,
-    color: Colors.error,
+    color: colors.error,
     textAlign: 'center',
     marginBottom: Spacing.lg,
   },
   retryButton: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.md,
   },
   retryButtonText: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     fontSize: Typography.md,
     fontWeight: '600',
   },
@@ -182,7 +182,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   tabActive: {
     borderBottomWidth: 2,
-    borderBottomColor: Colors.primary,
+    borderBottomColor: colors.primary,
   },
   tabText: {
     fontSize: Typography.sm,
@@ -190,7 +190,7 @@ const makeStyles = (colors) => StyleSheet.create({
     fontWeight: '500',
   },
   tabTextActive: {
-    color: Colors.primary,
+    color: colors.primary,
     fontWeight: '600',
   },
   content: {
@@ -274,7 +274,7 @@ const makeStyles = (colors) => StyleSheet.create({
   statValue: {
     fontSize: Typography.xl,
     fontWeight: '700',
-    color: Colors.primary,
+    color: colors.primary,
   },
   statLabel: {
     fontSize: Typography.xs,
@@ -331,13 +331,13 @@ const makeStyles = (colors) => StyleSheet.create({
     marginTop: 2,
   },
   positionBadge: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.sm,
   },
   positionText: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     fontSize: Typography.xs,
     fontWeight: '600',
   },
@@ -362,7 +362,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   teamPoints: {
     fontSize: Typography.sm,
-    color: Colors.primary,
+    color: colors.primary,
     fontWeight: '500',
     marginBottom: Spacing.sm,
   },
@@ -428,7 +428,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   viewMatchesText: {
     fontSize: Typography.sm,
-    color: Colors.info,
+    color: colors.info,
     fontWeight: '500',
   },
   matchLoadingContainer: {
@@ -474,7 +474,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   matchArrow: {
     fontSize: Typography.md,
-    color: Colors.primary,
+    color: colors.primary,
     marginLeft: Spacing.sm,
   },
   roundCard: {
@@ -527,7 +527,7 @@ const makeStyles = (colors) => StyleSheet.create({
     flexWrap: 'wrap',
   },
   roundActionBtn: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: 8,
     paddingVertical: 6,
     paddingHorizontal: Spacing.md,
@@ -535,7 +535,7 @@ const makeStyles = (colors) => StyleSheet.create({
   roundActionBtnSecondary: {
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: Colors.primary,
+    borderColor: colors.primary,
   },
   roundActionBtnText: {
     color: '#fff',
@@ -543,7 +543,7 @@ const makeStyles = (colors) => StyleSheet.create({
     fontWeight: '600',
   },
   roundActionBtnTextSecondary: {
-    color: Colors.primary,
+    color: colors.primary,
   },
   handicapTable: {
     backgroundColor: colors.cardBackground,
@@ -554,7 +554,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   tableHeaderRow: {
     flexDirection: 'row',
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingVertical: Spacing.sm,
   },
   tableRow: {
@@ -613,7 +613,7 @@ const makeStyles = (colors) => StyleSheet.create({
   tableIndexText: {
     fontSize: Typography.sm,
     fontWeight: '600',
-    color: Colors.primary,
+    color: colors.primary,
   },
   tableCourseHcp: {
     fontSize: Typography.md,
@@ -991,7 +991,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
   if (loading) {
     return (
       <View style={[styles.container, styles.centerContent]}>
-        <LoadingSpinner text="Loading tournament..." color={Colors.primary} />
+        <LoadingSpinner text="Loading tournament..." color={colors.primary} />
       </View>
     );
   }
@@ -1062,8 +1062,8 @@ export default function TournamentDetailsScreen({ route, navigation }) {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
           />
         }
       >
@@ -1218,7 +1218,7 @@ function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwi
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.cardBackground, borderLeftWidth: 4, borderLeftColor: Colors.primary }]}>
+    <View style={[styles.card, { backgroundColor: colors.cardBackground, borderLeftWidth: 4, borderLeftColor: colors.primary }]}>
       <Text style={[styles.cardTitle, { marginBottom: Spacing.sm }]}>Enter Score</Text>
       {enterableRounds.map((round) => {
         const label = round.name || `Round ${round.round_number}`;
@@ -1250,17 +1250,17 @@ function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwi
             <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
               <TouchableOpacity
                 onPress={() => handleEnter(round)}
-                style={{ flex: 1, backgroundColor: Colors.primary, paddingVertical: Spacing.sm, borderRadius: BorderRadius.md, alignItems: 'center' }}
+                style={{ flex: 1, backgroundColor: colors.primary, paddingVertical: Spacing.sm, borderRadius: BorderRadius.md, alignItems: 'center' }}
               >
-                <Text style={{ color: Colors.textOnPrimary, fontWeight: '700' }}>
+                <Text style={{ color: colors.textOnPrimary, fontWeight: '700' }}>
                   {isLocked(round) ? '👁 View Scorecard' : '⛳ Enter Score'}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => onSwitchToLeaderboard?.()}
-                style={{ flex: 1, paddingVertical: Spacing.sm, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.primary, alignItems: 'center' }}
+                style={{ flex: 1, paddingVertical: Spacing.sm, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: colors.primary, alignItems: 'center' }}
               >
-                <Text style={{ color: Colors.primary, fontWeight: '700' }}>🏆 Leaderboard</Text>
+                <Text style={{ color: colors.primary, fontWeight: '700' }}>🏆 Leaderboard</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1339,7 +1339,7 @@ function OverviewTab({
     <View>
       {/* My Team card for Horse Race */}
       {myHrSummary && (
-        <View style={[styles.card, { backgroundColor: colors.cardBackground, borderLeftWidth: 4, borderLeftColor: Colors.primary }]}>
+        <View style={[styles.card, { backgroundColor: colors.cardBackground, borderLeftWidth: 4, borderLeftColor: colors.primary }]}>
           <Text style={[styles.cardTitle, { marginBottom: Spacing.xs }]}>My Team</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={{ fontSize: Typography.lg, fontWeight: '700', color: colors.textPrimary, flex: 1 }}>
@@ -1363,7 +1363,7 @@ function OverviewTab({
             onPress={onSwitchToBracket}
             style={{ marginTop: Spacing.sm, alignSelf: 'flex-start' }}
           >
-            <Text style={{ fontSize: Typography.sm, color: Colors.primary, fontWeight: '600' }}>View full bracket →</Text>
+            <Text style={{ fontSize: Typography.sm, color: colors.primary, fontWeight: '600' }}>View full bracket →</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -1470,16 +1470,16 @@ function OverviewTab({
             // ── Signed up ──
             <View>
               <View style={styles.statusMessage}>
-                <Text style={[styles.statusMessageIcon, { color: Colors.success }]}>✓</Text>
+                <Text style={[styles.statusMessageIcon, { color: colors.success }]}>✓</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.statusMessageText, { color: Colors.success, fontWeight: '600' }]}>
+                  <Text style={[styles.statusMessageText, { color: colors.success, fontWeight: '600' }]}>
                     You're signed up!
                   </Text>
-                  <Text style={{ fontSize: Typography.xs, color: Colors.success, marginTop: 2 }}>
+                  <Text style={{ fontSize: Typography.xs, color: colors.success, marginTop: 2 }}>
                     Signed up on {formatDateLocal(mySignup.signed_up_at)}
                   </Text>
                   {mySignup.payment_status && (
-                    <Text style={{ fontSize: Typography.xs, color: Colors.success }}>
+                    <Text style={{ fontSize: Typography.xs, color: colors.success }}>
                       Payment: {mySignup.payment_status}
                     </Text>
                   )}
@@ -1489,12 +1489,12 @@ function OverviewTab({
                 <TouchableOpacity
                   onPress={onWithdraw}
                   disabled={signupLoading}
-                  style={{ flex: 1, padding: Spacing.md, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.error, alignItems: 'center' }}
+                  style={{ flex: 1, padding: Spacing.md, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: colors.error, alignItems: 'center' }}
                 >
                   {signupLoading ? (
-                    <ActivityIndicator size="small" color={Colors.error} />
+                    <ActivityIndicator size="small" color={colors.error} />
                   ) : (
-                    <Text style={{ color: Colors.error, fontWeight: '600' }}>Withdraw</Text>
+                    <Text style={{ color: colors.error, fontWeight: '600' }}>Withdraw</Text>
                   )}
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -1530,12 +1530,12 @@ function OverviewTab({
                 <TouchableOpacity
                   onPress={onUndecline}
                   disabled={signupLoading}
-                  style={{ marginTop: Spacing.md, padding: Spacing.md, borderRadius: BorderRadius.md, backgroundColor: Colors.primary, alignItems: 'center' }}
+                  style={{ marginTop: Spacing.md, padding: Spacing.md, borderRadius: BorderRadius.md, backgroundColor: colors.primary, alignItems: 'center' }}
                 >
                   {signupLoading ? (
-                    <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+                    <ActivityIndicator size="small" color={colors.textOnPrimary} />
                   ) : (
-                    <Text style={{ color: Colors.textOnPrimary, fontWeight: '700' }}>Changed My Mind — Sign Up</Text>
+                    <Text style={{ color: colors.textOnPrimary, fontWeight: '700' }}>Changed My Mind — Sign Up</Text>
                   )}
                 </TouchableOpacity>
               )}
@@ -1544,7 +1544,7 @@ function OverviewTab({
             // ── Neutral, registration open ──
             <View>
               <View style={styles.statusMessage}>
-                <Text style={[styles.statusMessageIcon, { color: Colors.primary }]}>📝</Text>
+                <Text style={[styles.statusMessageIcon, { color: colors.primary }]}>📝</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.statusMessageText, { color: colors.textPrimary, fontWeight: '600' }]}>
                     Registration Open
@@ -1560,12 +1560,12 @@ function OverviewTab({
                 <TouchableOpacity
                   onPress={onSignup}
                   disabled={signupLoading}
-                  style={{ flex: 2, padding: Spacing.md, borderRadius: BorderRadius.md, backgroundColor: Colors.success, alignItems: 'center' }}
+                  style={{ flex: 2, padding: Spacing.md, borderRadius: BorderRadius.md, backgroundColor: colors.success, alignItems: 'center' }}
                 >
                   {signupLoading ? (
-                    <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+                    <ActivityIndicator size="small" color={colors.textOnPrimary} />
                   ) : (
-                    <Text style={{ color: Colors.textOnPrimary, fontWeight: '700', fontSize: Typography.md }}>Sign Up</Text>
+                    <Text style={{ color: colors.textOnPrimary, fontWeight: '700', fontSize: Typography.md }}>Sign Up</Text>
                   )}
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -1586,7 +1586,7 @@ function OverviewTab({
           )}
 
           {signupError && (
-            <Text style={{ color: Colors.error, fontSize: Typography.sm, marginTop: Spacing.sm, textAlign: 'center' }}>
+            <Text style={{ color: colors.error, fontSize: Typography.sm, marginTop: Spacing.sm, textAlign: 'center' }}>
               {signupError}
             </Text>
           )}
@@ -1847,7 +1847,7 @@ function PlayersTab({ players, teams, tournament, schedule }) {
       {/* Handicap Projection Table */}
       {loading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="small" color={Colors.primary} />
+          <ActivityIndicator size="small" color={colors.primary} />
           <Text style={styles.loadingText}>Loading projection data...</Text>
         </View>
       ) : sessionData.length > 0 ? (
@@ -2190,7 +2190,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
                 {/* Loading indicator */}
                 {isLoading && (
                   <View style={styles.matchLoadingContainer}>
-                    <ActivityIndicator size="small" color={Colors.primary} />
+                    <ActivityIndicator size="small" color={colors.primary} />
                     <Text style={styles.matchLoadingText}>Loading matches...</Text>
                   </View>
                 )}
@@ -2204,7 +2204,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
                       loadSessionMatches(session.id);
                     }}
                   >
-                    <Text style={[styles.viewMatchesText, { color: Colors.error || '#c0392b' }]}>
+                    <Text style={[styles.viewMatchesText, { color: colors.error || '#c0392b' }]}>
                       ⚠️ {matchError} — Tap to retry
                     </Text>
                   </TouchableOpacity>
@@ -2258,12 +2258,12 @@ function hrOrdinal(n) {
 // Derives the most meaningful status label + color for a round-team entry.
 function hrStatusBadge(rt, colors) {
   if (rt.finishing_position != null) {
-    return { label: hrOrdinal(rt.finishing_position), color: Colors.success };
+    return { label: hrOrdinal(rt.finishing_position), color: colors.success };
   }
   if (rt.eliminated_at_hole != null) {
     return { label: `Out H${rt.eliminated_at_hole}`, color: colors.textSecondary };
   }
-  if (rt.advanced === true) return { label: 'Advanced', color: Colors.success };
+  if (rt.advanced === true) return { label: 'Advanced', color: colors.success };
   if (rt.advanced === false) return { label: 'Eliminated', color: colors.textSecondary };
   return { label: 'Pending', color: colors.textSecondary };
 }
@@ -2351,7 +2351,7 @@ function HorseRaceBracketTab({ rounds, teams, roundTeams, scores, myTeamId }) {
                   <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                     <View>
                       {/* Table header */}
-                      <View style={{ flexDirection: 'row', backgroundColor: Colors.primary, paddingVertical: 4 }}>
+                      <View style={{ flexDirection: 'row', backgroundColor: colors.primary, paddingVertical: 4 }}>
                         <Text style={{ width: 110, paddingHorizontal: Spacing.sm, fontSize: Typography.xs, fontWeight: '700', color: Colors.white }}>Team</Text>
                         {holes.map(h => (
                           <Text key={h} style={{ width: 30, textAlign: 'center', fontSize: Typography.xs, fontWeight: '700', color: Colors.white }}>{h}</Text>
@@ -2368,7 +2368,7 @@ function HorseRaceBracketTab({ rounds, teams, roundTeams, scores, myTeamId }) {
                         const isMe = rt.team_id === myTeamId;
                         const { label: statusLabel, color: statusColor } = hrStatusBadge(rt, colors);
                         const rowBg = isMe
-                          ? (colors.primaryLight ?? Colors.primary + '22')
+                          ? (colors.primaryLight ?? colors.primary + '22')
                           : idx % 2 === 1
                           ? colors.backgroundSecondary
                           : colors.cardBackground;
@@ -2381,7 +2381,7 @@ function HorseRaceBracketTab({ rounds, teams, roundTeams, scores, myTeamId }) {
                             paddingVertical: 5,
                             opacity: isOut ? 0.6 : 1,
                             borderLeftWidth: isMe ? 3 : 0,
-                            borderLeftColor: Colors.primary,
+                            borderLeftColor: colors.primary,
                           }}>
                             <Text style={{ width: 110, paddingHorizontal: Spacing.sm, fontSize: Typography.xs, fontWeight: isMe ? '700' : '500', color: colors.textPrimary }} numberOfLines={1}>
                               {team?.name ?? 'Unknown'}

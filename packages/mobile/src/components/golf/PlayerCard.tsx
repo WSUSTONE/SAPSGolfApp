@@ -80,7 +80,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   currentPlayerCard: {
-    borderColor: Colors.primary,
+    borderColor: colors.primary,
     borderWidth: 2,
   },
   header: {

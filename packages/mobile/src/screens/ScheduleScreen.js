@@ -128,7 +128,7 @@ export default function ScheduleScreen({ navigation }) {
   if (loading) {
     return (
       <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary, justifyContent: 'center', alignItems: 'center' }]}>
-        <LoadingSpinner text="Loading schedule..." color={Colors.primary} />
+        <LoadingSpinner text="Loading schedule..." color={colors.primary} />
       </View>
     );
   }
@@ -228,7 +228,7 @@ export default function ScheduleScreen({ navigation }) {
       renderItem={renderItem}
       stickySectionHeadersEnabled={false}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
       }
       ListHeaderComponent={
         seasonName ? (
@@ -297,7 +297,7 @@ const makeStyles = (colors) => StyleSheet.create({
     marginTop: 2,
   },
   donePill: {
-    backgroundColor: Colors.success + '22',
+    backgroundColor: colors.success + '22',
     borderRadius: 10,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 2,
@@ -305,7 +305,7 @@ const makeStyles = (colors) => StyleSheet.create({
   donePillText: {
     fontSize: Typography.xs,
     fontWeight: '600',
-    color: Colors.success,
+    color: colors.success,
   },
   chevron: {
     fontSize: 20,
@@ -322,9 +322,9 @@ const makeStyles = (colors) => StyleSheet.create({
     borderTopColor: colors.borderLight,
   },
   matchupRowMine: {
-    backgroundColor: Colors.primary + '10',
+    backgroundColor: colors.primary + '10',
     borderLeftWidth: 3,
-    borderLeftColor: Colors.primary,
+    borderLeftColor: colors.primary,
   },
   matchupTeams: {
     flex: 1,
@@ -340,7 +340,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   teamNameMine: {
     fontWeight: '700',
-    color: Colors.primary,
+    color: colors.primary,
   },
   vs: {
     fontSize: Typography.xs,
@@ -356,7 +356,7 @@ const makeStyles = (colors) => StyleSheet.create({
     textAlign: 'right',
   },
   livePill: {
-    backgroundColor: Colors.warning + '22',
+    backgroundColor: colors.warning + '22',
     borderRadius: 8,
     paddingHorizontal: Spacing.xs,
     paddingVertical: 2,
@@ -365,11 +365,11 @@ const makeStyles = (colors) => StyleSheet.create({
   livePillText: {
     fontSize: 10,
     fontWeight: '700',
-    color: Colors.warning,
+    color: colors.warning,
   },
   errorText: {
     fontSize: Typography.md,
-    color: Colors.error,
+    color: colors.error,
     textAlign: 'center',
   },
   emptyIcon: {

@@ -115,7 +115,7 @@ export default function DraftResultsScreen({ route, navigation }) {
   if (loading && !refreshing) {
     return (
       <View style={[CommonStyles.container, CommonStyles.centerContent]}>
-        <LoadingSpinner text="Loading draft results..." color={Colors.primary} />
+        <LoadingSpinner text="Loading draft results..." color={colors.primary} />
       </View>
     );
   }
@@ -135,7 +135,7 @@ export default function DraftResultsScreen({ route, navigation }) {
       style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xl }}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
       }
     >
       {/* Celebration Banner */}
@@ -304,7 +304,7 @@ const makeStyles = (colors) => StyleSheet.create({
   timelineToggleText: {
     fontSize: 14,
     fontWeight: '600',
-    color: Colors.primary,
+    color: colors.primary,
   },
   timelineRow: {
     flexDirection: 'row',

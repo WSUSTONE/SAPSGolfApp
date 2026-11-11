@@ -153,7 +153,7 @@ export default function PlayScreen({ navigation }) {
               {
                 color: strokesResult.value === 0
                   ? colors.textSecondary
-                  : strokesResult.isAdvantage ? Colors.success : Colors.error,
+                  : strokesResult.isAdvantage ? colors.success : colors.error,
               },
             ]}>
               {strokesResult.value === 0
@@ -251,7 +251,7 @@ const makeStyles = (colors) => StyleSheet.create({
   liveIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.success + '15',
+    backgroundColor: colors.success + '15',
     paddingHorizontal: Spacing.sm,
     paddingVertical: 4,
     borderRadius: 12,
@@ -261,10 +261,10 @@ const makeStyles = (colors) => StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: Colors.success,
+    backgroundColor: colors.success,
   },
   liveText: {
-    color: Colors.success,
+    color: colors.success,
     fontWeight: '600',
     fontSize: 12,
   },

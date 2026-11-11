@@ -607,7 +607,7 @@ export default function TournamentLeaderboard({
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Loading leaderboard...</Text>
       </View>
     );
@@ -741,7 +741,7 @@ export default function TournamentLeaderboard({
                   <Text style={[styles.cell, styles.scoreCol]}>{team.team_gross ?? '—'}</Text>
                   <Text style={[styles.cell, styles.scoreCol]}>{team.team_net ?? '—'}</Text>
                   <Text style={[styles.cell, styles.scoreCol, styles.totalText,
-                    toPar < 0 ? { color: Colors.success } : toPar === 0 ? { color: Colors.primary } : {}]}>
+                    toPar < 0 ? { color: colors.success } : toPar === 0 ? { color: colors.primary } : {}]}>
                     {toParLabel}
                   </Text>
                   <Text style={[styles.cell, styles.scoreCol, { color: colors.textSecondary }]}>
@@ -789,7 +789,7 @@ export default function TournamentLeaderboard({
                 <Text style={[styles.cell, styles.scoreCol]}>{ind.gross_total ?? '—'}</Text>
                 <Text style={[styles.cell, styles.scoreCol]}>{ind.net_total ?? '—'}</Text>
                 <Text style={[styles.cell, styles.scoreCol, styles.totalText,
-                  toPar < 0 ? { color: Colors.success } : toPar === 0 ? { color: Colors.primary } : {}]}>
+                  toPar < 0 ? { color: colors.success } : toPar === 0 ? { color: colors.primary } : {}]}>
                   {toParLabel}
                 </Text>
                 <Text style={[styles.cell, styles.scoreCol, { color: colors.textSecondary }]}>
@@ -1073,7 +1073,7 @@ const makeStyles = (colors) => StyleSheet.create({
     borderRadius: BorderRadius.full,
     marginRight: Spacing.xs,
   },
-  chipActive: { backgroundColor: Colors.primary },
+  chipActive: { backgroundColor: colors.primary },
   chipText: { fontSize: Typography.sm, color: colors.textSecondary },
   chipTextActive: { color: '#fff', fontWeight: '600' },
 
@@ -1092,12 +1092,12 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   toggleBtnActive: { backgroundColor: colors.cardBackground },
   toggleText: { fontSize: Typography.sm, color: colors.textSecondary },
-  toggleTextActive: { color: Colors.primary, fontWeight: '600' },
+  toggleTextActive: { color: colors.primary, fontWeight: '600' },
 
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: BorderRadius.sm,
     marginBottom: 2,
   },
@@ -1126,7 +1126,7 @@ const makeStyles = (colors) => StyleSheet.create({
     borderColor: colors.borderLight,
   },
   topRow: {
-    borderColor: Colors.warning,
+    borderColor: colors.warning,
   },
   sectionHeader: {
     backgroundColor: colors.backgroundSecondary,
@@ -1144,8 +1144,8 @@ const makeStyles = (colors) => StyleSheet.create({
     letterSpacing: 0.5,
   },
   meRow: {
-    backgroundColor: Colors.primaryLight || '#e8f5e9',
-    borderColor: Colors.primary,
+    backgroundColor: colors.primaryLight || '#e8f5e9',
+    borderColor: colors.primary,
   },
 
   cell: {
@@ -1163,7 +1163,7 @@ const makeStyles = (colors) => StyleSheet.create({
 
   posText: { color: colors.textSecondary, fontWeight: '600' },
   nameText: { fontSize: Typography.sm, fontWeight: '500', color: colors.textPrimary },
-  meName: { fontWeight: '700', color: Colors.primary },
+  meName: { fontWeight: '700', color: colors.primary },
   subText: { fontSize: Typography.xs, color: colors.textSecondary, marginTop: 1 },
   totalText: { fontWeight: '700' },
 });

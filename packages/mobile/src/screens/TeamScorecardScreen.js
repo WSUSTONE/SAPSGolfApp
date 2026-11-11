@@ -86,7 +86,7 @@ const makeStyles = (colors) => StyleSheet.create({
   backBtn: {
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: BorderRadius.md,
   },
   backBtnText: {
@@ -135,7 +135,7 @@ const makeStyles = (colors) => StyleSheet.create({
   hcpText: {
     fontSize: Typography.sm,
     fontWeight: '600',
-    color: Colors.primary,
+    color: colors.primary,
     marginTop: 4,
   },
   card: {
@@ -157,7 +157,7 @@ const makeStyles = (colors) => StyleSheet.create({
     alignItems: 'center',
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   scParRow: {
     backgroundColor: colors.backgroundSecondary,
@@ -168,7 +168,7 @@ const makeStyles = (colors) => StyleSheet.create({
     justifyContent: 'center',
     borderRightWidth: 1,
     borderRightColor: colors.borderLight,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   scCell: {
     paddingVertical: 10,
@@ -254,13 +254,13 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textPrimary,
   },
   netValue: {
-    color: Colors.primary,
+    color: colors.primary,
   },
   underPar: {
-    color: Colors.success,
+    color: colors.success,
   },
   overPar: {
-    color: Colors.error,
+    color: colors.error,
   },
   savedNote: {
     fontSize: Typography.xs,
@@ -269,7 +269,7 @@ const makeStyles = (colors) => StyleSheet.create({
     textAlign: 'center',
   },
   saveBtn: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: BorderRadius.md,
     paddingVertical: Spacing.md,
     alignItems: 'center',
@@ -644,7 +644,7 @@ export default function TeamScorecardScreen({ route, navigation }) {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Loading scorecard...</Text>
       </View>
     );
@@ -791,12 +791,12 @@ export default function TeamScorecardScreen({ route, navigation }) {
                   const val = parseInt(raw, 10);
                   const diff = !isNaN(val) ? val - h.par : null;
                   const scoreColor =
-                    diff == null ? Colors.textSecondary
+                    diff == null ? colors.textSecondary
                     : diff <= -2 ? '#b8860b'
                     : diff === -1 ? '#c0392b'
-                    : diff === 0 ? Colors.textPrimary
-                    : diff === 1 ? Colors.textSecondary
-                    : Colors.warning;
+                    : diff === 0 ? colors.textPrimary
+                    : diff === 1 ? colors.textSecondary
+                    : colors.warning;
                   return (
                     <TouchableOpacity
                       key={h.hole_number}

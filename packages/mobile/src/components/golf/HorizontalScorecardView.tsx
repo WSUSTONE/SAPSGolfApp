@@ -298,9 +298,9 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
 
   const getScoreColor = (strokes: number, par: number) => {
     const diff = strokes - par;
-    if (diff < 0) return Colors.error;     // Under par = red
-    if (diff === 0) return Colors.info;    // Par = blue
-    return Colors.textPrimary;             // Over par = black
+    if (diff < 0) return colors.error;     // Under par = red
+    if (diff === 0) return colors.info;    // Par = blue
+    return colors.textPrimary;             // Over par = black
   };
 
   // Calculate stroke allocation for handicap differential
@@ -391,9 +391,9 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   const totalPar = holes.reduce((sum, h) => sum + (h.par || 0), 0);
   const getTotalColor = (grossTotal: number) => {
     const diff = grossTotal - totalPar;
-    if (diff < 0) return Colors.error;   // Under par = red
-    if (diff === 0) return Colors.info;  // Par = blue
-    return Colors.textPrimary;           // Over par = black
+    if (diff < 0) return colors.error;   // Under par = red
+    if (diff === 0) return colors.info;  // Par = blue
+    return colors.textPrimary;           // Over par = black
   };
 
   const calculatePoints = (playerId: string) => {
@@ -547,7 +547,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                           {score ? (
                             <>
                               {isCapped ? (
-                                <Text style={[styles.scoreText, { color: Colors.warning }]}>{score}</Text>
+                                <Text style={[styles.scoreText, { color: colors.warning }]}>{score}</Text>
                               ) : (
                                 <GrossScore score={score} par={hole.par} size={20} textStyle={styles.scoreText} />
                               )}
@@ -668,7 +668,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                         {score ? (
                           <>
                             {isCapped ? (
-                              <Text style={[styles.scoreText, { color: Colors.warning }]}>{score}</Text>
+                              <Text style={[styles.scoreText, { color: colors.warning }]}>{score}</Text>
                             ) : (
                               <GrossScore score={score} par={hole.par} size={20} textStyle={styles.scoreText} />
                             )}
@@ -839,7 +839,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
   header: {
     paddingVertical: 5, // 5px top and bottom padding as requested
     paddingHorizontal: Spacing.sm,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     marginTop: 0, // Ensure no top margin
   },
@@ -900,13 +900,13 @@ const makeStyles = (colors: any) => StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: colors.primaryLight,
     borderTopLeftRadius: 6,
     borderTopRightRadius: 6,
   },
   integratedHeaderRow: {
     flexDirection: 'row',
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: colors.primaryLight,
     borderTopLeftRadius: 6,
     borderTopRightRadius: 6,
     alignItems: 'center',
@@ -959,7 +959,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     justifyContent: 'center',
   },
   holeHeaderColumn: {
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: colors.primaryLight,
   },
   totalColumn: {
     paddingVertical: 6,
@@ -968,7 +968,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     justifyContent: 'center',
   },
   headerCell: {
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: colors.primaryLight,
     borderRightWidth: 1,
     borderRightColor: colors.border,
   },
@@ -1157,10 +1157,10 @@ const makeStyles = (colors: any) => StyleSheet.create({
     marginHorizontal: 1,
   },
   player1StrokeDot: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   player2StrokeDot: {
-    backgroundColor: Colors.warning,
+    backgroundColor: colors.warning,
   },
   cellStrokeDot: {
     position: 'absolute',
@@ -1169,7 +1169,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   // Result row styles
   resultRow: {
@@ -1223,7 +1223,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     alignItems: 'center',
   },
   viewTabActive: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   viewTabText: {
     fontSize: Typography.fontSize.sm,
@@ -1231,6 +1231,6 @@ const makeStyles = (colors: any) => StyleSheet.create({
     color: colors.textSecondary,
   },
   viewTabTextActive: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
 });

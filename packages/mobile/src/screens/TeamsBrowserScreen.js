@@ -83,7 +83,7 @@ const makeStyles = (colors) => ({
     marginBottom: Spacing.xs,
   },
   selectedSeasonOption: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   seasonOptionText: {
     fontSize: Typography.body,
@@ -335,9 +335,9 @@ export default function TeamsBrowserScreen({ navigation, route }) {
         {
           marginBottom: Spacing.sm,
           paddingVertical: Spacing.md,
-          backgroundColor: team.isCurrentTeam ? Colors.primary + '10' : colors.cardBackground,
+          backgroundColor: team.isCurrentTeam ? colors.primary + '10' : colors.cardBackground,
           borderWidth: team.isCurrentTeam ? 2 : 0,
-          borderColor: team.isCurrentTeam ? Colors.primary : 'transparent'
+          borderColor: team.isCurrentTeam ? colors.primary : 'transparent'
         }
       ]}
       onPress={() => handleTeamSelect(team)}
@@ -348,7 +348,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
           width: 40,
           height: 40,
           borderRadius: 20,
-          backgroundColor: team.isCurrentTeam ? Colors.primary : Colors.secondary,
+          backgroundColor: team.isCurrentTeam ? colors.primary : Colors.secondary,
           alignItems: 'center',
           justifyContent: 'center',
           marginRight: Spacing.md
@@ -367,7 +367,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Text style={[
               CommonStyles.cardTitle,
-              team.isCurrentTeam && { color: Colors.primary, fontWeight: 'bold' }
+              team.isCurrentTeam && { color: colors.primary, fontWeight: 'bold' }
             ]}>
               {team.name}
             </Text>
@@ -375,9 +375,9 @@ export default function TeamsBrowserScreen({ navigation, route }) {
               <Text style={{
                 marginLeft: Spacing.sm,
                 fontSize: Typography.xs,
-                color: Colors.primary,
+                color: colors.primary,
                 fontWeight: 'bold',
-                backgroundColor: Colors.primary + '20',
+                backgroundColor: colors.primary + '20',
                 paddingHorizontal: Spacing.xs,
                 paddingVertical: 2,
                 borderRadius: 8
@@ -408,7 +408,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
           justifyContent: 'center'
         }}>
           <Text style={{
-            color: team.isCurrentTeam ? Colors.primary : Colors.textSecondary,
+            color: team.isCurrentTeam ? colors.primary : colors.textSecondary,
             fontSize: Typography.md,
             fontWeight: 'bold'
           }}>
@@ -423,7 +423,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
     return (
       <View style={[CommonStyles.container, CommonStyles.centered]}>
         <StatusBar style="dark" />
-        <LoadingSpinner text="Loading teams..." color={Colors.primary} />
+        <LoadingSpinner text="Loading teams..." color={colors.primary} />
       </View>
     );
   }
@@ -472,7 +472,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
         {/* Error Display */}
         {error && (
           <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground }]}>
-            <Text style={[CommonStyles.text, { color: Colors.error }]}>
+            <Text style={[CommonStyles.text, { color: colors.error }]}>
               Error: {error}
             </Text>
           </View>

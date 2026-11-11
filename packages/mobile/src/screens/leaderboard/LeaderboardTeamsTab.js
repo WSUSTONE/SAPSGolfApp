@@ -25,7 +25,7 @@ export default function LeaderboardTeamsTab({
   onChangeTeamSortDirection,
 }) {
   if (isLoadingTeams) {
-    return <LoadingSpinner text="Loading team standings..." color={Colors.primary} />;
+    return <LoadingSpinner text="Loading team standings..." color={colors.primary} />;
   }
 
   // Calculate split season info.
@@ -113,7 +113,7 @@ export default function LeaderboardTeamsTab({
           paddingHorizontal: Spacing.sm,
           paddingVertical: Spacing.xs,
           borderLeftWidth: 4,
-          borderLeftColor: Colors.primary,
+          borderLeftColor: colors.primary,
           borderRadius: 4,
           backgroundColor: colors.cardBackground,
           flexDirection: 'row',
@@ -143,10 +143,10 @@ export default function LeaderboardTeamsTab({
             flex: 1,
             paddingVertical: Spacing.sm,
             paddingHorizontal: Spacing.xs,
-            backgroundColor: halfSeasonView === 'combined' ? Colors.primary : colors.cardBackground,
+            backgroundColor: halfSeasonView === 'combined' ? colors.primary : colors.cardBackground,
             borderRadius: 8,
             borderWidth: 1,
-            borderColor: halfSeasonView === 'combined' ? Colors.primary : colors.border,
+            borderColor: halfSeasonView === 'combined' ? colors.primary : colors.border,
           }}
         >
           <Text
@@ -166,10 +166,10 @@ export default function LeaderboardTeamsTab({
             flex: 1,
             paddingVertical: Spacing.sm,
             paddingHorizontal: Spacing.xs,
-            backgroundColor: halfSeasonView === 'first' ? Colors.primary : colors.cardBackground,
+            backgroundColor: halfSeasonView === 'first' ? colors.primary : colors.cardBackground,
             borderRadius: 8,
             borderWidth: 1,
-            borderColor: halfSeasonView === 'first' ? Colors.primary : colors.border,
+            borderColor: halfSeasonView === 'first' ? colors.primary : colors.border,
           }}
         >
           <Text
@@ -190,10 +190,10 @@ export default function LeaderboardTeamsTab({
             flex: 1,
             paddingVertical: Spacing.sm,
             paddingHorizontal: Spacing.xs,
-            backgroundColor: halfSeasonView === 'second' ? Colors.primary : !hasSecondHalfData ? colors.disabled : colors.cardBackground,
+            backgroundColor: halfSeasonView === 'second' ? colors.primary : !hasSecondHalfData ? colors.disabled : colors.cardBackground,
             borderRadius: 8,
             borderWidth: 1,
-            borderColor: halfSeasonView === 'second' ? Colors.primary : colors.border,
+            borderColor: halfSeasonView === 'second' ? colors.primary : colors.border,
             opacity: !hasSecondHalfData ? 0.5 : 1,
           }}
         >
@@ -279,7 +279,7 @@ export default function LeaderboardTeamsTab({
           onPress={() => handleSort(field)}
           style={{ paddingVertical: 4, paddingRight: 14 }}
         >
-          <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: Colors.primary }}>
+          <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: colors.primary }}>
             {label}{sortArrow(field)}
           </Text>
         </TouchableOpacity>
@@ -308,7 +308,7 @@ export default function LeaderboardTeamsTab({
               >
                 <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
                   <View style={[CommonStyles.row, { flex: 1 }]}>
-                    <View style={[styles.rankBadge, { backgroundColor: index === 0 ? '#f59e0b' : Colors.primary }]}>
+                    <View style={[styles.rankBadge, { backgroundColor: index === 0 ? '#f59e0b' : colors.primary }]}>
                       <Text style={styles.rankBadgeText}>#{display.rank}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
@@ -328,7 +328,7 @@ export default function LeaderboardTeamsTab({
                       points
                     </Text>
                     {display.absences > 0 && (
-                      <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs, color: Colors.error || '#ef4444' }]}>
+                      <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs, color: colors.error || '#ef4444' }]}>
                         {display.absences} absent
                       </Text>
                     )}

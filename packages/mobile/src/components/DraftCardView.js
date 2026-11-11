@@ -106,7 +106,7 @@ const DraftCardView = ({ data, onPress, onDismiss, hideWhenCompleted = false, di
         <View style={{ marginBottom: Spacing.sm }}>
           <Text style={[CommonStyles.caption, { marginBottom: 4 }]}>🗓️ {formatDraftDate(draftDate)}</Text>
           {countdown ? (
-            <Text style={[CommonStyles.cardDetail, { fontWeight: '700', color: Colors.primary }]}>
+            <Text style={[CommonStyles.cardDetail, { fontWeight: '700', color: colors.primary }]}>
               {status === 'in_progress' ? 'Draft Started: ' : 'Starts In: '}{countdown}
             </Text>
           ) : null}
@@ -128,11 +128,11 @@ const DraftCardView = ({ data, onPress, onDismiss, hideWhenCompleted = false, di
       {status === 'in_progress' && (
         <View style={{ marginTop: Spacing.sm }}>
           {data.isPlayersTurn ? (
-            <Text style={[CommonStyles.caption, { fontWeight: 'bold', color: Colors.error || '#d32f2f' }]}>
+            <Text style={[CommonStyles.caption, { fontWeight: 'bold', color: colors.error || '#d32f2f' }]}>
               🔥 Your Team's Turn to Pick!
             </Text>
           ) : (
-            <Text style={[CommonStyles.caption, { fontWeight: 'bold', color: Colors.primary }]}>
+            <Text style={[CommonStyles.caption, { fontWeight: 'bold', color: colors.primary }]}>
               🔥 Draft is live! Tap to view progress
             </Text>
           )}

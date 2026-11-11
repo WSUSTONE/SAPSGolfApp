@@ -27,8 +27,8 @@ export const TextInput: React.FC<CustomTextInputProps> = ({
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const getBorderColor = () => {
-    if (error) return Colors.error;
-    if (isFocused) return Colors.primary;
+    if (error) return colors.error;
+    if (isFocused) return colors.primary;
     return colors.border;
   };
 
@@ -76,10 +76,10 @@ const makeStyles = (colors: any) => StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   required: {
-    color: Colors.error,
+    color: colors.error,
   },
   errorInput: {
-    borderColor: Colors.error,
+    borderColor: colors.error,
     borderWidth: 1,
   },
   errorText: {

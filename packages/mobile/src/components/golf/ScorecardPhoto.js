@@ -223,7 +223,7 @@ const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChang
     <View style={styles.container}>
       {uploading ? (
         <View style={styles.uploadingContainer}>
-          <ActivityIndicator size="small" color={Colors.primary} />
+          <ActivityIndicator size="small" color={colors.primary} />
           <Text style={styles.uploadingText}>Uploading...</Text>
         </View>
       ) : imageUrl ? (
@@ -246,7 +246,7 @@ const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChang
           onPress={showImageOptions}
           activeOpacity={0.7}
         >
-          <Ionicons name="camera-outline" size={22} color={Colors.primary} />
+          <Ionicons name="camera-outline" size={22} color={colors.primary} />
           <Text style={styles.addPhotoText}>Add Scorecard Photo</Text>
         </TouchableOpacity>
       ) : (
@@ -351,14 +351,14 @@ const makeStyles = (colors) => StyleSheet.create({
     borderRadius: 8,
     padding: 12,
     borderWidth: 1,
-    borderColor: Colors.primary || '#1B5E20',
+    borderColor: colors.primary || '#1B5E20',
     borderStyle: 'dashed',
     gap: 8,
   },
   addPhotoText: {
     fontSize: 14,
     fontWeight: '600',
-    color: Colors.primary || '#1B5E20',
+    color: colors.primary || '#1B5E20',
   },
   noPhotoPlaceholder: {
     flexDirection: 'row',

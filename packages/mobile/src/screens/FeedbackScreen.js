@@ -137,7 +137,7 @@ export default function FeedbackScreen() {
               onValueChange={setCategory}
               enabled={!isSubmitting}
               style={styles.picker}
-              dropdownIconColor={Colors.textPrimary}
+              dropdownIconColor={colors.textPrimary}
               itemStyle={Platform.OS === 'ios' ? styles.pickerItemIOS : undefined}
               mode="dropdown"
             >
@@ -146,7 +146,7 @@ export default function FeedbackScreen() {
                   key={option.value} 
                   label={option.label} 
                   value={option.value}
-                  color={Platform.OS === 'ios' ? Colors.textPrimary : undefined}
+                  color={Platform.OS === 'ios' ? colors.textPrimary : undefined}
                 />
               ))}
             </Picker>
@@ -270,16 +270,16 @@ const makeStyles = (colors) => StyleSheet.create({
     height: 20,
     borderRadius: 4,
     borderWidth: 2,
-    borderColor: Colors.primary,
+    borderColor: colors.primary,
     marginRight: Spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkboxChecked: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   checkmark: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     fontSize: 14,
     fontWeight: 'bold',
   },
@@ -335,12 +335,12 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   cooldownText: {
     fontSize: Typography.xs,
-    color: Colors.warning,
+    color: colors.warning,
     fontWeight: Typography.semibold,
   },
   errorText: {
     marginTop: Spacing.sm,
-    color: Colors.error,
+    color: colors.error,
     fontSize: Typography.sm,
   },
   buttonRow: {
@@ -357,6 +357,6 @@ const makeStyles = (colors) => StyleSheet.create({
     opacity: 0.5,
   },
   buttonTextDisabled: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
 });

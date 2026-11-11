@@ -5,6 +5,7 @@ import EnhancedCard from '../../components/ui/EnhancedCard';
 import { PlayerLink } from '../../components/PlayerLink';
 import RankedPlayerAvatar from '../../components/ui/RankedPlayerAvatar';
 import { usePlayerPhotos } from '../../hooks/usePlayerPhotos';
+import { useTheme } from '../../contexts/ThemeContext';
 
 export default function LeaderboardPlayersTab({
   currentSeason,
@@ -22,6 +23,7 @@ export default function LeaderboardPlayersTab({
   rookiePlayerIds,
   halfSeasonView,
 }) {
+  const { colors } = useTheme();
   const { getPhotoUrl } = usePlayerPhotos();
   const handleSort = (field) => {
     if (playerSortField === field) {
@@ -47,23 +49,23 @@ export default function LeaderboardPlayersTab({
       }}
     >
       <TouchableOpacity onPress={() => handleSort('overall_rank')} style={{ flex: 0.7, paddingVertical: 4 }}>
-        <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: Colors.primary }}>
+        <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: colors.primary }}>
           Rank{sortArrow('overall_rank')}
         </Text>
       </TouchableOpacity>
       <TouchableOpacity onPress={() => handleSort('player_name')} style={{ flex: 1.4, paddingVertical: 4 }}>
-        <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: Colors.primary }}>
+        <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: colors.primary }}>
           Player{sortArrow('player_name')}
         </Text>
       </TouchableOpacity>
       <TouchableOpacity onPress={() => handleSort('total_points')} style={{ flex: 0.8, alignItems: 'flex-end', paddingVertical: 4 }}>
-        <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: Colors.primary }}>
+        <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: colors.primary }}>
           Pts{sortArrow('total_points')}
         </Text>
       </TouchableOpacity>
       {currentSeason?.season_type !== 'individual' && (
         <TouchableOpacity onPress={() => handleSort('team_position')} style={{ flex: 0.7, alignItems: 'flex-end', paddingVertical: 4 }}>
-          <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: Colors.primary }}>
+          <Text style={{ fontSize: Typography.xs, fontWeight: '700', color: colors.primary }}>
             Pos{sortArrow('team_position')}
           </Text>
         </TouchableOpacity>
@@ -87,9 +89,9 @@ export default function LeaderboardPlayersTab({
                   paddingVertical: 6,
                   minWidth: 36,
                   borderRadius: 6,
-                  backgroundColor: selectedPosition === pos ? Colors.primary : 'transparent',
+                  backgroundColor: selectedPosition === pos ? colors.primary : 'transparent',
                   borderWidth: 1,
-                  borderColor: selectedPosition === pos ? Colors.primary : Colors.border,
+                  borderColor: selectedPosition === pos ? colors.primary : colors.border,
                 }}
               >
                 <Text style={{
@@ -165,7 +167,7 @@ export default function LeaderboardPlayersTab({
                           ? ((player.first_half_absences || 0) > 0 ? `${player.first_half_absences} 1st abs` : '')
                           : ((player.second_half_absences || 0) > 0 ? `${player.second_half_absences} 2nd abs` : '');
                       return absText ? (
-                        <Text style={{ color: Colors.error || '#ef4444' }}> · {absText}</Text>
+                        <Text style={{ color: colors.error || '#ef4444' }}> · {absText}</Text>
                       ) : null;
                     })()}
                   </Text>

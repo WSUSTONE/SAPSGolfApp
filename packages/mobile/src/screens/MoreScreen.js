@@ -87,7 +87,7 @@ export default function MoreScreen({ navigation }) {
               onPress={() => setTheme(key)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.themeName, { color: active ? Colors.primary : colors.textPrimary }]}>
+              <Text style={[styles.themeName, { color: active ? colors.primary : colors.textPrimary }]}>
                 {t.name}
               </Text>
               {active && <Text style={styles.checkmark}>✓</Text>}
@@ -118,7 +118,7 @@ export default function MoreScreen({ navigation }) {
       <View style={[styles.section, { marginTop: Spacing.xl }]}>
         <TouchableOpacity style={styles.row} onPress={handleSignOut} activeOpacity={0.7}>
           <Text style={styles.rowIcon}>🚪</Text>
-          <Text style={[styles.rowLabel, { color: Colors.error }]}>Sign Out</Text>
+          <Text style={[styles.rowLabel, { color: colors.error }]}>Sign Out</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.row, styles.lastRow]} onPress={() => go('DeleteAccount')} activeOpacity={0.7}>
           <Text style={styles.rowIcon}>🗑️</Text>
@@ -203,7 +203,7 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textPrimary,
   },
   deleteLabel: {
-    color: Colors.error,
+    color: colors.error,
     fontSize: Typography.sm,
   },
   rowRight: {
@@ -217,7 +217,7 @@ const makeStyles = (colors) => StyleSheet.create({
     fontWeight: '300',
   },
   badge: {
-    backgroundColor: Colors.error,
+    backgroundColor: colors.error,
     borderRadius: 9,
     minWidth: 18,
     height: 18,
@@ -248,7 +248,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   checkmark: {
     fontSize: 16,
-    color: Colors.primary,
+    color: colors.primary,
     fontWeight: '600',
   },
 });

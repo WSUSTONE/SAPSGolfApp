@@ -54,9 +54,9 @@ const makeStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.backgroundSecondary },
     center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.xl },
-    errorText: { fontSize: Typography.md, color: Colors.error, textAlign: 'center', marginBottom: Spacing.lg },
-    retryBtn: { backgroundColor: Colors.primary, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md, borderRadius: BorderRadius.md },
-    retryBtnText: { color: Colors.textOnPrimary, fontWeight: '600' },
+    errorText: { fontSize: Typography.md, color: colors.error, textAlign: 'center', marginBottom: Spacing.lg },
+    retryBtn: { backgroundColor: colors.primary, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md, borderRadius: BorderRadius.md },
+    retryBtnText: { color: colors.textOnPrimary, fontWeight: '600' },
 
     header: { backgroundColor: colors.cardBackground, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.borderLight, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
     headerCompact: { backgroundColor: colors.cardBackground, paddingHorizontal: Spacing.md, paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: colors.borderLight, flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -65,7 +65,7 @@ const makeStyles = (colors) =>
     headerSub: { fontSize: Typography.xs, color: colors.textSecondary, marginTop: 1 },
     headerSubCompact: { fontSize: Typography.xs, color: colors.textSecondary },
 
-    submittedBanner: { backgroundColor: Colors.success, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, alignItems: 'center' },
+    submittedBanner: { backgroundColor: colors.success, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, alignItems: 'center' },
     submittedText: { color: Colors.white, fontWeight: '700', fontSize: Typography.sm },
 
     // Landscape scorecard
@@ -81,23 +81,23 @@ const makeStyles = (colors) =>
     scoreCell: { justifyContent: 'center', alignItems: 'center', borderLeftWidth: 1, borderLeftColor: colors.borderLight },
     scoreInput: { textAlign: 'center', fontSize: 12, fontWeight: '600', color: colors.textPrimary, padding: 0 },
     netLabel: { fontSize: 7, color: colors.textSecondary, lineHeight: 8 },
-    countingDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: Colors.success, marginTop: 1 },
+    countingDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.success, marginTop: 1 },
     totalCell: { justifyContent: 'center', alignItems: 'center', borderLeftWidth: 1, borderLeftColor: colors.borderLight, backgroundColor: colors.backgroundSecondary },
     totalText: { fontSize: 11, fontWeight: '700', color: colors.textPrimary },
-    teamBestRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.borderLight, borderTopWidth: 2, borderTopColor: Colors.primary },
+    teamBestRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.borderLight, borderTopWidth: 2, borderTopColor: colors.primary },
     teamBestCell: { justifyContent: 'center', alignItems: 'center', borderLeftWidth: 1, borderLeftColor: colors.borderLight },
-    teamBestText: { fontSize: 12, fontWeight: '700', color: Colors.primary },
+    teamBestText: { fontSize: 12, fontWeight: '700', color: colors.primary },
 
     // Portrait: hole-by-hole
     holeCard: { backgroundColor: colors.cardBackground, margin: Spacing.sm, borderRadius: BorderRadius.md, padding: Spacing.md },
     holeCardHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.sm },
-    holeNum: { fontSize: Typography.xl, fontWeight: '800', color: Colors.primary },
+    holeNum: { fontSize: Typography.xl, fontWeight: '800', color: colors.primary },
     holeMeta: { fontSize: Typography.sm, color: colors.textSecondary },
 
     // Green hole header bar (parity with season match scoring)
     holeHeaderBar: {
       flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-      backgroundColor: Colors.primaryLight, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
+      backgroundColor: colors.primaryLight, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
     },
     holeHeaderNumber: { fontSize: 22, fontWeight: '700', color: '#FFFFFF' },
     holeHeaderPar: { fontSize: 16, fontWeight: '600', color: '#FFFFFF', marginTop: 2 },
@@ -127,7 +127,7 @@ const makeStyles = (colors) =>
     },
     holeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#cbd5e1' },
     holeDotComplete: { backgroundColor: '#475569' },
-    holeDotCurrent: { width: 11, height: 11, borderRadius: 5.5, backgroundColor: Colors.primary },
+    holeDotCurrent: { width: 11, height: 11, borderRadius: 5.5, backgroundColor: colors.primary },
 
     // Nav center display
     navCenter: { alignItems: 'center', flex: 1, marginHorizontal: Spacing.md, justifyContent: 'center' },
@@ -139,9 +139,9 @@ const makeStyles = (colors) =>
     playerNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
     playerCard: { borderWidth: 1, borderColor: colors.borderLight, borderRadius: BorderRadius.sm, padding: Spacing.sm, marginBottom: Spacing.sm },
     playerCardCompact: { padding: Spacing.xs, marginBottom: Spacing.xs },
-    playerCardCounting: { borderWidth: 2, borderColor: Colors.success, backgroundColor: 'rgba(46, 125, 50, 0.06)' },
+    playerCardCounting: { borderWidth: 2, borderColor: colors.success, backgroundColor: 'rgba(46, 125, 50, 0.06)' },
     teamHeader: { flexDirection: 'row', alignItems: 'center', marginTop: Spacing.xs, marginBottom: Spacing.xs },
-    teamHeaderBar: { width: 3, height: 18, borderRadius: 2, backgroundColor: Colors.primary, marginRight: Spacing.sm },
+    teamHeaderBar: { width: 3, height: 18, borderRadius: 2, backgroundColor: colors.primary, marginRight: Spacing.sm },
     teamHeaderText: { fontSize: Typography.xs, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
     playerCardName: { fontSize: Typography.sm, fontWeight: '700', color: colors.textPrimary, marginBottom: 2 },
     playerCardSub: { fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm },
@@ -160,7 +160,7 @@ const makeStyles = (colors) =>
     scoreFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, marginTop: 4, flexWrap: 'wrap' },
     scoreFooterCompact: { marginTop: 2 },
     bigInput: {
-      borderWidth: 1, borderColor: Colors.primary, borderRadius: BorderRadius.sm,
+      borderWidth: 1, borderColor: colors.primary, borderRadius: BorderRadius.sm,
       width: 56, height: 44, textAlign: 'center', fontSize: Typography.xl, fontWeight: '700',
       color: colors.textPrimary,
     },
@@ -169,7 +169,7 @@ const makeStyles = (colors) =>
     noScoreBig: { fontSize: 28, color: colors.textSecondary, fontWeight: '300' },
     noScoreBigCompact: { fontSize: 22 },
     stepperButton: {
-      width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.primary,
+      width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary,
       alignItems: 'center', justifyContent: 'center',
     },
     stepperButtonCompact: { width: 38, height: 38, borderRadius: 19 },
@@ -177,16 +177,16 @@ const makeStyles = (colors) =>
     stepperButtonText: { fontSize: 24, fontWeight: '300', color: '#fff', lineHeight: 28, textAlign: 'center' },
     stepperButtonTextCompact: { fontSize: 20, lineHeight: 24 },
     netLine: { fontSize: Typography.sm, color: colors.textSecondary },
-    counting: { fontSize: Typography.xs, color: Colors.success, fontWeight: '600' },
+    counting: { fontSize: Typography.xs, color: colors.success, fontWeight: '600' },
     navRow: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md },
     navBtn: { flex: 1, backgroundColor: Colors.gray100, paddingVertical: Spacing.sm, borderRadius: BorderRadius.sm, alignItems: 'center' },
     navBtnText: { fontSize: Typography.sm, color: colors.textSecondary, fontWeight: '600' },
-    navBtnPrimary: { backgroundColor: Colors.primary },
-    navBtnPrimaryText: { color: Colors.textOnPrimary },
+    navBtnPrimary: { backgroundColor: colors.primary },
+    navBtnPrimaryText: { color: colors.textOnPrimary },
 
-    submitBtn: { backgroundColor: Colors.success, margin: Spacing.md, padding: Spacing.md, borderRadius: BorderRadius.md, alignItems: 'center' },
+    submitBtn: { backgroundColor: colors.success, margin: Spacing.md, padding: Spacing.md, borderRadius: BorderRadius.md, alignItems: 'center' },
     submitBtnDisabled: { backgroundColor: colors.borderLight },
-    submitBtnText: { color: Colors.textOnPrimary, fontWeight: '700', fontSize: Typography.md },
+    submitBtnText: { color: colors.textOnPrimary, fontWeight: '700', fontSize: Typography.md },
     footer: {
       backgroundColor: colors.backgroundSecondary,
       borderTopWidth: 1,
@@ -196,9 +196,9 @@ const makeStyles = (colors) =>
     },
     toggleRow: { flexDirection: 'row', backgroundColor: colors.cardBackground, paddingHorizontal: Spacing.sm, paddingVertical: 4, gap: Spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
     toggleBtn: { flex: 1, paddingVertical: 5, borderRadius: BorderRadius.sm, backgroundColor: Colors.gray100, alignItems: 'center' },
-    toggleBtnActive: { backgroundColor: Colors.primary },
+    toggleBtnActive: { backgroundColor: colors.primary },
     toggleBtnText: { fontSize: Typography.xs, color: colors.textSecondary, fontWeight: '600' },
-    toggleBtnTextActive: { color: Colors.textOnPrimary },
+    toggleBtnTextActive: { color: colors.textOnPrimary },
   });
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -778,7 +778,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
   if (loading) {
     return (
       <View style={[styles.container, styles.center]}>
-        <LoadingSpinner text="Loading scorecard..." color={Colors.primary} />
+        <LoadingSpinner text="Loading scorecard..." color={colors.primary} />
       </View>
     );
   }
@@ -970,7 +970,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
                           ) : (
                             <Text style={[styles.noScoreBig, isCompact && styles.noScoreBigCompact]}>—</Text>
                           )}
-                          {isSaving && <ActivityIndicator size="small" color={Colors.primary} />}
+                          {isSaving && <ActivityIndicator size="small" color={colors.primary} />}
                         </TouchableOpacity>
                         {canEditPlayer && (
                           <TouchableOpacity
@@ -1067,7 +1067,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
               return (
                 <View key={`team-${teamId}`} style={styles.teamBestRow}>
                   <View style={[styles.nameCell, { width: nameW, height: 26, backgroundColor: '#e3f2fd' }]}>
-                    <Text style={[styles.playerName, { color: Colors.primary, fontSize: 9 }]} numberOfLines={1}>
+                    <Text style={[styles.playerName, { color: colors.primary, fontSize: 9 }]} numberOfLines={1}>
                       {teamNameById[teamId]}
                     </Text>
                     <Text style={[styles.playerHcp, { fontSize: 8 }]}>{teamHasAway ? 'Best Net ✈' : 'Best Net'}</Text>
@@ -1081,7 +1081,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
                     );
                   })}
                   <View style={[styles.totalCell, { width: totalW, height: 26 }]}>
-                    <Text style={[styles.totalText, { color: Colors.primary }]}>{total ?? '-'}</Text>
+                    <Text style={[styles.totalText, { color: colors.primary }]}>{total ?? '-'}</Text>
                   </View>
                 </View>
               );
@@ -1155,7 +1155,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
             disabled={submitting}
           >
             {submitting
-              ? <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+              ? <ActivityIndicator size="small" color={colors.textOnPrimary} />
               : <Text style={styles.submitBtnText}>Submit Scorecard</Text>
             }
           </TouchableOpacity>
@@ -1176,7 +1176,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
             <Text style={styles.headerSubCompact} numberOfLines={1}>
               {roundName ?? ''}{teeTTimeProp ? `  ·  ${formatTeeTime(teeTTimeProp)}` : ''}
             </Text>
-            {isSubmitted && <Text style={{ fontSize: Typography.xs, color: Colors.success, fontWeight: '700', marginLeft: 4 }}>✅ Submitted</Text>}
+            {isSubmitted && <Text style={{ fontSize: Typography.xs, color: colors.success, fontWeight: '700', marginLeft: 4 }}>✅ Submitted</Text>}
           </View>
           {/* View toggle — landscape (Full Scorecard active) */}
           <View style={styles.toggleRow}>
@@ -1246,7 +1246,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
             disabled={submitting || !canSubmit}
           >
             {submitting
-              ? <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+              ? <ActivityIndicator size="small" color={colors.textOnPrimary} />
               : <Text style={styles.submitBtnText}>{canSubmit ? 'Submit Scorecard' : 'Enter all scores to submit'}</Text>
             }
           </TouchableOpacity>

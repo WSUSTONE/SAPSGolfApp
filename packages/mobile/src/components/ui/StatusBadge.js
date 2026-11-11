@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text } from 'react-native';
 import { Colors, BorderRadius, Spacing, Typography } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 
 export const MATCH_STATUS = Object.freeze({
   SCHEDULED: 'scheduled',
@@ -34,14 +35,15 @@ const STATUS_LABELS = {
   [MATCH_STATUS.COMPLETED]: 'Completed',
 };
 
-const StatusBadge = ({ 
-  status, 
-  text, 
+const StatusBadge = ({
+  status,
+  text,
   variant = 'default', // 'success', 'warning', 'error', 'info', 'default'
   size = 'medium', // accepts: 'small'|'medium'|'large' or aliases 'sm'|'md'|'lg'
   style = {},
   labelMap = STATUS_LABELS,
 }) => {
+  const { colors } = useTheme();
   const normalizedStatus = status?.toLowerCase?.() || status;
   const overrideVariant = variant === 'default' ? normalizedStatus : variant;
 
@@ -51,37 +53,37 @@ const StatusBadge = ({
       case 'completed':
       case 'won':
         return {
-          backgroundColor: Colors.successLight,
-          textColor: Colors.success,
-          borderColor: Colors.success,
+          backgroundColor: colors.success + '22',
+          textColor: colors.success,
+          borderColor: colors.success,
         };
       case 'warning':
       case MATCH_STATUS.SCHEDULED:
       case MATCH_STATUS.UPCOMING:
         return {
-          backgroundColor: Colors.warningLight,
-          textColor: Colors.warning,
-          borderColor: Colors.warning,
+          backgroundColor: colors.warning + '22',
+          textColor: colors.warning,
+          borderColor: colors.warning,
         };
       case 'error':
       case 'cancelled':
       case 'lost':
         return {
-          backgroundColor: Colors.errorLight,
-          textColor: Colors.error,
-          borderColor: Colors.error,
+          backgroundColor: colors.error + '22',
+          textColor: colors.error,
+          borderColor: colors.error,
         };
       case 'info':
       case MATCH_STATUS.IN_PROGRESS:
         return {
-          backgroundColor: Colors.infoLight,
-          textColor: Colors.info,
-          borderColor: Colors.info,
+          backgroundColor: colors.info + '22',
+          textColor: colors.info,
+          borderColor: colors.info,
         };
       default:
         return {
           backgroundColor: Colors.gray100,
-          textColor: Colors.textSecondary,
+          textColor: colors.textSecondary,
           borderColor: Colors.gray300,
         };
     }
@@ -115,7 +117,7 @@ const StatusBadge = ({
     }
   };
 
-  const colors = getStatusColors();
+  const badgeColors = getStatusColors();
   const sizeStyles = getSizeStyles();
   const displayText = text || labelMap?.[normalizedStatus] || status;
 
@@ -123,9 +125,9 @@ const StatusBadge = ({
     <View
       style={[
         {
-          backgroundColor: colors.backgroundColor,
+          backgroundColor: badgeColors.backgroundColor,
           borderWidth: 1,
-          borderColor: colors.borderColor,
+          borderColor: badgeColors.borderColor,
           borderRadius: BorderRadius.full,
           alignItems: 'center',
           justifyContent: 'center',
@@ -137,7 +139,7 @@ const StatusBadge = ({
     >
       <Text
         style={{
-          color: colors.textColor,
+          color: badgeColors.textColor,
           fontSize: sizeStyles.fontSize,
           fontWeight: '600',
           textTransform: 'capitalize',

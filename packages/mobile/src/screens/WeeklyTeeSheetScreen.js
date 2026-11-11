@@ -312,13 +312,13 @@ export default function WeeklyTeeSheetScreen({ route, navigation }) {
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} tintColor={Colors.primary} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />
         }
       >
         <View style={styles.titleRow}>
           <Text style={styles.title}>Weekly Tee Sheet</Text>
           <TouchableOpacity onPress={() => navigation.navigate('Schedule')} style={styles.scheduleLink}>
-            <Text style={[styles.scheduleLinkText, { color: Colors.primary }]}>Full Season ›</Text>
+            <Text style={[styles.scheduleLinkText, { color: colors.primary }]}>Full Season ›</Text>
           </TouchableOpacity>
         </View>
 
@@ -385,7 +385,7 @@ export default function WeeklyTeeSheetScreen({ route, navigation }) {
 
         {(loadingWeeks || loadingMatches) && (
           <View style={styles.loadingWrap}>
-            <ActivityIndicator size="small" color={Colors.primary} />
+            <ActivityIndicator size="small" color={colors.primary} />
             <Text style={styles.loadingText}>Loading tee sheet...</Text>
           </View>
         )}
@@ -540,12 +540,12 @@ const makeStyles = (colors) => StyleSheet.create({
     backgroundColor: colors.cardBackground,
   },
   weekChipSelected: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primary,
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
   },
   weekChipDone: {
-    borderColor: Colors.success,
-    backgroundColor: Colors.success,
+    borderColor: colors.success,
+    backgroundColor: colors.success,
   },
   weekChipDisabled: {
     opacity: 0.5,
@@ -594,7 +594,7 @@ const makeStyles = (colors) => StyleSheet.create({
     fontSize: Typography.sm,
   },
   errorText: {
-    color: Colors.error,
+    color: colors.error,
     fontSize: Typography.sm,
   },
   emptyText: {
@@ -613,7 +613,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   tournamentCard: {
     borderLeftWidth: 4,
-    borderLeftColor: Colors.primary,
+    borderLeftColor: colors.primary,
   },
   groupHeader: {
     flexDirection: 'row',
@@ -625,7 +625,7 @@ const makeStyles = (colors) => StyleSheet.create({
   groupTitle: {
     fontSize: Typography.md,
     fontWeight: '700',
-    color: Colors.primary,
+    color: colors.primary,
   },
   groupCourse: {
     fontSize: Typography.xs,
@@ -673,16 +673,16 @@ const makeStyles = (colors) => StyleSheet.create({
     marginTop: 1,
   },
   sideBadge: {
-    backgroundColor: Colors.primary + '22',
+    backgroundColor: colors.primary + '22',
     borderWidth: 1,
-    borderColor: Colors.primary + '66',
+    borderColor: colors.primary + '66',
     borderRadius: 999,
     paddingHorizontal: 7,
     paddingVertical: 3,
     flexShrink: 0,
   },
   sideBadgeText: {
-    color: Colors.primary,
+    color: colors.primary,
     fontSize: Typography.xs,
     fontWeight: '700',
   },

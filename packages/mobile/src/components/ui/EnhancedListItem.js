@@ -20,12 +20,12 @@ const EnhancedListItem = ({
 
   const itemStyle = [
     {
-      backgroundColor: highlighted ? Colors.primaryLight + '20' : colors.cardBackground,
+      backgroundColor: highlighted ? colors.primaryLight + '20' : colors.cardBackground,
       padding: Spacing.cardPadding,
       borderRadius: BorderRadius.card,
       marginBottom: Spacing.sm,
       borderWidth: 1,
-      borderColor: highlighted ? Colors.primary : colors.borderLight,
+      borderColor: highlighted ? colors.primary : colors.borderLight,
       ...CommonStyles.shadows?.sm,
     },
     style
@@ -48,7 +48,7 @@ const EnhancedListItem = ({
               {
                 fontSize: Typography.md,
                 fontWeight: '600',
-                color: highlighted ? Colors.primary : colors.textPrimary,
+                color: highlighted ? colors.primary : colors.textPrimary,
                 marginBottom: subtitle || description ? Spacing.xs : 0,
               },
               titleStyle
