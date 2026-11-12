@@ -64,6 +64,12 @@ export default function MoreScreen({ navigation }) {
         />
       </View>
 
+      {/* On the Course */}
+      <Text style={styles.sectionHeader}>On the Course</Text>
+      <View style={styles.section}>
+        <Row icon="📍" label="GPS Distance" sublabel="Start a round · distance to green" onPress={() => go('GpsRound')} last />
+      </View>
+
       {/* League */}
       <Text style={styles.sectionHeader}>League</Text>
       <View style={styles.section}>
@@ -131,7 +137,7 @@ export default function MoreScreen({ navigation }) {
   );
 }
 
-function Row({ icon, label, badge, external, last, onPress }) {
+function Row({ icon, label, sublabel, badge, external, last, onPress }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
@@ -141,7 +147,10 @@ function Row({ icon, label, badge, external, last, onPress }) {
       activeOpacity={0.7}
     >
       <Text style={styles.rowIcon}>{icon}</Text>
-      <Text style={styles.rowLabel}>{label}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        {sublabel && <Text style={styles.rowSublabel}>{sublabel}</Text>}
+      </View>
       <View style={styles.rowRight}>
         {badge != null && (
           <View style={styles.badge}>
@@ -197,10 +206,14 @@ const makeStyles = (colors) => StyleSheet.create({
     width: 28,
   },
   rowLabel: {
-    flex: 1,
     fontSize: Typography.md,
     fontWeight: '400',
     color: colors.textPrimary,
+  },
+  rowSublabel: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    marginTop: 1,
   },
   deleteLabel: {
     color: colors.error,

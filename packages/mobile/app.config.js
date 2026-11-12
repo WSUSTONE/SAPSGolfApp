@@ -135,7 +135,8 @@ export default {
         NSCalendarsUsageDescription: "Allow SAPS Golf to add match reminders to your calendar.",
         NSRemindersUsageDescription: "Allow SAPS Golf to set reminders for upcoming matches.",
         NSCameraUsageDescription: "Allow SAPS Golf to take photos of scorecards.",
-        NSPhotoLibraryUsageDescription: "Allow SAPS Golf to select scorecard photos from your library."
+        NSPhotoLibraryUsageDescription: "Allow SAPS Golf to select scorecard photos from your library.",
+        NSLocationWhenInUseUsageDescription: "Allow SAPS Golf to show your distance to the green while playing."
       },
       entitlements: {
         "com.apple.developer.devicecheck.appattest-environment": "production"
@@ -155,7 +156,9 @@ export default {
         "READ_EXTERNAL_STORAGE",
         "WRITE_EXTERNAL_STORAGE",
         "READ_CALENDAR",
-        "WRITE_CALENDAR"
+        "WRITE_CALENDAR",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
       ]
     },
     web: {
@@ -165,6 +168,12 @@ export default {
     plugins: [
       "expo-dev-client",
       "expo-font",
+      [
+        "expo-location",
+        {
+          locationWhenInUsePermission: "Allow SAPS Golf to show your distance to the green while playing."
+        }
+      ],
       "@react-native-firebase/app",
       "@react-native-firebase/messaging",
       "@react-native-firebase/app-check",
