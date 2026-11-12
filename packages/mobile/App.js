@@ -53,6 +53,7 @@ import WeeklyTeeSheetScreen from './src/screens/WeeklyTeeSheetScreen';
 import ScheduleScreen from './src/screens/ScheduleScreen';
 import GpsRoundScreen from './src/screens/GpsRoundScreen';
 import GpsHoleScreen from './src/screens/GpsHoleScreen';
+import GpsRoundScorecardScreen from './src/screens/GpsRoundScorecardScreen';
 import IndexPerformanceScreen from './src/screens/IndexPerformanceScreen';
 import MessageBanner from './src/components/MessageBanner';
 import AppUpdateBanner from './src/components/AppUpdateBanner';
@@ -380,6 +381,7 @@ const SCREEN_TITLES = {
   PlayingGroupScorecard: 'Hole-by-Hole Scoring',
   GpsRound: 'Start a Round',
   GpsHole: 'GPS Distance',
+  GpsScorecard: 'Scorecard',
 };
 
 // Shared screenOptions factory for every tab stack — receives current theme colors
@@ -487,6 +489,7 @@ function MoreStack() {
       <Stack.Screen name="SeasonSignup" component={SeasonSignupScreen} />
       <Stack.Screen name="GpsRound" component={GpsRoundScreen} options={{ title: 'Start a Round' }} />
       <Stack.Screen name="GpsHole" component={GpsHoleScreen} options={{ title: 'GPS Distance' }} />
+      <Stack.Screen name="GpsScorecard" component={GpsRoundScorecardScreen} options={{ title: 'Scorecard' }} />
     </Stack.Navigator>
   );
 }
