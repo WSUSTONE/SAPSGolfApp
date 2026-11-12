@@ -40,19 +40,16 @@ export default function GpsRoundScorecardScreen({ route, navigation }) {
 
     const cellBg = () => {
       if (score == null) return 'transparent';
-      if (diff < -1) return colors.success;
-      if (diff === -1) return colors.success + 'bb';
-      if (diff === 0) return 'transparent';
-      if (diff === 1) return colors.warning + '44';
-      return colors.error + '44';
+      if (diff < 0) return colors.error + '22';   // under par tint
+      if (diff === 0) return colors.info + '22';  // par tint
+      return 'transparent';
     };
 
     const scoreColor = () => {
       if (score == null) return colors.textLight;
-      if (diff < 0) return colors.success;
-      if (diff === 0) return colors.textPrimary;
-      if (diff === 1) return colors.warning;
-      return colors.error;
+      if (diff < 0) return colors.error;   // under par = red
+      if (diff === 0) return colors.info;  // par = blue
+      return colors.textPrimary;           // over par = default
     };
 
     return (
@@ -97,9 +94,9 @@ export default function GpsRoundScorecardScreen({ route, navigation }) {
         <View style={styles.diffCell}>
           <Text style={[styles.totalValue, {
             color: entered === 0 ? colors.textSecondary
-              : diff < 0 ? colors.success
-              : diff === 0 ? colors.textPrimary
-              : colors.error
+              : diff < 0 ? colors.error
+              : diff === 0 ? colors.info
+              : colors.textPrimary
           }]}>{diffStr}</Text>
         </View>
       </View>

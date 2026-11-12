@@ -34,10 +34,9 @@ function relToPar(score, par) {
 function relColor(score, par, colors) {
   if (score == null || par == null) return colors.textSecondary;
   const diff = score - par;
-  if (diff < 0) return colors.success;
-  if (diff === 0) return colors.textSecondary;
-  if (diff === 1) return colors.warning;
-  return colors.error;
+  if (diff < 0) return colors.error;   // under par = red (app convention)
+  if (diff === 0) return colors.info;  // par = blue
+  return colors.textPrimary;           // over par = default text
 }
 
 export default function GpsHoleScreen({ route, navigation }) {
@@ -355,7 +354,7 @@ export default function GpsHoleScreen({ route, navigation }) {
             const isActive = currentHole === h;
             const hasScore = s != null;
             const chipColor = hasScore
-              ? (s < p ? colors.success : s === p ? colors.info : colors.warning)
+              ? (s < p ? colors.error : s === p ? colors.info : colors.backgroundTertiary)
               : isActive ? colors.primary : colors.cardBackground;
             return (
               <TouchableOpacity
@@ -363,7 +362,7 @@ export default function GpsHoleScreen({ route, navigation }) {
                 style={[styles.chip, { backgroundColor: chipColor, borderColor: isActive ? colors.primary : colors.borderLight }]}
                 onPress={() => { setCurrentHole(h); setDistance(null); setBearing(null); }}
               >
-                <Text style={[styles.chipText, (isActive || hasScore) && { color: isActive || hasScore ? '#fff' : colors.textPrimary }]}>
+                <Text style={[styles.chipText, (isActive || (hasScore && scores[h] <= holePars[h])) && { color: '#fff' }]}>
                   {h}
                 </Text>
               </TouchableOpacity>
