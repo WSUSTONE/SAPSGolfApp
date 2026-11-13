@@ -45,6 +45,8 @@ export * from './services/logging';
 export * from './utils/b3o4';
 export * from './utils/skins';
 export * from './utils/randomDraw';
+export * from './utils/osmCourseMapping';
+export * from './utils/osmOverpass';
 export * from './utils/scoreCalculations';
 export * from './utils/scoreVsPar';
 export * from './utils/dateUtils';

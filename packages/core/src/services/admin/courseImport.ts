@@ -126,7 +126,17 @@ export class CourseImportService {
       }
 
       console.log('Course import completed:', data);
-      return data as CourseImportResult;
+      const result = data as CourseImportResult;
+      const importedId = result.course?.course?.id;
+      const { latitude, longitude } = courseData.location || {};
+      if (importedId && latitude != null && longitude != null) {
+        await (this.supabase as any)
+          .from('courses')
+          .update({ latitude, longitude })
+          .eq('id', importedId)
+          .is('latitude', null);
+      }
+      return result;
 
     } catch (error: any) {
       console.error('Error importing course:', error);

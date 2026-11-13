@@ -206,3 +206,6 @@ packages/mobile/ios/
 
 # Local Netlify folder
 .netlify
+
+# Signing credentials (local EAS builds)
+packages/mobile/credentials.json
