@@ -136,7 +136,18 @@ export default {
         NSRemindersUsageDescription: "Allow SAPS Golf to set reminders for upcoming matches.",
         NSCameraUsageDescription: "Allow SAPS Golf to take photos of scorecards.",
         NSPhotoLibraryUsageDescription: "Allow SAPS Golf to select scorecard photos from your library.",
-        NSLocationWhenInUseUsageDescription: "Allow SAPS Golf to show your distance to the green while playing."
+        NSLocationWhenInUseUsageDescription: "Allow SAPS Golf to show your distance to the green while playing.",
+        UIApplicationSceneManifest: {
+          UIApplicationSupportsMultipleScenes: false,
+          UISceneConfigurations: {
+            UIWindowSceneSessionRoleApplication: [
+              {
+                UISceneConfigurationName: "Default Configuration",
+                UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).SceneDelegate"
+              }
+            ]
+          }
+        }
       },
       entitlements: {
         "com.apple.developer.devicecheck.appattest-environment": "production"
@@ -198,6 +209,7 @@ export default {
           "photosPermission": "Allow SAPS Golf to select scorecard photos from your library."
         }
       ],
+      "./plugins/withSceneDelegate.js",
       "./plugins/withFirebasePodfile.js",
       // Firebase manifest plugin MUST run last to ensure it modifies the final manifest
       "./plugins/withFirebaseManifest.js"
