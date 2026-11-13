@@ -39,6 +39,9 @@ function relColor(score, par, colors) {
   return colors.textPrimary;           // over par = default text
 }
 
+import { supabase } from '../config/supabase';
+import { useHoleDistance } from '../hooks/useHoleDistance';
+
 export default function GpsHoleScreen({ route, navigation }) {
   const { courseId, courseName } = route.params;
   const { colors } = useTheme();
@@ -54,6 +57,26 @@ export default function GpsHoleScreen({ route, navigation }) {
   const [gpsPos, setGpsPos] = useState(null);
   const [distance, setDistance] = useState(null);
   const [bearing, setBearing] = useState(null);
+  const [sapsCourseId, setSapsCourseId] = useState(undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from('courses')
+      .select('id')
+      .eq('opengolf_course_id', courseId)
+      .maybeSingle()
+      .then(({ data }) => { if (!cancelled) setSapsCourseId(data?.id ?? null); });
+    return () => { cancelled = true; };
+  }, [courseId]);
+
+  const approvedGreens = useHoleDistance(sapsCourseId || null, currentHole);
+  const useApproved = !!sapsCourseId;
+  const shownDistance = useApproved ? approvedGreens.distance?.yards ?? null : distance;
+  const shownBearing = useApproved ? approvedGreens.distance?.bearing ?? null : bearing;
+  const noGreenData = useApproved
+    ? approvedGreens.status === 'no-green' || approvedGreens.status === 'no-greens'
+    : !holeFeatures[currentHole];
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState(null);
 
@@ -204,9 +227,9 @@ export default function GpsHoleScreen({ route, navigation }) {
 
   // ── Distance color ─────────────────────────────────────────────────────────
   const distColor = () => {
-    if (distance == null) return colors.textSecondary;
-    if (distance < 100) return colors.error;
-    if (distance < 150) return colors.warning;
+    if (shownDistance == null) return colors.textSecondary;
+    if (shownDistance < 100) return colors.error;
+    if (shownDistance < 150) return colors.warning;
     return colors.primary;
   };
 
@@ -249,13 +272,13 @@ export default function GpsHoleScreen({ route, navigation }) {
                 {loadingFeatures ? 'Loading course…' : 'Getting GPS fix…'}
               </Text>
             </View>
-          ) : !holeFeatures[currentHole] ? (
+          ) : noGreenData ? (
             <View style={styles.centered}>
               <Text style={styles.noDataIcon}>📍</Text>
               <Text style={styles.noDataText}>No green data for hole {currentHole}</Text>
               <Text style={styles.noDataSub}>Not mapped in OpenStreetMap yet.</Text>
             </View>
-          ) : distance == null ? (
+          ) : shownDistance == null ? (
             <View style={styles.centered}>
               <ActivityIndicator size="small" color={colors.primary} />
               <Text style={styles.loadingText}>Calculating…</Text>
@@ -264,16 +287,16 @@ export default function GpsHoleScreen({ route, navigation }) {
             <>
               <Text style={styles.distLabel}>TO THE GREEN</Text>
               <View style={styles.distRow}>
-                {bearing != null && (
+                {shownBearing != null && (
                   <Text style={[styles.arrow, { color: distColor() }]}>
-                    {bearingToArrow(bearing)}
+                    {bearingToArrow(shownBearing)}
                   </Text>
                 )}
-                <Text style={[styles.distNumber, { color: distColor() }]}>{distance}</Text>
+                <Text style={[styles.distNumber, { color: distColor() }]}>{shownDistance}</Text>
                 <Text style={styles.distUnit}>yds</Text>
               </View>
-              {bearing != null && (
-                <Text style={styles.bearingText}>{Math.round(bearing)}°</Text>
+              {shownBearing != null && (
+                <Text style={styles.bearingText}>{Math.round(shownBearing)}°</Text>
               )}
             </>
           )}

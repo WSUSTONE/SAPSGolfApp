@@ -15,6 +15,7 @@ import { Vibration } from 'react-native';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { VerticalHoleView } from '../components/golf/VerticalHoleView';
+import HoleDistanceStrip from '../components/golf/HoleDistanceStrip';
 import { HorizontalScorecardView } from '../components/golf/HorizontalScorecardView';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import { supabase } from '../config/supabase';
@@ -1329,6 +1330,10 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           bestBallLive={bestBallLive}
           comboTeeSources={comboTeeSources}
         />
+      )}
+
+      {!isLandscape && (
+        <HoleDistanceStrip courseId={matchInfo?.course_id} holeNumber={currentHole?.number} />
       )}
 
       {/* ScorecardPhoto — zero-height mount; camera button in header triggers it */}
