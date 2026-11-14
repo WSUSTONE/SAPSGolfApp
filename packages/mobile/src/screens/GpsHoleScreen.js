@@ -74,6 +74,8 @@ export default function GpsHoleScreen({ route, navigation }) {
   const useApproved = !!sapsCourseId;
   const shownDistance = useApproved ? approvedGreens.distance?.yards ?? null : distance;
   const shownBearing = useApproved ? approvedGreens.distance?.bearing ?? null : bearing;
+  const shownFront = useApproved ? approvedGreens.distance?.front ?? null : null;
+  const shownBack = useApproved ? approvedGreens.distance?.back ?? null : null;
   const noGreenData = useApproved
     ? approvedGreens.status === 'no-green' || approvedGreens.status === 'no-greens'
     : !holeFeatures[currentHole];
@@ -298,6 +300,20 @@ export default function GpsHoleScreen({ route, navigation }) {
               {shownBearing != null && (
                 <Text style={styles.bearingText}>{Math.round(shownBearing)}°</Text>
               )}
+              {(shownFront != null || shownBack != null) && (
+                <View style={styles.edgeRow}>
+                  <Text style={styles.edgeText}>Front {shownFront ?? '–'}</Text>
+                  <Text style={styles.edgeText}>Back {shownBack ?? '–'}</Text>
+                </View>
+              )}
+              {useApproved && (
+                <TouchableOpacity
+                  style={styles.mapBtn}
+                  onPress={() => navigation.navigate('HoleMap', { courseId: sapsCourseId, holeNumber: currentHole })}
+                >
+                  <Text style={styles.mapBtnText}>View hole map</Text>
+                </TouchableOpacity>
+              )}
             </>
           )}
         </View>
@@ -444,6 +460,10 @@ const makeStyles = (colors) => StyleSheet.create({
   arrow: { fontSize: 44, fontWeight: '300', marginBottom: 6 },
   distNumber: { fontSize: 76, fontWeight: '800', lineHeight: 84 },
   distUnit: { fontSize: Typography.xl, color: colors.textSecondary, fontWeight: '600', marginBottom: 10 },
+  mapBtn: { marginTop: Spacing.md, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.lg, borderRadius: 8, borderWidth: 1, borderColor: colors.primary },
+  mapBtnText: { fontSize: Typography.sm, fontWeight: '600', color: colors.primary },
+  edgeRow: { flexDirection: 'row', gap: Spacing.lg, marginTop: Spacing.sm },
+  edgeText: { fontSize: Typography.md, fontWeight: '600', color: colors.textSecondary },
   bearingText: { fontSize: Typography.sm, color: colors.textSecondary, marginTop: Spacing.xs },
 
   gpsRow: {

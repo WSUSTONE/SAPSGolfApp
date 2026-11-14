@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, ActivityIndicator, StyleSheet, TouchableOpacity } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../contexts/ThemeContext';
 import { Spacing, Typography, BorderRadius } from '../../styles/CommonStyles';
 import { useHoleDistance } from '../../hooks/useHoleDistance';
@@ -11,6 +12,7 @@ function bearingToArrow(deg) {
 
 export default function HoleDistanceStrip({ courseId, holeNumber }) {
   const { colors } = useTheme();
+  const navigation = useNavigation();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { status, distance, accuracy } = useHoleDistance(courseId, holeNumber);
 
@@ -28,8 +30,20 @@ export default function HoleDistanceStrip({ courseId, holeNumber }) {
     content = (
       <>
         <Text style={[styles.arrow, { color: distColor() }]}>{bearingToArrow(distance.bearing)}</Text>
-        <Text style={[styles.yards, { color: distColor() }]}>{distance.yards}</Text>
-        <Text style={styles.unit}>yds to green</Text>
+        <View style={styles.edges}>
+          <View style={styles.edge}>
+            <Text style={styles.edgeLabel}>FRONT</Text>
+            <Text style={styles.edgeValue}>{distance.front ?? '–'}</Text>
+          </View>
+          <View style={styles.edge}>
+            <Text style={styles.edgeLabel}>MIDDLE</Text>
+            <Text style={[styles.yards, { color: distColor() }]}>{distance.yards}</Text>
+          </View>
+          <View style={styles.edge}>
+            <Text style={styles.edgeLabel}>BACK</Text>
+            <Text style={styles.edgeValue}>{distance.back ?? '–'}</Text>
+          </View>
+        </View>
         {accuracy != null && <Text style={styles.meta}>±{Math.round(accuracy)}m</Text>}
       </>
     );
@@ -48,7 +62,15 @@ export default function HoleDistanceStrip({ courseId, holeNumber }) {
     );
   }
 
-  return <View style={styles.bar}>{content}</View>;
+  return (
+    <TouchableOpacity
+      style={styles.bar}
+      activeOpacity={0.7}
+      onPress={() => navigation.navigate('HoleMap', { courseId, holeNumber })}
+    >
+      {content}
+    </TouchableOpacity>
+  );
 }
 
 const makeStyles = (colors) => StyleSheet.create({
@@ -65,6 +87,10 @@ const makeStyles = (colors) => StyleSheet.create({
     borderRadius: BorderRadius.md,
   },
   arrow: { fontSize: 22, fontWeight: '300' },
+  edges: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.md },
+  edge: { alignItems: 'center' },
+  edgeLabel: { fontSize: 10, fontWeight: '700', color: colors.textSecondary, letterSpacing: 0.5 },
+  edgeValue: { fontSize: Typography.lg, fontWeight: '700', color: colors.textPrimary },
   yards: { fontSize: 26, fontWeight: '800' },
   unit: { fontSize: Typography.sm, color: colors.textSecondary, fontWeight: '600' },
   meta: { fontSize: Typography.xs, color: colors.textLight },

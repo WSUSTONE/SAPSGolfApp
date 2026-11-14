@@ -21,3 +21,15 @@ export function initialBearingDeg(fromLat, fromLng, toLat, toLng) {
 export function metersToYards(m) {
   return Math.round(m / 0.9144);
 }
+
+export function outlineDistancesYards(outline, lat, lng) {
+  if (!outline || outline.length === 0) return null;
+  let front = Infinity;
+  let back = -Infinity;
+  outline.forEach((p) => {
+    const m = haversineMeters(lat, lng, p.lat, p.lng);
+    if (m < front) front = m;
+    if (m > back) back = m;
+  });
+  return { front: metersToYards(front), back: metersToYards(back) };
+}

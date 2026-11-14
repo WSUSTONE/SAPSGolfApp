@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as Location from 'expo-location';
 import { supabase } from '../config/supabase';
-import { haversineMeters, initialBearingDeg, metersToYards } from '../utils/geoUtils';
+import { haversineMeters, initialBearingDeg, metersToYards, outlineDistancesYards } from '../utils/geoUtils';
 
 const GPS_INTERVAL_MS = 4000;
 
@@ -16,7 +16,7 @@ export function useHoleDistance(courseId, holeNumber) {
     setStatus('loading');
     supabase
       .from('course_greens')
-      .select('hole_number, green_lat, green_lng')
+      .select('hole_number, green_lat, green_lng, green_outline')
       .eq('course_id', courseId)
       .eq('status', 'approved')
       .then(({ data, error }) => {
@@ -32,7 +32,7 @@ export function useHoleDistance(courseId, holeNumber) {
         }
         const map = {};
         data.forEach((row) => {
-          map[row.hole_number] = { lat: row.green_lat, lng: row.green_lng };
+          map[row.hole_number] = { lat: row.green_lat, lng: row.green_lng, outline: row.green_outline };
         });
         setGreens(map);
       });
@@ -69,9 +69,12 @@ export function useHoleDistance(courseId, holeNumber) {
       resolvedStatus = 'no-green';
     } else if (gps) {
       const meters = haversineMeters(gps.latitude, gps.longitude, green.lat, green.lng);
+      const edges = outlineDistancesYards(green.outline, gps.latitude, gps.longitude);
       distance = {
         yards: metersToYards(meters),
         bearing: initialBearingDeg(gps.latitude, gps.longitude, green.lat, green.lng),
+        front: edges?.front ?? null,
+        back: edges?.back ?? null,
       };
       resolvedStatus = 'ready';
     } else {
