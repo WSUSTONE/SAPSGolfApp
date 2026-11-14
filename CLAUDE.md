@@ -36,7 +36,7 @@ Use conventional commits: `feat(mobile): ...`, `fix(core): ...`, `chore: ...`
 Scopes: `mobile`, `web`, `core`, or combinations like `mobile,web`
 
 ### Database Migrations
-- All schema changes go in `supabase/migrations/` as `YYYYMMDD_description.sql`
+- All schema changes go in `supabase/migrations/` as `YYYYMMDDHHMMSS_description.sql` (14-digit timestamp, e.g. `20261112000000_gps_course_links.sql`)
 - Use `CREATE OR REPLACE FUNCTION` with `SECURITY DEFINER` for RPCs that bypass RLS
 - Always `GRANT EXECUTE ON FUNCTION ... TO authenticated`
 - Apply via Supabase dashboard SQL editor or `supabase db push`

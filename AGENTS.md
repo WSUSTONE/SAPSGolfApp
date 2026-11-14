@@ -38,7 +38,7 @@ Common scopes: `mobile`, `web`, `core`, `mobile,web`, `core,mobile`
 
 ### Database Rules
 
-- Every schema change gets a migration file: `supabase/migrations/YYYYMMDD_description.sql`
+- Every schema change gets a migration file: `supabase/migrations/YYYYMMDDHHMMSS_description.sql` (14-digit timestamp)
 - RPCs that write shared data must use `SECURITY DEFINER` to bypass RLS
 - Always add `GRANT EXECUTE ON FUNCTION ... TO authenticated`
 
