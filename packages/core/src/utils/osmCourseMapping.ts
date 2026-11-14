@@ -19,6 +19,8 @@ export interface OsmHole {
   par: number;
   endLat: number;
   endLng: number;
+  teeLat: number;
+  teeLng: number;
 }
 
 export interface LatLng {
@@ -41,6 +43,8 @@ export interface MappedHole {
   greenLng: number;
   gapMeters: number;
   outline: LatLng[] | null;
+  teeLat: number;
+  teeLng: number;
 }
 
 export interface CourseMapping {
@@ -64,8 +68,9 @@ export function parseOsmHoles(elements: OsmHoleElement[]): OsmHole[] {
   const holes: OsmHole[] = [];
   for (const el of elements) {
     const tags = el.tags ?? {};
+    const first = el.geometry?.[0];
     const last = el.geometry?.[el.geometry.length - 1];
-    if (tags.golf !== 'hole' || !last || !tags.name || !tags.ref || !tags.par) continue;
+    if (tags.golf !== 'hole' || !first || !last || !tags.name || !tags.ref || !tags.par) continue;
     const holeNumber = Number(tags.ref);
     const par = Number(tags.par);
     if (!Number.isInteger(holeNumber) || !Number.isInteger(par)) continue;
@@ -75,6 +80,8 @@ export function parseOsmHoles(elements: OsmHoleElement[]): OsmHole[] {
       par,
       endLat: last.lat,
       endLng: last.lon,
+      teeLat: first.lat,
+      teeLng: first.lon,
     });
   }
   return holes;
@@ -145,6 +152,8 @@ export function pairHolesToGreens(holes: OsmHole[], greens: OsmGreen[]): CourseM
       greenLng: best.lng,
       gapMeters: Math.round(bestGap),
       outline: best.outline,
+      teeLat: hole.teeLat,
+      teeLng: hole.teeLng,
     });
   }
 

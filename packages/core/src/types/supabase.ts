@@ -604,6 +604,8 @@ export type Database = {
           source: string
           source_green_id: number | null
           status: string
+          tee_lat: number | null
+          tee_lng: number | null
         }
         Insert: {
           course_id: string
@@ -617,6 +619,8 @@ export type Database = {
           source?: string
           source_green_id?: number | null
           status?: string
+          tee_lat?: number | null
+          tee_lng?: number | null
         }
         Update: {
           course_id?: string
@@ -630,6 +634,8 @@ export type Database = {
           source?: string
           source_green_id?: number | null
           status?: string
+          tee_lat?: number | null
+          tee_lng?: number | null
         }
         Relationships: [
           {

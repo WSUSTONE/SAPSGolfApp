@@ -27,6 +27,15 @@ describe('OpenStreetMap course mapping: Heron Lakes fixture', () => {
     expect(mapping.holes.reduce((sum, h) => sum + h.par, 0)).toBe(72);
   });
 
+  it('records a tee point for every hole', () => {
+    for (const mapping of mappings) {
+      for (const hole of mapping.holes) {
+        expect(Math.abs(hole.teeLat - hole.greenLat)).toBeGreaterThan(0);
+        expect(Number.isFinite(hole.teeLng)).toBe(true);
+      }
+    }
+  });
+
   it('never assigns the same green to two holes', () => {
     const ids = mappings.flatMap((m) => m.holes.map((h) => h.greenId));
     expect(new Set(ids).size).toBe(ids.length);

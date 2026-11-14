@@ -68,3 +68,7 @@ GRANT UPDATE ON public.courses TO authenticated;
 
 ALTER TABLE public.course_greens
   ADD COLUMN IF NOT EXISTS green_outline jsonb;
+
+ALTER TABLE public.course_greens
+  ADD COLUMN IF NOT EXISTS tee_lat double precision,
+  ADD COLUMN IF NOT EXISTS tee_lng double precision;

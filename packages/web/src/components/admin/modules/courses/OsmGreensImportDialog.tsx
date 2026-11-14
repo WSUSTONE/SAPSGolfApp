@@ -111,6 +111,8 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
       green_lat: h.greenLat,
       green_lng: h.greenLng,
       green_outline: h.outline ? h.outline.map((p) => ({ lat: p.lat, lng: p.lng })) : null,
+      tee_lat: h.teeLat,
+      tee_lng: h.teeLng,
       gap_meters: h.gapMeters,
       source_green_id: h.greenId,
       source: 'openstreetmap',
