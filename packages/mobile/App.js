@@ -53,6 +53,7 @@ import WeeklyTeeSheetScreen from './src/screens/WeeklyTeeSheetScreen';
 import ScheduleScreen from './src/screens/ScheduleScreen';
 import GpsRoundScreen from './src/screens/GpsRoundScreen';
 import GpsHoleScreen from './src/screens/GpsHoleScreen';
+import HoleMapScreen from './src/screens/HoleMapScreen';
 import GpsRoundScorecardScreen from './src/screens/GpsRoundScorecardScreen';
 import IndexPerformanceScreen from './src/screens/IndexPerformanceScreen';
 import MessageBanner from './src/components/MessageBanner';
@@ -381,6 +382,7 @@ const SCREEN_TITLES = {
   PlayingGroupScorecard: 'Hole-by-Hole Scoring',
   GpsRound: 'Start a Round',
   GpsHole: 'GPS Distance',
+  HoleMap: 'Hole Map',
   GpsScorecard: 'Scorecard',
 };
 
@@ -676,6 +678,11 @@ function AppContent() {
               presentation: 'fullScreenModal',
               animation: 'slide_from_bottom',
             }}
+          />
+          <Stack.Screen
+            name="HoleMap"
+            component={HoleMapScreen}
+            options={{ title: 'Hole Map', presentation: 'modal', headerShown: true }}
           />
         </Stack.Navigator>
       </NavigationContainer>

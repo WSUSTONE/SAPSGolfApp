@@ -93,6 +93,7 @@
     "react-native-svg": "15.15.3",
     "react-native-url-polyfill": "^2.0.0",
     "react-native-vector-icons": "^10.3.0",
+    "react-native-webview": "13.16.0",
     "use-latest-callback": "0.1.11",
     "uuid": "^14.0.0"
   },
