@@ -26,7 +26,7 @@ import {
   IconButton,
 } from '@mui/material';
 import { ArrowBack } from '@mui/icons-material';
-import { searchGolfCourses, ApiCourseResponse, ApiTeeBox, CourseImportService, ImportTeeData, ImportCourseData } from '@saps-golf/core';
+import { searchGolfCourses, getGolfCourseDetails, countApiTees, ApiCourseResponse, ApiTeeBox, CourseImportService, ImportTeeData, ImportCourseData } from '@saps-golf/core';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 
 interface GolfCourseSearchProps {
@@ -69,11 +69,21 @@ const GolfCourseSearch: React.FC<GolfCourseSearchProps> = ({ open, onClose, onIm
     }
   };
 
-  // Handle course selection to show tees
-  const handleSelectCourse = (course: ApiCourseResponse) => {
-    setSelectedCourse(course);
-    setSelectedTees(new Set());
-    setView('tees');
+  // Search results only include tee counts, so load the full course before showing tees
+  const handleSelectCourse = async (course: ApiCourseResponse) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const detail = await getGolfCourseDetails(course.id);
+      setSelectedCourse(detail);
+      setSelectedTees(new Set());
+      setView('tees');
+    } catch (error: any) {
+      console.error('Error loading course details:', error);
+      setError(error.message || 'Failed to load course details');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Handle tee selection toggle
@@ -305,7 +315,7 @@ const GolfCourseSearch: React.FC<GolfCourseSearchProps> = ({ open, onClose, onIm
                             {(course.location?.state || course.state) && `, ${course.location?.state || course.state}`}
                             {(course.location?.country || course.country) && `, ${course.location?.country || course.country}`}
                             {course.tees && (
-                              <><br />Tees available: {(course.tees.male?.length || 0) + (course.tees.female?.length || 0)}</>
+                              <><br />Tees available: {countApiTees(course.tees)}</>
                             )}
                           </>
                         }

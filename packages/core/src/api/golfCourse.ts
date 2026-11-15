@@ -25,6 +25,9 @@ export interface ApiTeeBox {
   slope_rating: number;
   yardage?: number;
   par?: number;
+  total_yards?: number;
+  par_total?: number;
+  number_of_holes?: number;
   holes?: ApiHole[];
 }
 
@@ -32,7 +35,7 @@ export interface ApiTeeBox {
  * Represents a course response from an external golf course API
  */
 export interface ApiCourseResponse {
-  id: number;
+  id: number | string;
   club_name: string;
   course_name: string;
   location?: {
@@ -196,7 +199,7 @@ export async function searchGolfCourses(query: string): Promise<CourseSearchResp
 export function transformApiCoursesToAppFormat(courses: ApiCourseResponse[]): Course[] {
   return courses.map(course => {
     return {
-      id: course.id.toString(), // Convert number to string for database compatibility
+      id: String(course.id),
       name: course.course_name || course.club_name || '',
       city: course.location?.city || course.city || null,
       state: course.location?.state || course.state || null,
@@ -205,4 +208,54 @@ export function transformApiCoursesToAppFormat(courses: ApiCourseResponse[]): Co
       updated_at: new Date().toISOString()
     };
   });
+}
+
+/**
+ * `/search` results only carry tee counts (e.g. `tees: { male: 6 }`), so the
+ * full tee list must come from `/courses/:id`. This handles both shapes.
+ */
+export function countApiTees(tees: unknown): number {
+  if (!tees || typeof tees !== 'object') return 0;
+  return ['male', 'female'].reduce((total, gender) => {
+    const value = (tees as Record<string, unknown>)[gender];
+    if (Array.isArray(value)) return total + value.length;
+    return total + (typeof value === 'number' ? value : 0);
+  }, 0);
+}
+
+function normalizeApiTees(tees: unknown): ApiTeeBox[] {
+  if (!Array.isArray(tees)) return [];
+  return tees.map((tee: ApiTeeBox) => ({
+    ...tee,
+    yardage: tee.yardage ?? tee.total_yards,
+    par: tee.par ?? tee.par_total,
+    holes: (tee.holes || []).map((hole, index) => ({
+      ...hole,
+      hole_number: hole.hole_number ?? index + 1,
+    })),
+  }));
+}
+
+/**
+ * Fetch a course's full details (tees with per-hole data) from GolfCourseAPI.
+ */
+export async function getGolfCourseDetails(courseId: ApiCourseResponse['id']): Promise<ApiCourseResponse> {
+  const response = await fetch(`${API_BASE_URL}/courses/${encodeURIComponent(String(courseId))}`, {
+    headers: {
+      'Accept': 'application/json',
+      'Authorization': `Key ${getApiKey()}`
+    }
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to load course details (status ${response.status})`);
+  }
+  const json = await response.json();
+  const course: ApiCourseResponse = json?.course ?? json;
+  return {
+    ...course,
+    tees: {
+      male: normalizeApiTees(course.tees?.male),
+      female: normalizeApiTees(course.tees?.female),
+    },
+  };
 }

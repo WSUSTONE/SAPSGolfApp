@@ -8,7 +8,8 @@ import {
   ApiCourseResponse,
   SupabaseCourseRow,
   toSupabaseRow,
-  fromSupabaseRow
+  fromSupabaseRow,
+  getGolfCourseDetails
  } from '../api/golfCourse';
 
 
@@ -357,19 +358,8 @@ async searchApiCourses(searchQuery: string): Promise<ApiCourseResponse[]> {
   /**
    * Fetch full course details by ID
    */
-  async fetchCourseDetails(courseId: number): Promise<ApiCourseResponse> {
-    if (!getApiKey()) {
-      throw new Error('API key is required. Please set your API key first.');
-    }
-    const response = await fetch(`${API_BASE_URL}/courses/${courseId}`, {
-      headers: {
-        'Authorization': `Key ${getApiKey()}`
-      }
-    });
-    if (!response.ok) {
-      throw new Error(`API request failed with status ${response.status}`);
-    }
-    return await response.json();
+  async fetchCourseDetails(courseId: ApiCourseResponse['id']): Promise<ApiCourseResponse> {
+    return getGolfCourseDetails(courseId);
   };
 
 }
