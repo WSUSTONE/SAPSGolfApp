@@ -10,7 +10,8 @@ The database consists of the following main tables:
 - **banner_messages** - Admin-managed banner messages for web and mobile apps
 - **calendar_events** - Tracks calendar events synced to user devices
 - **documents** - Metadata for official PDFs (Code of Conduct, Rules, Bylaws)
-- **courses** - Golf course information
+- **courses** - Golf course information, with optional OpenGolf ID and coordinates
+- **course_greens** - Approved green positions, outlines, and tee points per hole for GPS distances
 - **course_data** - Hole-by-hole information for courses
 - **drafts** - Draft session information and status
 - **draft_picks** - Draft pick records and player pool assignments
@@ -869,7 +870,41 @@ Stores a season-end snapshot of player results, rankings, and last-20 details.
 - SELECT: `anon`, `authenticated`
 - ALL: `service_role` via `write_player_season_recap_service`
 
+### course_greens
+
+One row per hole for a course: the green's center, its outline, and the tee point used to orient the hole map. Rows come from an OpenStreetMap import in the web admin and stay `pending` until an admin approves them. Only approved rows are readable by players.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| course_id | uuid | NO | | Foreign key to courses.id; part of the primary key |
+| hole_number | integer | NO | | Hole number, 1-99; part of the primary key |
+| par | integer | YES | | Par for the hole from OpenStreetMap |
+| green_lat | double precision | NO | | Green center latitude |
+| green_lng | double precision | NO | | Green center longitude |
+| green_outline | jsonb | YES | | Green outline as a list of `{lat, lng}` points |
+| tee_lat | double precision | YES | | Tee point latitude (start of the OpenStreetMap hole line; one point per hole) |
+| tee_lng | double precision | YES | | Tee point longitude |
+| gap_meters | integer | YES | | Distance from the hole line's end to the green, in meters |
+| source | text | NO | 'openstreetmap' | Where the row came from |
+| source_green_id | bigint | YES | | OpenStreetMap way ID of the green |
+| status | text | NO | 'pending' | `pending` or `approved` (checked) |
+| imported_at | timestamptz | NO | now() | When the row was imported |
+
+**Relationships:**
+- `course_id` references `courses(id)` ON DELETE CASCADE
+
+**Policies:**
+- Authenticated users can read rows where `status = 'approved'`; admins can read all rows.
+- Admins can insert, update, and delete rows (`is_app_admin()`).
+
+**Indexes:** primary key on `(course_id, hole_number)`.
+
 ## Database Functions and RPCs
+
+### is_app_admin
+
+`is_app_admin()` returns true when the calling auth user is linked to a player in `admins`, through `player_auth_mappings`. The course and course_greens policies use it. It is `SECURITY DEFINER` and granted to `authenticated`.
+
 
 The following functions and RPC calls are available in the database for optimized data access:
 
