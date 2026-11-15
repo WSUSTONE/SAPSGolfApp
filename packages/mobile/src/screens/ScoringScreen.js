@@ -837,8 +837,25 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     }
   };
 
+  const isHoleComplete = (holeNumber, entry) => players.every(player => {
+    if (playerAbsent && isDbPlayerSide(player.id)) return true;
+    if (opponentAbsent && !isDbPlayerSide(player.id)) return true;
+    if (entry && entry.playerId === player.id) return entry.strokes > 0;
+    const existing = scores.find(s => s.holeNumber === holeNumber && s.playerId === player.id);
+    return (existing?.strokes || 0) > 0;
+  });
+
   const handleScoreChange = async (holeNumber, playerId, strokes) => {
     try {
+      const completesHole =
+        strokes > 0 &&
+        holeNumber === currentHole?.number &&
+        !isHoleComplete(holeNumber) &&
+        isHoleComplete(holeNumber, { playerId, strokes });
+      if (completesHole && currentHoleIndex < holes.length - 1) {
+        setCurrentHoleIndex(currentHoleIndex + 1);
+      }
+
       // Update local state immediately for responsive UI
       setScores(prevScores => {
         const newScores = [...prevScores];
