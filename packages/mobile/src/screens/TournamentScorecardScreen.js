@@ -18,6 +18,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import TournamentHoleView from '../components/golf/TournamentHoleView';
+import HoleDistanceStrip from '../components/golf/HoleDistanceStrip';
 import TournamentHorizontalView from '../components/golf/TournamentHorizontalView';
 import { getTeamColors, getDefaultTeamColors } from '../services/teamColorService';
 import { formatTeeTime } from '../utils/dateUtils';
@@ -392,6 +393,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   const [sessionMatch, setSessionMatch] = useState(null);
   const [tournament, setTournament] = useState(null);
   const [courseHoles, setCourseHoles] = useState([]);
+  const [scorecardCourseId, setScorecardCourseId] = useState(null);
   const [courseName, setCourseName] = useState(null);
   const [players, setPlayers] = useState([]);
   const [sessionDate, setSessionDate] = useState(null); // tournament_days.date for this session
@@ -482,6 +484,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       
       // Determine course ID with proper fallback chain (same as web)
       const courseId = matchData.course_id || dayData?.course_id || tournamentData?.course_id;
+      setScorecardCourseId(courseId || null);
       
       // Fetch course holes - prefer tee-specific data if available (same as web)
       if (primaryTeeId) {
@@ -1443,6 +1446,11 @@ export default function TournamentScorecardScreen({ route, navigation }) {
     return (
       <View style={styles.container}>
         {renderStatusBanner()}
+        <HoleDistanceStrip
+          courseId={scorecardCourseId}
+          holeNumber={currentHole?.hole_number}
+          onPress={() => navigation.navigate('HoleMap', { courseId: scorecardCourseId, holeNumber: currentHole?.hole_number })}
+        />
         <TournamentHoleView
           currentHole={currentHole}
           holes={courseHoles}

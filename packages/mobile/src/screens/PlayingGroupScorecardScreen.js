@@ -23,6 +23,7 @@ import GrossScore from '../components/golf/GrossScore';
 import TeeBadge from '../components/golf/TeeBadge';
 import ScorePad from '../components/golf/ScorePad';
 import { getScoreColor as getScoreVsParColor } from '../utils/scoreVsPar';
+import HoleDistanceStrip from '../components/golf/HoleDistanceStrip';
 
 // ── Handicap helpers ────────────────────────────────────────────────────────
 
@@ -217,6 +218,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
   const [callerInGroup, setCallerInGroup] = useState(false);
   const [players, setPlayers] = useState([]);
   const [courseHoles, setCourseHoles] = useState([]);
+  const [scorecardCourseId, setScorecardCourseId] = useState(null);
   // scores: { [playerId]: { [hole]: gross } }
   const [scores, setScores] = useState({});
   const [companionGroupIds, setCompanionGroupIds] = useState([]); // away players' groups — realtime
@@ -475,6 +477,7 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
             .single();
           courseId = roundRow?.course_id ?? tCourseRow?.course_id ?? null;
         }
+        setScorecardCourseId(courseId);
 
         if (courseId) {
           const { data: courseRow } = await supabase
@@ -806,6 +809,11 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
 
     return (
       <ScrollView style={styles.scorecard} contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
+        <HoleDistanceStrip
+          courseId={scorecardCourseId}
+          holeNumber={holeNum}
+          onPress={() => navigation.navigate('HoleMap', { courseId: scorecardCourseId, holeNumber: holeNum })}
+        />
         {/* Green hole header bar */}
         <View style={styles.holeHeaderBar}>
           <View>
