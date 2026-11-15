@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet, TouchableOpacity } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../contexts/ThemeContext';
 import { Spacing, Typography, BorderRadius } from '../../styles/CommonStyles';
 import { useHoleDistance } from '../../hooks/useHoleDistance';
@@ -10,9 +9,8 @@ function bearingToArrow(deg) {
   return dirs[Math.round(deg / 45) % 8];
 }
 
-export default function HoleDistanceStrip({ courseId, holeNumber }) {
+export default function HoleDistanceStrip({ courseId, holeNumber, onPress }) {
   const { colors } = useTheme();
-  const navigation = useNavigation();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { status, distance, accuracy } = useHoleDistance(courseId, holeNumber);
 
@@ -62,12 +60,9 @@ export default function HoleDistanceStrip({ courseId, holeNumber }) {
     );
   }
 
+  if (!onPress) return <View style={styles.bar}>{content}</View>;
   return (
-    <TouchableOpacity
-      style={styles.bar}
-      activeOpacity={0.7}
-      onPress={() => navigation.navigate('HoleMap', { courseId, holeNumber })}
-    >
+    <TouchableOpacity style={styles.bar} activeOpacity={0.7} onPress={onPress}>
       {content}
     </TouchableOpacity>
   );

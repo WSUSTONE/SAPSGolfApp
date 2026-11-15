@@ -42,6 +42,12 @@ function makePlayers() {
 
 let mockSupabaseClient;
 
+jest.mock('expo-location', () => ({
+  requestForegroundPermissionsAsync: jest.fn(async () => ({ status: 'denied' })),
+  watchPositionAsync: jest.fn(async () => ({ remove: jest.fn() })),
+  Accuracy: { High: 4 },
+}));
+
 jest.mock('../config/supabase', () => ({
   get supabase() {
     return mockSupabaseClient;

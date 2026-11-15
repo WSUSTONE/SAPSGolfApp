@@ -1446,7 +1446,11 @@ export default function TournamentScorecardScreen({ route, navigation }) {
     return (
       <View style={styles.container}>
         {renderStatusBanner()}
-        <HoleDistanceStrip courseId={scorecardCourseId} holeNumber={currentHole?.hole_number} />
+        <HoleDistanceStrip
+          courseId={scorecardCourseId}
+          holeNumber={currentHole?.hole_number}
+          onPress={() => navigation.navigate('HoleMap', { courseId: scorecardCourseId, holeNumber: currentHole?.hole_number })}
+        />
         <TournamentHoleView
           currentHole={currentHole}
           holes={courseHoles}

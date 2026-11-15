@@ -809,7 +809,11 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
 
     return (
       <ScrollView style={styles.scorecard} contentContainerStyle={{ paddingBottom: insets.bottom + 140 }}>
-        <HoleDistanceStrip courseId={scorecardCourseId} holeNumber={holeNum} />
+        <HoleDistanceStrip
+          courseId={scorecardCourseId}
+          holeNumber={holeNum}
+          onPress={() => navigation.navigate('HoleMap', { courseId: scorecardCourseId, holeNumber: holeNum })}
+        />
         {/* Green hole header bar */}
         <View style={styles.holeHeaderBar}>
           <View>
