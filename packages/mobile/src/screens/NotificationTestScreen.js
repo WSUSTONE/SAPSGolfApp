@@ -269,7 +269,7 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textSecondary,
   },
   button: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     padding: 16,
     borderRadius: 8,
     alignItems: 'center',

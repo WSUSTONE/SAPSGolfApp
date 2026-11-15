@@ -51,7 +51,7 @@ export const PlayerLink = ({
 
   const labelStyle = [
     CommonStyles.listItemName,
-    { color: inactive ? colors.textPrimary : Colors.primary },
+    { color: inactive ? colors.textPrimary : colors.primary },
     textStyle,
   ];
 

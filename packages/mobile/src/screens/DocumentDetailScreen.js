@@ -129,8 +129,8 @@ const DocumentDetailScreen = ({ route }) => {
             await loadMetadata();
             setRefreshing(false);
           }}
-          colors={[Colors.primary]}
-          tintColor={Colors.primary}
+          colors={[colors.primary]}
+          tintColor={colors.primary}
         />
       }
     >
@@ -200,14 +200,14 @@ const DocumentDetailScreen = ({ route }) => {
   return (
     <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
-      {loading && !metadata ? <LoadingSpinner text="Loading document..." color={Colors.primary} /> : body}
+      {loading && !metadata ? <LoadingSpinner text="Loading document..." color={colors.primary} /> : body}
     </View>
   );
 };
 
 const makeStyles = (colors) => StyleSheet.create({
   errorText: {
-    color: Colors.error,
+    color: colors.error,
     marginBottom: Spacing.md,
     fontSize: Typography.md,
   },

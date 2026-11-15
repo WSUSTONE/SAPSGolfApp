@@ -61,7 +61,7 @@ export default function InformationScreen({ navigation }) {
       <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         {/* Removed custom header - using native header back button */}
-        <LoadingSpinner text="Loading handicap card..." color={Colors.primary} />
+        <LoadingSpinner text="Loading handicap card..." color={colors.primary} />
       </View>
     );
   }
@@ -97,8 +97,8 @@ export default function InformationScreen({ navigation }) {
               await loadCard();
               setRefreshing(false);
             }}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
           />
         }
       >
@@ -187,7 +187,7 @@ const makeStyles = (colors) => StyleSheet.create({
   hiValue: {
     fontSize: Typography.xxl,
     fontWeight: Typography.bold,
-    color: Colors.primary,
+    color: colors.primary,
   },
   caption: {
     marginTop: Spacing.xs,
@@ -216,7 +216,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   tileUsed: {
     backgroundColor: Colors.successLight,
-    borderColor: Colors.success,
+    borderColor: colors.success,
   },
   tileAdjusted: {
     borderColor: '#FF8C00',
@@ -235,7 +235,7 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textPrimary,
   },
   diffUsed: {
-    color: Colors.success,
+    color: colors.success,
   },
   metaText: {
     fontSize: Typography.xs,

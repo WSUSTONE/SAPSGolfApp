@@ -8,7 +8,7 @@ import { useTheme } from '../../contexts/ThemeContext';
  * Get score color based on relation to par
  */
 const getScoreColor = (score, par) => {
-  if (!score || !par) return Colors.textPrimary;
+  if (!score || !par) return colors.textPrimary;
   const diff = score - par;
   if (diff < 0) return '#d32f2f'; // Under par = red
   if (diff === 0) return '#1976d2'; // Par = blue
@@ -303,7 +303,7 @@ const makeStyles = (colors) => StyleSheet.create({
   // Header
   headerRow: {
     flexDirection: 'row',
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.xs,
   },
@@ -314,7 +314,7 @@ const makeStyles = (colors) => StyleSheet.create({
   headerLabel: {
     fontSize: Typography.sm,
     fontWeight: '600',
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
   playerColumn: {
     flex: 1,
@@ -324,11 +324,11 @@ const makeStyles = (colors) => StyleSheet.create({
   playerName: {
     fontSize: Typography.sm,
     fontWeight: '600',
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
   playerHandicap: {
     fontSize: Typography.xs,
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     opacity: 0.8,
   },
 
@@ -348,7 +348,7 @@ const makeStyles = (colors) => StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 4,
@@ -356,7 +356,7 @@ const makeStyles = (colors) => StyleSheet.create({
   holeNumber: {
     fontSize: Typography.sm,
     fontWeight: '700',
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
   holeDetails: {
     marginTop: 2,
@@ -385,7 +385,7 @@ const makeStyles = (colors) => StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
 
   // Score display/input
@@ -446,7 +446,7 @@ const makeStyles = (colors) => StyleSheet.create({
 
   // Total row
   totalRow: {
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: colors.primaryLight,
   },
   totalLabel: {
     fontSize: Typography.md,
@@ -456,7 +456,7 @@ const makeStyles = (colors) => StyleSheet.create({
   totalScore: {
     fontSize: Typography.lg,
     fontWeight: '700',
-    color: Colors.primary,
+    color: colors.primary,
   },
   totalNet: {
     fontSize: Typography.xs,

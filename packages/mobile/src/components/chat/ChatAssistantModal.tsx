@@ -240,14 +240,14 @@ const makeStyles = (colors: any) => StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: Colors.primary,
+    color: colors.primary,
   },
   closeButton: {
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   closeText: {
-    color: Colors.primary,
+    color: colors.primary,
     fontWeight: '600',
   },
   listContainer: {
@@ -274,7 +274,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     borderRadius: 16,
   },
   userBubble: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   assistantBubble: {
     backgroundColor: colors.cardBackground,
@@ -337,7 +337,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   sendButtonDisabled: {
     backgroundColor: '#9ca3af',

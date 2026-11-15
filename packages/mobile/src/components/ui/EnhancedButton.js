@@ -1,8 +1,9 @@
 import React from 'react';
 import { TouchableOpacity, Text, ActivityIndicator, View } from 'react-native';
 import { CommonStyles, Colors, Spacing, Typography } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 
-const EnhancedButton = ({ 
+const EnhancedButton = ({
   title,
   onPress,
   variant = 'primary', // 'primary', 'secondary', 'outline', 'small', 'danger'
@@ -13,27 +14,29 @@ const EnhancedButton = ({
   icon = null,
   fullWidth = false
 }) => {
+  const { colors } = useTheme();
+
   const getButtonStyle = () => {
     let baseStyle;
-    
+
     switch (variant) {
       case 'secondary':
         baseStyle = CommonStyles.buttonSecondary;
         break;
       case 'outline':
-        baseStyle = CommonStyles.buttonOutline;
+        baseStyle = { ...CommonStyles.buttonOutline, borderColor: colors.primary };
         break;
       case 'small':
-        baseStyle = CommonStyles.buttonSmall;
+        baseStyle = { ...CommonStyles.buttonSmall, backgroundColor: colors.primary };
         break;
       case 'danger':
         baseStyle = {
           ...CommonStyles.button,
-          backgroundColor: Colors.error,
+          backgroundColor: colors.error,
         };
         break;
       default:
-        baseStyle = CommonStyles.button;
+        baseStyle = { ...CommonStyles.button, backgroundColor: colors.primary };
     }
 
     return [
@@ -46,19 +49,19 @@ const EnhancedButton = ({
 
   const getTextStyle = () => {
     let baseTextStyle;
-    
+
     switch (variant) {
       case 'outline':
         baseTextStyle = {
           ...CommonStyles.buttonText,
-          color: Colors.primary,
+          color: colors.primary,
         };
         break;
       case 'small':
-        baseTextStyle = CommonStyles.buttonTextSmall;
+        baseTextStyle = { ...CommonStyles.buttonTextSmall, color: colors.textOnPrimary };
         break;
       default:
-        baseTextStyle = CommonStyles.buttonText;
+        baseTextStyle = { ...CommonStyles.buttonText, color: colors.textOnPrimary };
     }
 
     return [
@@ -77,9 +80,9 @@ const EnhancedButton = ({
     >
       <View style={CommonStyles.row}>
         {loading ? (
-          <ActivityIndicator 
-            size="small" 
-            color={variant === 'outline' ? Colors.primary : Colors.white} 
+          <ActivityIndicator
+            size="small"
+            color={variant === 'outline' ? colors.primary : colors.textOnPrimary}
             style={{ marginRight: Spacing.sm }}
           />
         ) : icon ? (

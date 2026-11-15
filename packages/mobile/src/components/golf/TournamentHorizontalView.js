@@ -47,11 +47,11 @@ const getFormatLabel = (matchFormat) => {
  *  - Over par: black
  */
 const getScoreColor = (score, par) => {
-  if (!score || !par) return Colors.textPrimary;
+  if (!score || !par) return colors.textPrimary;
   const diff = score - par;
-  if (diff < 0) return Colors.error;     // Under par = red
-  if (diff === 0) return Colors.info;    // Par = blue
-  return Colors.textPrimary;             // Over par = black
+  if (diff < 0) return colors.error;     // Under par = red
+  if (diff === 0) return colors.info;    // Par = blue
+  return colors.textPrimary;             // Over par = black
 };
 
 /**
@@ -489,7 +489,7 @@ export default function TournamentHorizontalView({
     if (!isTeamFormat || !holeResults) return null;
     const diff = holeResults.homeWins - holeResults.awayWins;
     if (diff === 0) {
-      return { text: 'All Square', color: Colors.textSecondary };
+      return { text: 'All Square', color: colors.textSecondary };
     }
     const isHomeLeading = diff > 0;
     const leadingTeamName = isHomeLeading 
@@ -532,7 +532,7 @@ export default function TournamentHorizontalView({
             disabled={saving}
           >
             {saving ? (
-              <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+              <ActivityIndicator size="small" color={colors.textOnPrimary} />
             ) : (
               <Text style={styles.infoBarSaveText}>Save</Text>
             )}
@@ -641,12 +641,12 @@ const makeStyles = (colors) => StyleSheet.create({
     paddingVertical: Spacing.xs,
     paddingHorizontal: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight || Colors.borderLight,
+    borderBottomColor: colors.borderLight || colors.borderLight,
     gap: Spacing.sm,
   },
   infoBarText: {
     fontSize: Typography.xs,
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
     fontWeight: '500',
   },
   infoBarMatchStatus: {
@@ -658,7 +658,7 @@ const makeStyles = (colors) => StyleSheet.create({
     opacity: 0.5,
   },
   infoBarSaveButton: {
-    backgroundColor: colors.warning || Colors.warning,
+    backgroundColor: colors.warning || colors.warning,
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.sm,
@@ -669,29 +669,29 @@ const makeStyles = (colors) => StyleSheet.create({
   infoBarSaveText: {
     fontSize: Typography.xs,
     fontWeight: '700',
-    color: colors.textOnPrimary || Colors.textOnPrimary,
+    color: colors.textOnPrimary || colors.textOnPrimary,
   },
   holeRow: {
     flexDirection: 'row',
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   parRow: {
     flexDirection: 'row',
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: colors.primaryLight,
   },
   siRow: {
     flexDirection: 'row',
-    backgroundColor: colors.backgroundSecondary || Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary || colors.backgroundSecondary,
   },
   playerRow: {
     flexDirection: 'row',
     borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight || Colors.borderLight,
+    borderBottomColor: colors.borderLight || colors.borderLight,
   },
   teamBestRow: {
     flexDirection: 'row',
     borderBottomWidth: 2,
-    borderBottomColor: colors.border || Colors.border,
+    borderBottomColor: colors.border || colors.border,
   },
   nameCell: {
     width: NAME_CELL_WIDTH,
@@ -723,28 +723,28 @@ const makeStyles = (colors) => StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: Spacing.xs,
     borderLeftWidth: 1,
-    borderLeftColor: colors.borderLight || Colors.borderLight,
+    borderLeftColor: colors.borderLight || colors.borderLight,
   },
   totalCell: {
     width: 50,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: Spacing.xs,
-    backgroundColor: colors.backgroundSecondary || Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary || colors.backgroundSecondary,
     borderLeftWidth: 1,
-    borderLeftColor: colors.border || Colors.border,
+    borderLeftColor: colors.border || colors.border,
   },
   teamDivider: {
     backgroundColor: colors.cardBackground || Colors.cardBackground,
     paddingVertical: Spacing.xs,
     paddingHorizontal: Spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: colors.border || Colors.border,
+    borderTopColor: colors.border || colors.border,
   },
   teamDividerText: {
     fontSize: Typography.xs,
     fontWeight: '700',
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
     textTransform: 'uppercase',
   },
   headerLabel: {
@@ -760,34 +760,34 @@ const makeStyles = (colors) => StyleSheet.create({
   parLabel: {
     fontSize: Typography.xs,
     fontWeight: '500',
-    color: colors.primary || Colors.primary,
+    color: colors.primary || colors.primary,
   },
   parText: {
     fontSize: Typography.sm,
     fontWeight: '600',
-    color: colors.primary || Colors.primary,
+    color: colors.primary || colors.primary,
   },
   parTotal: {
     fontSize: Typography.sm,
     fontWeight: '700',
-    color: colors.primary || Colors.primary,
+    color: colors.primary || colors.primary,
   },
   siLabel: {
     fontSize: 10,
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
   },
   siText: {
     fontSize: 10,
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
   },
   playerName: {
     fontSize: Typography.sm,
     fontWeight: '500',
-    color: colors.textPrimary || Colors.textPrimary,
+    color: colors.textPrimary || colors.textPrimary,
   },
   playerHcp: {
     fontSize: 10,
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
   },
   scoreCellContent: {
     alignItems: 'center',
@@ -809,31 +809,31 @@ const makeStyles = (colors) => StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: colors.warning || Colors.warning,
+    backgroundColor: colors.warning || colors.warning,
     marginTop: 1,
   },
   emptyScore: {
     fontSize: Typography.sm,
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
   },
   totalText: {
     fontSize: Typography.md,
     fontWeight: '700',
-    color: colors.textPrimary || Colors.textPrimary,
+    color: colors.textPrimary || colors.textPrimary,
   },
   netText: {
     fontSize: 10,
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
   },
   driveRow: {
     flexDirection: 'row',
     borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight || Colors.borderLight,
+    borderBottomColor: colors.borderLight || colors.borderLight,
   },
   driveLabel: {
     fontSize: Typography.xs,
     fontWeight: '600',
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
   },
   driveCell: {
     width: CELL_WIDTH,
@@ -842,7 +842,7 @@ const makeStyles = (colors) => StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 2,
     borderLeftWidth: 1,
-    borderLeftColor: colors.borderLight || Colors.borderLight,
+    borderLeftColor: colors.borderLight || colors.borderLight,
   },
   driveHalf: {
     flex: 1,
@@ -856,21 +856,21 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   driveText: {
     fontSize: Typography.xs,
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
   },
   driveTextSelected: {
-    color: colors.primary || Colors.primary,
+    color: colors.primary || colors.primary,
     fontWeight: '700',
   },
   bestScoreCell: {
     borderWidth: 2,
-    borderColor: colors.success || Colors.success,
+    borderColor: colors.success || colors.success,
     borderRadius: 4,
     marginHorizontal: 1,
   },
   selectedCell: {
     borderWidth: 2,
-    borderColor: colors.primary || Colors.primary,
+    borderColor: colors.primary || colors.primary,
   },
   homeBg: {
     backgroundColor: 'rgba(59, 130, 246, 0.05)',
@@ -881,19 +881,19 @@ const makeStyles = (colors) => StyleSheet.create({
   teamBestLabel: {
     fontSize: Typography.xs,
     fontWeight: '700',
-    color: colors.textPrimary || Colors.textPrimary,
+    color: colors.textPrimary || colors.textPrimary,
   },
   teamBestSubLabel: {
     fontSize: 9,
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
   },
   teamBestCell: {
-    backgroundColor: colors.backgroundSecondary || Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary || colors.backgroundSecondary,
   },
   teamBestScore: {
     fontSize: Typography.sm,
     fontWeight: '700',
-    color: colors.textPrimary || Colors.textPrimary,
+    color: colors.textPrimary || colors.textPrimary,
   },
   winCell: {
     backgroundColor: colors.successLight || Colors.successLight,
@@ -902,7 +902,7 @@ const makeStyles = (colors) => StyleSheet.create({
     backgroundColor: colors.warningLight || Colors.warningLight,
   },
   winText: {
-    color: colors.success || Colors.success,
+    color: colors.success || colors.success,
   },
   teamBestTotalCell: {
     backgroundColor: colors.cardBackground || Colors.cardBackground,
@@ -910,7 +910,7 @@ const makeStyles = (colors) => StyleSheet.create({
   teamBestTotal: {
     fontSize: Typography.md,
     fontWeight: '700',
-    color: colors.textPrimary || Colors.textPrimary,
+    color: colors.textPrimary || colors.textPrimary,
   },
 
   // Landscape/compact styles
@@ -953,7 +953,7 @@ const makeStyles = (colors) => StyleSheet.create({
   footerContainer: {
     maxHeight: 200,
     borderTopWidth: 1,
-    borderTopColor: colors.borderLight || Colors.borderLight,
+    borderTopColor: colors.borderLight || colors.borderLight,
   },
   footerContent: {
     padding: Spacing.md,

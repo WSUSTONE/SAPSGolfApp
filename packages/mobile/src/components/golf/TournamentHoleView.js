@@ -40,11 +40,11 @@ const getFormatLabel = (matchFormat) => {
  * Get score color based on relation to par
  */
 const getScoreColor = (score, par) => {
-  if (!score || !par) return Colors.textPrimary;
+  if (!score || !par) return colors.textPrimary;
   const diff = score - par;
-  if (diff < 0) return Colors.error;     // Under par = red (good)
-  if (diff === 0) return Colors.info;    // Par = blue
-  return Colors.textPrimary;             // Over par = black
+  if (diff < 0) return colors.error;     // Under par = red (good)
+  if (diff === 0) return colors.info;    // Par = blue
+  return colors.textPrimary;             // Over par = black
 };
 
 /**
@@ -564,8 +564,8 @@ const makeStyles = (colors) => StyleSheet.create({
     backgroundColor: colors.cardBackground,
   },
   shambleDriveChipSelected: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   shambleDriveChipText: {
     ...Typography.caption,
@@ -573,7 +573,7 @@ const makeStyles = (colors) => StyleSheet.create({
     fontWeight: '600',
   },
   shambleDriveChipTextSelected: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
   infoBar: {
     flexDirection: 'row',
@@ -608,7 +608,7 @@ const makeStyles = (colors) => StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.lg,
   },
@@ -655,7 +655,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   navButtonText: {
     fontSize: Typography.md,
-    color: Colors.primary,
+    color: colors.primary,
     fontWeight: '600',
   },
   navButtonTextDisabled: {
@@ -689,7 +689,7 @@ const makeStyles = (colors) => StyleSheet.create({
     borderColor: 'transparent',
   },
   teamWinning: {
-    borderColor: Colors.success,
+    borderColor: colors.success,
     backgroundColor: colors.cardBackground,
   },
   teamHeader: {
@@ -713,7 +713,7 @@ const makeStyles = (colors) => StyleSheet.create({
   teamBestWinning: {
     backgroundColor: colors.backgroundSecondary,
     borderWidth: 1,
-    borderColor: Colors.success,
+    borderColor: colors.success,
   },
   teamBestText: {
     fontSize: Typography.xs,
@@ -721,7 +721,7 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textSecondary,
   },
   teamBestTextWinning: {
-    color: Colors.success,
+    color: colors.success,
   },
   playerCard: {
     flexDirection: 'row',
@@ -735,12 +735,12 @@ const makeStyles = (colors) => StyleSheet.create({
     borderColor: colors.borderLight,
   },
   playerCardSelected: {
-    borderColor: Colors.primary,
+    borderColor: colors.primary,
     borderWidth: 2,
   },
   playerCardBest: {
     backgroundColor: Colors.successLight,
-    borderColor: Colors.success,
+    borderColor: colors.success,
   },
   playerCardReadOnly: {
     opacity: 0.8,
@@ -763,7 +763,7 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textSecondary,
   },
   strokeBadge: {
-    backgroundColor: Colors.warning,
+    backgroundColor: colors.warning,
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 4,

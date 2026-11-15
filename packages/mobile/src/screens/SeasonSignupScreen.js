@@ -38,7 +38,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   successText: {
     fontSize: Typography.md,
-    color: Colors.success,
+    color: colors.success,
     lineHeight: 20,
   },
   pickerWrapper: {
@@ -57,7 +57,7 @@ const makeStyles = (colors) => StyleSheet.create({
     justifyContent: 'space-between',
   },
   countPill: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 3,
@@ -79,15 +79,15 @@ const makeStyles = (colors) => StyleSheet.create({
     height: 22,
     borderRadius: 4,
     borderWidth: 2,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: Spacing.sm,
     marginTop: 1,
   },
   checkboxChecked: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primary,
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
   },
   checkboxMark: {
     color: Colors.white,
@@ -102,7 +102,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   primaryButton: {
     marginTop: Spacing.md,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingVertical: 12,
     borderRadius: BorderRadius.button,
     alignItems: 'center',
@@ -121,7 +121,7 @@ const makeStyles = (colors) => StyleSheet.create({
     alignItems: 'center',
   },
   linkButtonText: {
-    color: Colors.primary,
+    color: colors.primary,
     fontSize: Typography.sm,
     fontWeight: Typography.semibold,
   },
@@ -143,7 +143,7 @@ const makeStyles = (colors) => StyleSheet.create({
     marginTop: 2,
   },
   paidPill: {
-    backgroundColor: Colors.success,
+    backgroundColor: colors.success,
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -162,10 +162,10 @@ const makeStyles = (colors) => StyleSheet.create({
   alertError: {
     backgroundColor: Colors.errorLight,
     borderWidth: 1,
-    borderColor: Colors.error,
+    borderColor: colors.error,
   },
   alertText: {
-    color: Colors.error,
+    color: colors.error,
     fontSize: Typography.sm,
     fontWeight: Typography.semibold,
   },
@@ -328,7 +328,7 @@ export default function SeasonSignupScreen({ navigation }) {
     return (
       <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
-        <LoadingSpinner text="Loading seasons..." color={Colors.primary} />
+        <LoadingSpinner text="Loading seasons..." color={colors.primary} />
       </View>
     );
   }
@@ -457,7 +457,7 @@ export default function SeasonSignupScreen({ navigation }) {
 
           {signupsLoading ? (
             <View style={{ paddingVertical: Spacing.lg }}>
-              <ActivityIndicator size="small" color={Colors.primary} />
+              <ActivityIndicator size="small" color={colors.primary} />
             </View>
           ) : filteredSignups.length === 0 ? (
             <Text style={styles.infoText}>

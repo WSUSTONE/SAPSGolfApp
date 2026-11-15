@@ -17,6 +17,8 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   Language as ApiIcon,
+  Link as LinkIcon,
+  Flag as GreensIcon,
   Refresh as RefreshIcon,
   Add as AddIcon,
   GolfCourse as ScorecardIcon,
@@ -30,6 +32,8 @@ import {
 } from '../../common/adminModernStyles';
 import { getAdminButtonStyles } from '../../common/adminThemeColors';
 import GolfCourseSearch from './GolfCourseSearch';
+import OpenGolfLinkDialog from './OpenGolfLinkDialog';
+import OsmGreensImportDialog from './OsmGreensImportDialog';
 
 const CourseManagement: React.FC = () => {
   const { courses, adminService, showNotification, showConfirmDialog, fetchData } = useAdmin();
@@ -45,6 +49,16 @@ const CourseManagement: React.FC = () => {
   
   // State for API search dialog
   const [openSearchDialog, setOpenSearchDialog] = useState(false);
+
+  // State for OpenGolf link dialog
+  const [linkCourse, setLinkCourse] = useState<Course | null>(null);
+  const [greensCourse, setGreensCourse] = useState<Course | null>(null);
+
+  const handleLinked = async (message: string) => {
+    showNotification(message, 'success');
+    setLinkCourse(null);
+    await fetchData();
+  };
 
   // Open dialog for adding or editing a course
   const handleOpenDialog = (course?: Course) => {
@@ -234,6 +248,28 @@ const CourseManagement: React.FC = () => {
                 </IconButton>
                 <IconButton
                   size="small"
+                  title="Map greens from OpenStreetMap"
+                  onClick={() => setGreensCourse(row)}
+                  sx={{
+                    color: '#64748b',
+                    '&:hover': { color: '#0369a1', backgroundColor: alpha('#0369a1', 0.06) },
+                  }}
+                >
+                  <GreensIcon fontSize="small" />
+                </IconButton>
+                <IconButton
+                  size="small"
+                  title={row.opengolf_course_id ? 'OpenGolf linked' : 'Link to OpenGolf'}
+                  onClick={() => setLinkCourse(row)}
+                  sx={{
+                    color: row.opengolf_course_id ? '#0369a1' : '#64748b',
+                    '&:hover': { color: '#0369a1', backgroundColor: alpha('#0369a1', 0.06) },
+                  }}
+                >
+                  <LinkIcon fontSize="small" />
+                </IconButton>
+                <IconButton
+                  size="small"
                   onClick={() => handleOpenDialog(row)}
                   sx={{ 
                     color: '#64748b',
@@ -321,6 +357,21 @@ const CourseManagement: React.FC = () => {
         open={openSearchDialog}
         onClose={handleCloseSearchDialog}
         onImportComplete={handleImportComplete}
+      />
+      <OsmGreensImportDialog
+        open={greensCourse !== null}
+        course={greensCourse}
+        onClose={() => setGreensCourse(null)}
+        onDone={async (message) => {
+          showNotification(message, 'success');
+          await fetchData();
+        }}
+      />
+      <OpenGolfLinkDialog
+        open={linkCourse !== null}
+        course={linkCourse}
+        onClose={() => setLinkCourse(null)}
+        onLinked={handleLinked}
       />
     </>
   );

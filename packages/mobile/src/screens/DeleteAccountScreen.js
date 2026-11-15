@@ -83,7 +83,7 @@ export default function DeleteAccountScreen({ navigation }) {
             value={emailInput}
             onChangeText={setEmailInput}
             placeholder="Enter your email"
-            placeholderTextColor={Colors.textSecondary}
+            placeholderTextColor={colors.textSecondary}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
@@ -140,7 +140,7 @@ const makeStyles = (colors) => StyleSheet.create({
   title: {
     fontSize: Typography.xl,
     fontWeight: '700',
-    color: Colors.error,
+    color: colors.error,
     marginBottom: Spacing.md,
     textAlign: 'center',
   },
@@ -192,11 +192,11 @@ const makeStyles = (colors) => StyleSheet.create({
     backgroundColor: colors.cardBackground,
   },
   inputValid: {
-    borderColor: Colors.error,
+    borderColor: colors.error,
   },
   deleteButton: {
     alignSelf: 'stretch',
-    backgroundColor: Colors.error,
+    backgroundColor: colors.error,
     borderRadius: 8,
     padding: Spacing.md,
     alignItems: 'center',

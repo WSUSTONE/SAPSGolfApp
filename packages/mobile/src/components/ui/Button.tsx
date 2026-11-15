@@ -31,8 +31,8 @@ export const Button: React.FC<ButtonProps> = ({
 
   const getTextColor = () => {
     if (disabled) return colors.textLight;
-    if (variant === 'outline') return Colors.primary;
-    return Colors.textOnPrimary;
+    if (variant === 'outline') return colors.primary;
+    return colors.textOnPrimary;
   };
 
   const handlePress = () => {

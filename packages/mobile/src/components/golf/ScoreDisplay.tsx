@@ -22,8 +22,8 @@ export const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
 
   const getScoreColor = (score: number, par: number) => {
     const diff = score - par;
-    if (diff < 0) return Colors.error;     // Under par = red
-    if (diff === 0) return Colors.info;    // Par = blue
+    if (diff < 0) return colors.error;     // Under par = red
+    if (diff === 0) return colors.info;    // Par = blue
     return colors.textPrimary;             // Over par = theme text
   };
 

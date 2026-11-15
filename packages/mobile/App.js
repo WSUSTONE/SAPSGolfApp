@@ -51,6 +51,10 @@ import DeleteAccountScreen from './src/screens/DeleteAccountScreen';
 import MoreScreen from './src/screens/MoreScreen';
 import WeeklyTeeSheetScreen from './src/screens/WeeklyTeeSheetScreen';
 import ScheduleScreen from './src/screens/ScheduleScreen';
+import GpsRoundScreen from './src/screens/GpsRoundScreen';
+import GpsHoleScreen from './src/screens/GpsHoleScreen';
+import HoleMapScreen from './src/screens/HoleMapScreen';
+import GpsRoundScorecardScreen from './src/screens/GpsRoundScorecardScreen';
 import IndexPerformanceScreen from './src/screens/IndexPerformanceScreen';
 import MessageBanner from './src/components/MessageBanner';
 import AppUpdateBanner from './src/components/AppUpdateBanner';
@@ -376,6 +380,10 @@ const SCREEN_TITLES = {
   WeeklyTeeSheet: 'Weekly Tee Sheet',
   Schedule: 'Season Schedule',
   PlayingGroupScorecard: 'Hole-by-Hole Scoring',
+  GpsRound: 'Start a Round',
+  GpsHole: 'GPS Distance',
+  HoleMap: 'Hole Map',
+  GpsScorecard: 'Scorecard',
 };
 
 // Shared screenOptions factory for every tab stack — receives current theme colors
@@ -481,6 +489,9 @@ function MoreStack() {
       <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
       <Stack.Screen name="NotificationTest" component={NotificationTestScreen} />
       <Stack.Screen name="SeasonSignup" component={SeasonSignupScreen} />
+      <Stack.Screen name="GpsRound" component={GpsRoundScreen} options={{ title: 'Start a Round' }} />
+      <Stack.Screen name="GpsHole" component={GpsHoleScreen} options={{ title: 'GPS Distance' }} />
+      <Stack.Screen name="GpsScorecard" component={GpsRoundScorecardScreen} options={{ title: 'Scorecard' }} />
     </Stack.Navigator>
   );
 }
@@ -667,6 +678,11 @@ function AppContent() {
               presentation: 'fullScreenModal',
               animation: 'slide_from_bottom',
             }}
+          />
+          <Stack.Screen
+            name="HoleMap"
+            component={HoleMapScreen}
+            options={{ title: 'Hole Map', presentation: 'modal', headerShown: true }}
           />
         </Stack.Navigator>
       </NavigationContainer>

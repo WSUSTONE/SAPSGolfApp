@@ -155,7 +155,7 @@ export default function GlobalMenu() {
         <View style={styles.divider} />
 
         <TouchableOpacity style={styles.item} onPress={onSignOut}>
-          <Text style={[styles.itemText, { color: Colors.error }]}>🚪 Sign Out</Text>
+          <Text style={[styles.itemText, { color: colors.error }]}>🚪 Sign Out</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={[styles.item, styles.deleteItem]} onPress={onDeleteAccount}>
@@ -212,7 +212,7 @@ const makeStyles = (colors) => StyleSheet.create({
     borderBottomWidth: 0,
   },
   deleteText: {
-    color: Colors.error,
+    color: colors.error,
     fontSize: Typography.sm,
   },
   itemWithBadge: {
@@ -221,7 +221,7 @@ const makeStyles = (colors) => StyleSheet.create({
     justifyContent: 'space-between',
   },
   badge: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: 10,
     minWidth: 20,
     height: 20,
@@ -230,7 +230,7 @@ const makeStyles = (colors) => StyleSheet.create({
     paddingHorizontal: 6,
   },
   badgeText: {
-    color: Colors.white,
+    color: colors.textOnPrimary,
     fontSize: 12,
     fontWeight: '700',
   },

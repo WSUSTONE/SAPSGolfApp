@@ -168,7 +168,7 @@ export default function DraftPickerScreen({ navigation, route }) {
           style={{
             height: 44,
             borderWidth: 1,
-            borderColor: Colors.border,
+            borderColor: colors.border,
             borderRadius: 8,
             paddingHorizontal: Spacing.md,
             fontSize: Typography.sizes.body,
@@ -194,7 +194,7 @@ export default function DraftPickerScreen({ navigation, route }) {
             paddingHorizontal: Spacing.md,
             paddingVertical: Spacing.sm,
             borderRadius: 20,
-            backgroundColor: selectedPosition === null ? Colors.primary : Colors.lightGray,
+            backgroundColor: selectedPosition === null ? colors.primary : Colors.lightGray,
             marginRight: Spacing.sm,
           }}
           onPress={() => setSelectedPosition(null)}
@@ -212,7 +212,7 @@ export default function DraftPickerScreen({ navigation, route }) {
               paddingHorizontal: Spacing.md,
               paddingVertical: Spacing.sm,
               borderRadius: 20,
-              backgroundColor: selectedPosition === parseInt(pos) ? Colors.primary : Colors.lightGray,
+              backgroundColor: selectedPosition === parseInt(pos) ? colors.primary : Colors.lightGray,
               marginRight: Spacing.sm,
             }}
             onPress={() => setSelectedPosition(parseInt(pos))}
@@ -237,8 +237,8 @@ export default function DraftPickerScreen({ navigation, route }) {
               await refreshDraftState();
               setRefreshing(false);
             }}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
           />
         }
       >
@@ -269,8 +269,8 @@ export default function DraftPickerScreen({ navigation, route }) {
                       style={{
                         marginBottom: Spacing.sm,
                         borderWidth: selectedPlayer?.player_id === p.player_id ? 2 : 1,
-                        borderColor: selectedPlayer?.player_id === p.player_id ? Colors.primary : Colors.border,
-                        backgroundColor: selectedPlayer?.player_id === p.player_id ? Colors.primaryLight : colors.cardBackground,
+                        borderColor: selectedPlayer?.player_id === p.player_id ? colors.primary : colors.border,
+                        backgroundColor: selectedPlayer?.player_id === p.player_id ? colors.primaryLight : colors.cardBackground,
                       }}
                     >
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -291,7 +291,7 @@ export default function DraftPickerScreen({ navigation, route }) {
                               width: 24,
                               height: 24,
                               borderRadius: 12,
-                              backgroundColor: Colors.primary,
+                              backgroundColor: colors.primary,
                               alignItems: 'center',
                               justifyContent: 'center',
                             }}
@@ -315,12 +315,12 @@ export default function DraftPickerScreen({ navigation, route }) {
             padding: Spacing.md,
             backgroundColor: colors.cardBackground,
             borderTopWidth: 1,
-            borderTopColor: Colors.border,
+            borderTopColor: colors.border,
           }}
         >
           <EnhancedCard
             style={{
-              backgroundColor: Colors.warning,
+              backgroundColor: colors.warning,
               marginBottom: Spacing.md,
             }}
           >

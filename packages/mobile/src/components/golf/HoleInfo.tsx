@@ -25,9 +25,9 @@ export const HoleInfo: React.FC<HoleInfoProps> = ({
 
   const getParColor = (par: number) => {
     switch (par) {
-      case 3: return Colors.info;
-      case 4: return Colors.success;
-      case 5: return Colors.warning;
+      case 3: return colors.info;
+      case 4: return colors.success;
+      case 5: return colors.warning;
       default: return colors.textPrimary;
     }
   };
@@ -74,7 +74,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     minHeight: 80,
   },
   currentHole: {
-    borderColor: Colors.primary,
+    borderColor: colors.primary,
     borderWidth: 2,
   },
   header: {

@@ -5,6 +5,7 @@ import EnhancedCard from '../../components/ui/EnhancedCard';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
 import { PlayerLink } from '../../components/PlayerLink';
 import { usePlayerPhotos } from '../../hooks/usePlayerPhotos';
+import { useTheme } from '../../contexts/ThemeContext';
 
 function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd'];
@@ -24,9 +25,10 @@ export default function LeaderboardGamesTab({
   netGamesLeaderboard,
   styles,
 }) {
+  const { colors } = useTheme();
   const { getPhotoUrl } = usePlayerPhotos();
   if (isLoadingGames) {
-    return <LoadingSpinner text="Loading pot games..." color={Colors.primary} />;
+    return <LoadingSpinner text="Loading pot games..." color={colors.primary} />;
   }
 
   return (

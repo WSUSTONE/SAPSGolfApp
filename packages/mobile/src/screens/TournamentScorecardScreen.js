@@ -83,18 +83,18 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   errorText: {
     fontSize: Typography.md,
-    color: Colors.error,
+    color: colors.error,
     textAlign: 'center',
     marginBottom: Spacing.lg,
   },
   retryButton: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.md,
   },
   retryButtonText: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     fontSize: Typography.md,
     fontWeight: '600',
   },
@@ -131,7 +131,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   formatText: {
     fontSize: Typography.sm,
-    color: Colors.primary,
+    color: colors.primary,
     textAlign: 'center',
     fontWeight: '500',
   },
@@ -152,7 +152,7 @@ const makeStyles = (colors) => StyleSheet.create({
     alignItems: 'center',
   },
   toggleButtonActive: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   toggleText: {
     fontSize: Typography.sm,
@@ -160,7 +160,7 @@ const makeStyles = (colors) => StyleSheet.create({
     fontWeight: '500',
   },
   toggleTextActive: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
   scorecardContainer: {
     flex: 1,
@@ -198,7 +198,7 @@ const makeStyles = (colors) => StyleSheet.create({
     elevation: 5,
   },
   saveButton: {
-    backgroundColor: Colors.warning,
+    backgroundColor: colors.warning,
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.md,
     alignItems: 'center',
@@ -207,7 +207,7 @@ const makeStyles = (colors) => StyleSheet.create({
     opacity: 0.7,
   },
   saveButtonText: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     fontSize: Typography.md,
     fontWeight: '600',
   },
@@ -217,7 +217,7 @@ const makeStyles = (colors) => StyleSheet.create({
     zIndex: 100,
   },
   saveButtonLandscape: {
-    backgroundColor: Colors.warning,
+    backgroundColor: colors.warning,
     paddingHorizontal: Spacing.xs,
     paddingVertical: Spacing.sm,
     borderRadius: BorderRadius.sm,
@@ -232,12 +232,12 @@ const makeStyles = (colors) => StyleSheet.create({
   saveButtonTextLandscape: {
     fontSize: 11,
     fontWeight: '700',
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     textAlign: 'center',
     lineHeight: 13,
   },
   offlineBanner: {
-    backgroundColor: Colors.warning,
+    backgroundColor: colors.warning,
     paddingVertical: Spacing.xs,
     paddingHorizontal: Spacing.md,
     alignItems: 'center',
@@ -248,7 +248,7 @@ const makeStyles = (colors) => StyleSheet.create({
     fontWeight: '500',
   },
   syncingBanner: {
-    backgroundColor: Colors.info,
+    backgroundColor: colors.info,
     paddingVertical: Spacing.xs,
     paddingHorizontal: Spacing.md,
     alignItems: 'center',
@@ -299,7 +299,7 @@ const makeStyles = (colors) => StyleSheet.create({
     backgroundColor: colors.backgroundSecondary,
   },
   confirmationTeamBoxConfirmed: {
-    borderColor: Colors.success,
+    borderColor: colors.success,
     backgroundColor: Colors.successLight || '#e8f5e9',
   },
   confirmationTeamHeader: {
@@ -319,7 +319,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   confirmationConfirmedBy: {
     fontSize: Typography.sm,
-    color: Colors.success,
+    color: colors.success,
     fontWeight: '600',
     marginBottom: Spacing.xs,
   },
@@ -333,23 +333,23 @@ const makeStyles = (colors) => StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   confirmButton: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
     borderRadius: BorderRadius.sm,
     alignItems: 'center',
   },
   confirmButtonAway: {
-    backgroundColor: Colors.secondary || Colors.primary,
+    backgroundColor: Colors.secondary || colors.primary,
   },
   confirmButtonText: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     fontSize: Typography.sm,
     fontWeight: '600',
   },
   confirmationWarning: {
     fontSize: Typography.xs,
-    color: Colors.warning,
+    color: colors.warning,
     fontStyle: 'italic',
   },
   confirmationCompleted: {
@@ -364,7 +364,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   confirmationCompletedText: {
     fontSize: Typography.md,
-    color: Colors.success,
+    color: colors.success,
     fontWeight: '600',
   },
 });
@@ -1192,7 +1192,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   if (loading) {
     return (
       <View style={[styles.container, styles.centerContent]}>
-        <LoadingSpinner text="Loading scorecard..." color={Colors.primary} />
+        <LoadingSpinner text="Loading scorecard..." color={colors.primary} />
       </View>
     );
   }
@@ -1374,7 +1374,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
                     disabled={confirming}
                   >
                     {confirming ? (
-                      <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+                      <ActivityIndicator size="small" color={colors.textOnPrimary} />
                     ) : (
                       <Text style={styles.confirmButtonText}>Confirm Home</Text>
                     )}
@@ -1420,7 +1420,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
                     disabled={confirming}
                   >
                     {confirming ? (
-                      <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+                      <ActivityIndicator size="small" color={colors.textOnPrimary} />
                     ) : (
                       <Text style={styles.confirmButtonText}>Confirm Away</Text>
                     )}
@@ -1473,7 +1473,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
               disabled={saving}
             >
               {saving ? (
-                <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+                <ActivityIndicator size="small" color={colors.textOnPrimary} />
               ) : (
                 <Text style={styles.saveButtonText}>Save Scores</Text>
               )}
@@ -1511,326 +1511,3 @@ export default function TournamentScorecardScreen({ route, navigation }) {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  centerContent: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.xl,
-  },
-  loadingText: {
-    marginTop: Spacing.md,
-    fontSize: Typography.md,
-    color: Colors.textSecondary,
-  },
-  errorIcon: {
-    fontSize: 48,
-    marginBottom: Spacing.md,
-  },
-  errorText: {
-    fontSize: Typography.md,
-    color: Colors.error,
-    textAlign: 'center',
-    marginBottom: Spacing.lg,
-  },
-  retryButton: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.md,
-  },
-  retryButtonText: {
-    color: Colors.textOnPrimary,
-    fontSize: Typography.md,
-    fontWeight: '600',
-  },
-
-  // Header
-  header: {
-    backgroundColor: Colors.cardBackground,
-    padding: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
-  },
-  teamsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.xs,
-  },
-  teamContainer: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  teamLabel: {
-    fontSize: Typography.xs,
-    color: Colors.textSecondary,
-    fontWeight: '500',
-  },
-  teamName: {
-    fontSize: Typography.md,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-  },
-  vsText: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    marginHorizontal: Spacing.md,
-  },
-  formatText: {
-    fontSize: Typography.sm,
-    color: Colors.primary,
-    textAlign: 'center',
-    fontWeight: '500',
-  },
-
-  // Toggle
-  toggleContainer: {
-    flexDirection: 'row',
-    backgroundColor: Colors.cardBackground,
-    padding: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
-    gap: Spacing.sm,
-  },
-  toggleButton: {
-    flex: 1,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    borderRadius: BorderRadius.md,
-    backgroundColor: Colors.gray100,
-    alignItems: 'center',
-  },
-  toggleButtonActive: {
-    backgroundColor: Colors.primary,
-  },
-  toggleText: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    fontWeight: '500',
-  },
-  toggleTextActive: {
-    color: Colors.textOnPrimary,
-  },
-
-  // Scorecard
-  scorecardContainer: {
-    flex: 1,
-  },
-  scorecardContent: {
-    padding: Spacing.md,
-    paddingBottom: Spacing.xxxl,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.xxxl,
-  },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: Spacing.md,
-  },
-  emptyText: {
-    fontSize: Typography.md,
-    color: Colors.textSecondary,
-  },
-
-  // Save button
-  saveContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: Colors.cardBackground,
-    padding: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  saveButton: {
-    // Use warning color when there are unsaved scores, to indicate action needed
-    backgroundColor: Colors.warning,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.md,
-    alignItems: 'center',
-  },
-  saveButtonDisabled: {
-    opacity: 0.7,
-  },
-  saveButtonText: {
-    color: Colors.textOnPrimary,
-    fontSize: Typography.md,
-    fontWeight: '600',
-  },
-  // Landscape floating save button (left side, vertical text)
-  saveContainerLandscape: {
-    position: 'absolute',
-    top: '40%',
-    zIndex: 100,
-  },
-  saveButtonLandscape: {
-    backgroundColor: Colors.warning,
-    paddingHorizontal: Spacing.xs,
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: Colors.black,
-    shadowOffset: { width: 2, height: 0 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  saveButtonTextLandscape: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textOnPrimary,
-    textAlign: 'center',
-    lineHeight: 13,
-  },
-
-  // Status banners
-  offlineBanner: {
-    backgroundColor: Colors.warning,
-    paddingVertical: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    alignItems: 'center',
-  },
-  offlineBannerText: {
-    color: Colors.textPrimary,
-    fontSize: Typography.sm,
-    fontWeight: '500',
-  },
-  syncingBanner: {
-    backgroundColor: Colors.info,
-    paddingVertical: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    alignItems: 'center',
-  },
-  syncingBannerText: {
-    color: Colors.white,
-    fontSize: Typography.sm,
-    fontWeight: '500',
-  },
-
-  // Tee time banner
-  teeTimeBanner: {
-    backgroundColor: Colors.gray100,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
-  },
-  teeTimeText: {
-    color: Colors.textPrimary,
-    fontSize: Typography.sm,
-    fontWeight: '600',
-  },
-
-  // Confirmation section
-  confirmationSection: {
-    backgroundColor: Colors.cardBackground,
-    padding: Spacing.md,
-    marginTop: Spacing.md,
-    borderRadius: BorderRadius.md,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  confirmationTitle: {
-    fontSize: Typography.md,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-    marginBottom: Spacing.md,
-    textAlign: 'center',
-  },
-  confirmationTeams: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  confirmationTeamBox: {
-    flex: 1,
-    padding: Spacing.md,
-    borderRadius: BorderRadius.md,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    backgroundColor: Colors.background,
-  },
-  confirmationTeamBoxConfirmed: {
-    borderColor: Colors.success,
-    backgroundColor: Colors.successLight || '#e8f5e9',
-  },
-  confirmationTeamHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: Spacing.xs,
-  },
-  confirmationTeamIcon: {
-    fontSize: 16,
-    marginRight: Spacing.xs,
-  },
-  confirmationTeamName: {
-    fontSize: Typography.sm,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-    flex: 1,
-  },
-  confirmationConfirmedBy: {
-    fontSize: Typography.sm,
-    color: Colors.success,
-    fontWeight: '600',
-    marginBottom: Spacing.xs,
-  },
-  confirmationTimestamp: {
-    fontSize: Typography.xs,
-    color: Colors.textSecondary,
-  },
-  confirmationPending: {
-    fontSize: Typography.xs,
-    color: Colors.textSecondary,
-    marginBottom: Spacing.sm,
-  },
-  confirmButton: {
-    backgroundColor: Colors.primary,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    borderRadius: BorderRadius.sm,
-    alignItems: 'center',
-  },
-  confirmButtonAway: {
-    backgroundColor: Colors.secondary || Colors.primary,
-  },
-  confirmButtonText: {
-    color: Colors.textOnPrimary,
-    fontSize: Typography.sm,
-    fontWeight: '600',
-  },
-  confirmationWarning: {
-    fontSize: Typography.xs,
-    color: Colors.warning,
-    fontStyle: 'italic',
-  },
-  confirmationCompleted: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: Spacing.md,
-  },
-  confirmationCompletedIcon: {
-    fontSize: 20,
-    marginRight: Spacing.sm,
-  },
-  confirmationCompletedText: {
-    fontSize: Typography.md,
-    color: Colors.success,
-    fontWeight: '600',
-  },
-});

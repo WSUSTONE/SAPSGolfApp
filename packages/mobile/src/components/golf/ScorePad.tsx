@@ -141,7 +141,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     backgroundColor: '#e8ecf1',
   },
   keyPrimary: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   keyPrimaryText: {
     color: '#fff',
@@ -155,7 +155,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
   },
   btn: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 },
   cancel: { backgroundColor: colors.borderLight },
-  save: { backgroundColor: Colors.primary },
+  save: { backgroundColor: colors.primary },
   btnText: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
   saveText: { color: '#fff' },
 });

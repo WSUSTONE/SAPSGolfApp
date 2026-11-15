@@ -110,7 +110,7 @@ export default function TournamentsScreen({ navigation }) {
   if (loading) {
     return (
       <View style={[styles.container, styles.centerContent]}>
-        <LoadingSpinner text="Loading tournaments..." color={Colors.primary} />
+        <LoadingSpinner text="Loading tournaments..." color={colors.primary} />
       </View>
     );
   }
@@ -186,8 +186,8 @@ export default function TournamentsScreen({ navigation }) {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
           />
         }
       >
@@ -236,18 +236,18 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   errorText: {
     fontSize: Typography.md,
-    color: Colors.error,
+    color: colors.error,
     textAlign: 'center',
     marginBottom: Spacing.lg,
   },
   retryButton: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.md,
   },
   retryButtonText: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     fontSize: Typography.md,
     fontWeight: '600',
   },
@@ -297,7 +297,7 @@ const makeStyles = (colors) => StyleSheet.create({
     marginRight: Spacing.sm,
   },
   filterPillActive: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   filterPillText: {
     fontSize: Typography.sm,
@@ -305,7 +305,7 @@ const makeStyles = (colors) => StyleSheet.create({
     fontWeight: '500',
   },
   filterPillTextActive: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
   listContainer: {
     flex: 1,

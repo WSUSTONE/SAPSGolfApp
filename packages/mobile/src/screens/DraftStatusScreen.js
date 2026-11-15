@@ -425,7 +425,7 @@ export default function DraftStatusScreen({ route, navigation }) {
   if (loading && !refreshing) {
     return (
       <View style={[CommonStyles.container, CommonStyles.centerContent]}>
-        <LoadingSpinner text="Loading draft..." color={Colors.primary} />
+        <LoadingSpinner text="Loading draft..." color={colors.primary} />
       </View>
     );
   }
@@ -488,13 +488,13 @@ export default function DraftStatusScreen({ route, navigation }) {
           alwaysBounceVertical
           nestedScrollEnabled
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
           }
         >
           {/* Draft Complete Status */}
           {isCompleted && (
             <EnhancedCard style={{ marginBottom: Spacing.md }}>
-              <Text style={[CommonStyles.title, { color: Colors.success, textAlign: 'center' }]}> 
+              <Text style={[CommonStyles.title, { color: colors.success, textAlign: 'center' }]}> 
                 Draft Complete!
               </Text>
               <Text style={[CommonStyles.bodyText, { textAlign: 'center', marginTop: Spacing.sm }]}> 
@@ -518,7 +518,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                     </View>
 
                     {players.length === 0 ? (
-                      <Text style={[CommonStyles.caption, { fontStyle: 'italic', color: Colors.textSecondary }]}>No players assigned yet.</Text>
+                      <Text style={[CommonStyles.caption, { fontStyle: 'italic', color: colors.textSecondary }]}>No players assigned yet.</Text>
                     ) : (
                       players.map((p) => (
                         <View key={p.player_id} style={styles.previewPlayerRow}>
@@ -542,7 +542,7 @@ export default function DraftStatusScreen({ route, navigation }) {
               onPress={selectedPlayer ? handleConfirmPick : () => {}}
               style={{
                 marginBottom: Spacing.md,
-                backgroundColor: selectedPlayer ? Colors.success : Colors.lightGray,
+                backgroundColor: selectedPlayer ? colors.success : Colors.lightGray,
                 opacity: selectedPlayer ? 1 : 0.7
               }}
               disabled={!selectedPlayer}
@@ -554,7 +554,7 @@ export default function DraftStatusScreen({ route, navigation }) {
             <EnhancedCard style={{ marginBottom: Spacing.sm, paddingVertical: Spacing.sm }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <View>
-                  <Text style={[CommonStyles.bodyText, { fontWeight: '600', color: Colors.success }]}>
+                  <Text style={[CommonStyles.bodyText, { fontWeight: '600', color: colors.success }]}>
                     {isAdminMode && !isMyTurn
                       ? `Admin: Picking for ${pickingForTeam?.name || 'Unknown'}`
                       : 'Your Turn'} - {draftState.available_players.length} Players Available
@@ -563,7 +563,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                     Select a player below to draft
                   </Text>
                 </View>
-                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.success }} />
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success }} />
               </View>
             </EnhancedCard>
           )}
@@ -595,7 +595,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                     </Text>
                   ) : (
                     <>
-                      <Text style={[CommonStyles.caption, { marginBottom: Spacing.sm, color: Colors.textSecondary }]}>
+                      <Text style={[CommonStyles.caption, { marginBottom: Spacing.sm, color: colors.textSecondary }]}>
                         Tap a player to select them for drafting
                       </Text>
                       {draftQueue.map((qItem, idx) => {
@@ -614,10 +614,10 @@ export default function DraftStatusScreen({ route, navigation }) {
                               paddingVertical: Spacing.sm,
                               paddingHorizontal: Spacing.sm,
                               marginBottom: Spacing.xs,
-                              backgroundColor: isSelected ? Colors.primaryLight : (isAvailable ? '#f0f7ff' : '#f5f5f5'),
+                              backgroundColor: isSelected ? colors.primaryLight : (isAvailable ? '#f0f7ff' : '#f5f5f5'),
                               borderRadius: 8,
                               borderWidth: isSelected ? 2 : 0,
-                              borderColor: isSelected ? Colors.primary : 'transparent',
+                              borderColor: isSelected ? colors.primary : 'transparent',
                               opacity: isAvailable ? 1 : 0.5,
                             }}
                           >
@@ -659,7 +659,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                               onPress={() => removeFromQueue(qItem.id)}
                               style={{ padding: 4, marginLeft: 4 }}
                             >
-                              <Text style={{ fontSize: 16, color: Colors.error || '#d32f2f' }}>✕</Text>
+                              <Text style={{ fontSize: 16, color: colors.error || '#d32f2f' }}>✕</Text>
                             </TouchableOpacity>
                           </TouchableOpacity>
                         );
@@ -670,7 +670,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                     onPress={() => setShowQueue(false)}
                     style={{ marginTop: Spacing.sm, alignItems: 'center' }}
                   >
-                    <Text style={[CommonStyles.caption, { color: Colors.primary, fontWeight: '600' }]}>
+                    <Text style={[CommonStyles.caption, { color: colors.primary, fontWeight: '600' }]}>
                       Browse Players to Add
                     </Text>
                   </TouchableOpacity>
@@ -684,7 +684,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                   <TextInput
                     style={styles.searchInput}
                     placeholder="Search by name..."
-                    placeholderTextColor={Colors.textSecondary}
+                    placeholderTextColor={colors.textSecondary}
                     value={searchQuery}
                     onChangeText={setSearchQuery}
                     autoCorrect={false}
@@ -760,11 +760,11 @@ export default function DraftStatusScreen({ route, navigation }) {
                                 onPress={() => addToQueue(availPlayer.player_id, pickingForTeam?.id)}
                                 style={{ padding: 6 }}
                               >
-                                <Text style={{ fontSize: 18, color: Colors.primary, fontWeight: 'bold' }}>+</Text>
+                                <Text style={{ fontSize: 18, color: colors.primary, fontWeight: 'bold' }}>+</Text>
                               </TouchableOpacity>
                             )}
                             <Text style={[CommonStyles.caption, {
-                              color: isSelected ? Colors.primary : Colors.textSecondary,
+                              color: isSelected ? colors.primary : colors.textSecondary,
                               fontWeight: '600',
                               marginLeft: Spacing.sm,
                             }]}>
@@ -792,7 +792,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                     Pick {draftState.draft.current_pick_index + 1} • Round {draftState.draft.current_round}/6
                   </Text>
                 </View>
-                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.warning }} />
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.warning }} />
               </View>
             </EnhancedCard>
           )}
@@ -805,7 +805,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                 style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
               >
                 <Text style={CommonStyles.subtitle}>{myTeam.name} - Your Roster</Text>
-                <Text style={[CommonStyles.caption, { color: Colors.primary }]}>
+                <Text style={[CommonStyles.caption, { color: colors.primary }]}>
                   {isRosterCollapsed ? '▼ Show' : '▲ Hide'}
                 </Text>
               </TouchableOpacity>
@@ -836,13 +836,13 @@ export default function DraftStatusScreen({ route, navigation }) {
                           alignItems: 'center',
                           paddingVertical: Spacing.sm,
                           borderBottomWidth: posNum < 6 ? 1 : 0,
-                          borderBottomColor: Colors.border,
+                          borderBottomColor: colors.border,
                         }}
                       >
                         <View
                           style={{
                             width: 32, height: 32, borderRadius: 16,
-                            backgroundColor: isPicked ? Colors.success : Colors.lightGray,
+                            backgroundColor: isPicked ? colors.success : Colors.lightGray,
                             alignItems: 'center', justifyContent: 'center',
                             marginRight: Spacing.md,
                           }}
@@ -855,7 +855,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                           <Text style={[CommonStyles.bodyText, { fontWeight: isPicked ? 'bold' : 'normal' }]}>
                             {isPicked ? `Position ${pick.position_bucket}` : 'TBD'}
                           </Text>
-                          <Text style={[CommonStyles.caption, { color: isPicked ? Colors.text : Colors.textSecondary }]}>
+                          <Text style={[CommonStyles.caption, { color: isPicked ? Colors.text : colors.textSecondary }]}>
                             {isPicked ? playerName : 'Waiting for draft pick'}
                           </Text>
                         </View>
@@ -890,12 +890,12 @@ export default function DraftStatusScreen({ route, navigation }) {
           alwaysBounceVertical
           nestedScrollEnabled
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
           }
         >
           {/* Current Pick Banner */}
           {draftState.draft.status !== 'completed' && draftState.current_team && (
-            <View style={[styles.bannerCard, { backgroundColor: Colors.info }]}> 
+            <View style={[styles.bannerCard, { backgroundColor: colors.info }]}> 
               <View style={styles.bannerMetaRow}>
                 <Text style={styles.bannerLabel}>CURRENT PICK</Text>
                 <Text style={styles.bannerMeta}>
@@ -907,7 +907,7 @@ export default function DraftStatusScreen({ route, navigation }) {
           )}
 
           {draftState.draft.status === 'completed' && (
-            <View style={[styles.bannerCard, { backgroundColor: Colors.success }]}>
+            <View style={[styles.bannerCard, { backgroundColor: colors.success }]}>
               <Text style={[CommonStyles.title, { color: '#fff' }]}>
                 Draft Complete!
               </Text>
@@ -940,14 +940,14 @@ export default function DraftStatusScreen({ route, navigation }) {
                   <EnhancedCard
                     style={{
                       borderWidth: 2,
-                      borderColor: isMine ? Colors.success : (isCurrent ? Colors.primary : Colors.border),
-                      backgroundColor: isMine ? Colors.successLight : (isCurrent ? Colors.primaryLight : colors.cardBackground),
+                      borderColor: isMine ? colors.success : (isCurrent ? colors.primary : colors.border),
+                      backgroundColor: isMine ? Colors.successLight : (isCurrent ? colors.primaryLight : colors.cardBackground),
                     }}
                   >
                     {/* Team Header */}
                     <View
                       style={{
-                        backgroundColor: isMine ? Colors.success : (isCurrent ? Colors.primary : Colors.lightGray),
+                        backgroundColor: isMine ? colors.success : (isCurrent ? colors.primary : Colors.lightGray),
                         marginHorizontal: -Spacing.md,
                         marginTop: -Spacing.md,
                         marginBottom: Spacing.md,
@@ -995,7 +995,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                             <View
                               style={{
                                 width: 20, height: 20, borderRadius: 10,
-                                backgroundColor: isPicked ? Colors.success : Colors.gray,
+                                backgroundColor: isPicked ? colors.success : Colors.gray,
                                 alignItems: 'center', justifyContent: 'center',
                                 marginRight: Spacing.sm,
                               }}
@@ -1019,7 +1019,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                               </View>
                             </View>
                           ) : (
-                            <Text style={[CommonStyles.caption, { fontStyle: 'italic', color: Colors.textSecondary }]}>
+                            <Text style={[CommonStyles.caption, { fontStyle: 'italic', color: colors.textSecondary }]}>
                               Not picked yet
                             </Text>
                           )}
@@ -1080,11 +1080,11 @@ const makeStyles = (colors) => StyleSheet.create({
       color: colors.textSecondary,
     },
     tabTextActive: {
-      color: Colors.primary,
+      color: colors.primary,
     },
     // Success toast
     successToast: {
-      backgroundColor: Colors.success,
+      backgroundColor: colors.success,
       marginHorizontal: Spacing.md,
       marginTop: Spacing.xs,
       paddingVertical: Spacing.sm,
@@ -1106,7 +1106,7 @@ const makeStyles = (colors) => StyleSheet.create({
       backgroundColor: colors.backgroundSecondary,
     },
     filterChipActive: {
-      backgroundColor: Colors.primary,
+      backgroundColor: colors.primary,
     },
     filterChipText: {
       color: colors.textPrimary,
@@ -1128,8 +1128,8 @@ const makeStyles = (colors) => StyleSheet.create({
       borderColor: colors.border,
     },
     playerRowSelected: {
-      backgroundColor: Colors.primaryLight,
-      borderColor: Colors.primary,
+      backgroundColor: colors.primaryLight,
+      borderColor: colors.primary,
     },
     playerRowQueued: {
       backgroundColor: '#fff8e1',

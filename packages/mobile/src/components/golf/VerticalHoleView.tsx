@@ -243,14 +243,14 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
 
   const getScoreColor = (strokes: number, par: number) => {
     const diff = strokes - par;
-    if (diff < 0) return Colors.error;     // Under par = red
-    if (diff === 0) return Colors.info;    // Par = blue
-    return Colors.textPrimary;             // Over par = black
+    if (diff < 0) return colors.error;     // Under par = red
+    if (diff === 0) return colors.info;    // Par = blue
+    return colors.textPrimary;             // Over par = black
   };
 
   const getParColor = (_par: number) => {
     // Standardize all hole headers to the same green used in horizontal view
-    return Colors.primaryLight;
+    return colors.primaryLight;
   };
 
   // SAPS points helpers (match play per hole)
@@ -564,7 +564,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
                   {score != null && score > 0 ? (
                     <>
                       {isCapped ? (
-                        <Text style={[styles.scoreDisplay, { color: Colors.warning }]}>{score}</Text>
+                        <Text style={[styles.scoreDisplay, { color: colors.warning }]}>{score}</Text>
                       ) : (
                         <GrossScore
                           score={score}
@@ -577,7 +577,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
                         <Text style={styles.netScore}>Net {net}</Text>
                       )}
                       {isCapped && (
-                        <Text style={[styles.netScore, { color: Colors.warning }]}>Cap {maxScore}</Text>
+                        <Text style={[styles.netScore, { color: colors.warning }]}>Cap {maxScore}</Text>
                       )}
                       <Text style={styles.pointsText}>{holePoints} pt</Text>
                     </>
@@ -724,7 +724,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     fontSize: 13,
     marginTop: 2,
     textAlign: 'center',
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   holeInfo: {
     alignItems: 'flex-start',
@@ -809,7 +809,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
   navButton: {
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: 8,
     minWidth: 80,
     alignItems: 'center',
@@ -849,7 +849,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
   },
   playerCardSelected: {
     borderWidth: 2,
-    borderColor: Colors.primary,
+    borderColor: colors.primary,
   },
   playerInfo: {
     flex: 1,
@@ -900,7 +900,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     color: '#fff',
   },
   strokeBadge: {
-    backgroundColor: Colors.warning,
+    backgroundColor: colors.warning,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 10,
@@ -970,7 +970,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     justifyContent: 'center',
   },
   quickScoreButtonPar: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   quickScoreButtonText: {
     fontSize: 20,
@@ -978,7 +978,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     color: colors.textPrimary,
   },
   quickScoreButtonTextPar: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
   // Exit header styles
   exitHeader: {
@@ -987,7 +987,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
@@ -1000,12 +1000,12 @@ const makeStyles = (colors: any) => StyleSheet.create({
   exitButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
   exitTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     textAlign: 'center',
   },
   exitButtonPlaceholder: {
@@ -1060,7 +1060,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     width: 11,
     height: 11,
     borderRadius: 5.5,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderWidth: 0,
   },
   // Inline stepper
@@ -1073,7 +1073,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1108,7 +1108,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     alignItems: 'center',
   },
   viewTabActive: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   viewTabText: {
     fontSize: Typography.fontSize.sm,
@@ -1116,6 +1116,6 @@ const makeStyles = (colors: any) => StyleSheet.create({
     color: colors.textSecondary,
   },
   viewTabTextActive: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
 });

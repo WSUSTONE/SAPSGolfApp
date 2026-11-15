@@ -591,13 +591,72 @@ export type Database = {
           },
         ]
       }
+      course_greens: {
+        Row: {
+          course_id: string
+          gap_meters: number | null
+          green_lat: number
+          green_lng: number
+          green_outline: Json | null
+          hole_number: number
+          imported_at: string
+          par: number | null
+          source: string
+          source_green_id: number | null
+          status: string
+          tee_lat: number | null
+          tee_lng: number | null
+        }
+        Insert: {
+          course_id: string
+          gap_meters?: number | null
+          green_lat: number
+          green_lng: number
+          green_outline?: Json | null
+          hole_number: number
+          imported_at?: string
+          par?: number | null
+          source?: string
+          source_green_id?: number | null
+          status?: string
+          tee_lat?: number | null
+          tee_lng?: number | null
+        }
+        Update: {
+          course_id?: string
+          gap_meters?: number | null
+          green_lat?: number
+          green_lng?: number
+          green_outline?: Json | null
+          hole_number?: number
+          imported_at?: string
+          par?: number | null
+          source?: string
+          source_green_id?: number | null
+          status?: string
+          tee_lat?: number | null
+          tee_lng?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_greens_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       courses: {
         Row: {
           city: string | null
           country: string | null
           created_at: string | null
           id: string
+          latitude: number | null
+          longitude: number | null
           name: string
+          opengolf_course_id: string | null
           state: string | null
           updated_at: string | null
         }
@@ -606,7 +665,10 @@ export type Database = {
           country?: string | null
           created_at?: string | null
           id?: string
+          latitude?: number | null
+          longitude?: number | null
           name: string
+          opengolf_course_id?: string | null
           state?: string | null
           updated_at?: string | null
         }
@@ -615,7 +677,10 @@ export type Database = {
           country?: string | null
           created_at?: string | null
           id?: string
+          latitude?: number | null
+          longitude?: number | null
           name?: string
+          opengolf_course_id?: string | null
           state?: string | null
           updated_at?: string | null
         }

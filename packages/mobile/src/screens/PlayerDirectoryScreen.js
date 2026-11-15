@@ -141,7 +141,7 @@ export default function PlayerDirectoryScreen({ navigation }) {
         {/* Index */}
         <View
           style={{
-            backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+            backgroundColor: colors.backgroundSecondary || '#f5f5f5',
             borderRadius: 8,
             paddingHorizontal: 10,
             paddingVertical: 4,
@@ -149,7 +149,7 @@ export default function PlayerDirectoryScreen({ navigation }) {
             minWidth: 48,
           }}
         >
-          <Text style={{ fontSize: Typography.sm, fontWeight: '800', color: Colors.primary }}>
+          <Text style={{ fontSize: Typography.sm, fontWeight: '800', color: colors.primary }}>
             {item.index != null ? Number(item.index).toFixed(1) : '—'}
           </Text>
           <Text style={{ fontSize: 9, color: colors.textSecondary }}>HCP</Text>
@@ -165,7 +165,7 @@ export default function PlayerDirectoryScreen({ navigation }) {
     return (
       <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
-        <LoadingSpinner text="Loading players..." color={Colors.primary} />
+        <LoadingSpinner text="Loading players..." color={colors.primary} />
       </View>
     );
   }
@@ -180,7 +180,7 @@ export default function PlayerDirectoryScreen({ navigation }) {
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+            backgroundColor: colors.backgroundSecondary || '#f5f5f5',
             borderRadius: 10,
             paddingHorizontal: 12,
             height: 42,
@@ -230,8 +230,8 @@ export default function PlayerDirectoryScreen({ navigation }) {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              colors={[Colors.primary]}
-              tintColor={Colors.primary}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
             />
           }
           contentContainerStyle={{ paddingBottom: Spacing.xl }}

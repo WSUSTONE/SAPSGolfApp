@@ -23,11 +23,11 @@ const ScoringTypeLabels = {
 const getStatusConfig = (status, colors) => {
   switch (status) {
     case 'scheduled':
-      return { label: 'Scheduled', color: Colors.info, bgColor: colors.infoLight || Colors.infoLight };
+      return { label: 'Scheduled', color: colors.info, bgColor: colors.infoLight || Colors.infoLight };
     case 'in_progress':
-      return { label: 'In Progress', color: Colors.warning, bgColor: colors.warningLight || Colors.warningLight };
+      return { label: 'In Progress', color: colors.warning, bgColor: colors.warningLight || Colors.warningLight };
     case 'completed':
-      return { label: 'Completed', color: Colors.success, bgColor: colors.successLight || Colors.successLight };
+      return { label: 'Completed', color: colors.success, bgColor: colors.successLight || Colors.successLight };
     default:
       return { label: status, color: colors.textSecondary, bgColor: colors.backgroundSecondary };
   }
@@ -94,8 +94,8 @@ export default function TournamentCard({ tournament, onPress }) {
         {/* Signup Deadline */}
         {tournament.is_registration_open && tournament.registration_deadline && (
           <View style={styles.detailRow}>
-            <Text style={[styles.detailIcon, { color: Colors.success }]}>✓</Text>
-            <Text style={[styles.detailText, { color: Colors.success }]}>
+            <Text style={[styles.detailIcon, { color: colors.success }]}>✓</Text>
+            <Text style={[styles.detailText, { color: colors.success }]}>
               Signup by {formatDateLocal(tournament.registration_deadline)}
             </Text>
           </View>
@@ -134,7 +134,7 @@ const makeStyles = (colors) => StyleSheet.create({
     padding: Spacing.cardPadding,
     marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: colors.borderLight || Colors.borderLight,
+    borderColor: colors.borderLight || colors.borderLight,
     shadowColor: Colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -160,7 +160,7 @@ const makeStyles = (colors) => StyleSheet.create({
   title: {
     fontSize: Typography.lg,
     fontWeight: '600',
-    color: colors.textPrimary || Colors.textPrimary,
+    color: colors.textPrimary || colors.textPrimary,
     flex: 1,
   },
   statusBadge: {
@@ -178,16 +178,16 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   label: {
     fontSize: Typography.xs,
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
     marginRight: Spacing.xs,
   },
   value: {
     fontSize: Typography.sm,
-    color: colors.textPrimary || Colors.textPrimary,
+    color: colors.textPrimary || colors.textPrimary,
   },
   divider: {
     height: 1,
-    backgroundColor: colors.borderLight || Colors.borderLight,
+    backgroundColor: colors.borderLight || colors.borderLight,
     marginVertical: Spacing.sm,
   },
   detailsContainer: {
@@ -205,7 +205,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   detailText: {
     fontSize: Typography.sm,
-    color: colors.textSecondary || Colors.textSecondary,
+    color: colors.textSecondary || colors.textSecondary,
     flex: 1,
   },
   tapIndicator: {

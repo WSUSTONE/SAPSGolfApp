@@ -202,7 +202,7 @@ export default function NotificationsScreen() {
   if (loading) {
     return (
       <View style={CommonStyles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
         <Text style={CommonStyles.loadingText}>Loading notifications...</Text>
       </View>
     );
@@ -240,7 +240,7 @@ export default function NotificationsScreen() {
         keyExtractor={(item) => item.id}
         renderItem={renderNotificationRow}
         contentContainerStyle={notifications.length === 0 ? styles.emptyListContainer : styles.listContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}
         ListEmptyComponent={
           <View style={CommonStyles.emptyContainer}>
             <Text style={CommonStyles.emptyTitle}>
@@ -280,7 +280,7 @@ const makeStyles = (colors) => StyleSheet.create({
     paddingVertical: Spacing.sm,
   },
   tabActive: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   tabText: {
     fontSize: Typography.sm,
@@ -288,11 +288,11 @@ const makeStyles = (colors) => StyleSheet.create({
     fontWeight: Typography.semibold,
   },
   tabTextActive: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
   markAllButton: {
     alignSelf: 'flex-end',
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: 8,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
@@ -301,7 +301,7 @@ const makeStyles = (colors) => StyleSheet.create({
     opacity: 0.45,
   },
   markAllButtonText: {
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
     fontSize: Typography.sm,
     fontWeight: Typography.semibold,
   },
@@ -323,7 +323,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   cardUnread: {
     borderLeftWidth: 4,
-    borderLeftColor: Colors.primary,
+    borderLeftColor: colors.primary,
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -376,7 +376,7 @@ const makeStyles = (colors) => StyleSheet.create({
     fontWeight: Typography.semibold,
   },
   readLabel: {
-    color: Colors.success,
+    color: colors.success,
     fontSize: Typography.xs,
     fontWeight: Typography.semibold,
   },

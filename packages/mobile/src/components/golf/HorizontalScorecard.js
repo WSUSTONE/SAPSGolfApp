@@ -7,7 +7,7 @@ import { useTheme } from '../../contexts/ThemeContext';
  * Get score color based on relation to par
  */
 const getScoreColor = (score, par) => {
-  if (!score || !par) return Colors.textPrimary;
+  if (!score || !par) return colors.textPrimary;
   const diff = score - par;
   if (diff < 0) return '#d32f2f';
   if (diff === 0) return '#1976d2';
@@ -345,13 +345,13 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   backNineContainer: {
     borderLeftWidth: 2,
-    borderLeftColor: Colors.primary,
+    borderLeftColor: colors.primary,
   },
 
   // Header row
   headerRow: {
     flexDirection: 'row',
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     paddingVertical: Spacing.xs,
   },
   labelCell: {
@@ -362,7 +362,7 @@ const makeStyles = (colors) => StyleSheet.create({
   labelText: {
     fontSize: Typography.xs,
     fontWeight: '700',
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
   holeCell: {
     width: CELL_WIDTH,
@@ -372,7 +372,7 @@ const makeStyles = (colors) => StyleSheet.create({
   holeNumber: {
     fontSize: Typography.sm,
     fontWeight: '600',
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
   totalCell: {
     width: TOTAL_WIDTH,
@@ -383,7 +383,7 @@ const makeStyles = (colors) => StyleSheet.create({
   totalHeaderText: {
     fontSize: Typography.xs,
     fontWeight: '700',
-    color: Colors.textOnPrimary,
+    color: colors.textOnPrimary,
   },
 
   // Data rows
@@ -457,7 +457,7 @@ const makeStyles = (colors) => StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
 
   // Score box
@@ -495,9 +495,9 @@ const makeStyles = (colors) => StyleSheet.create({
 
   // Grand total section
   grandTotalSection: {
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: colors.primaryLight,
     borderLeftWidth: 2,
-    borderLeftColor: Colors.primary,
+    borderLeftColor: colors.primary,
   },
   grandTotalCell: {
     width: TOTAL_WIDTH + 8,
@@ -508,7 +508,7 @@ const makeStyles = (colors) => StyleSheet.create({
   grandTotalScore: {
     fontSize: Typography.md,
     fontWeight: '700',
-    color: Colors.primary,
+    color: colors.primary,
   },
   grandTotalNet: {
     fontSize: 10,
