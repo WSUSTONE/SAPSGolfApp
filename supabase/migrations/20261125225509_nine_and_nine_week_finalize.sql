@@ -87,14 +87,14 @@ BEGIN
   -- Game 2: rank each division by net; ties share the pool of their places.
   WITH ranked AS (
     SELECT e.id, e.division_id, e.net_score,
-           rank() OVER (PARTITION BY e.division_id ORDER BY e.net_score) AS place
+           (rank() OVER (PARTITION BY e.division_id ORDER BY e.net_score))::integer AS place
       FROM public.player_round_entries e
      WHERE e.season_id = p_season_id
        AND e.week_number = p_week_number
        AND e.status <> 'forfeit'
   ),
   groups AS (
-    SELECT division_id, place, count(*) AS tied
+    SELECT division_id, place, count(*)::integer AS tied
       FROM ranked
      GROUP BY division_id, place
   ),
