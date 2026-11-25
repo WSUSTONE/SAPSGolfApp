@@ -13,6 +13,13 @@ export interface OsmGreenElement {
   geometry?: Array<{ lat: number; lon: number }>;
 }
 
+export interface OsmCourseElement {
+  type: string;
+  id: number;
+  tags?: Record<string, string>;
+  geometry?: Array<{ lat: number; lon: number }>;
+}
+
 export interface OsmHole {
   course: string;
   holeNumber: number;
@@ -35,6 +42,11 @@ export interface OsmGreen {
   outline: LatLng[] | null;
 }
 
+export interface OsmCourseArea {
+  name: string;
+  outline: LatLng[];
+}
+
 export interface MappedHole {
   holeNumber: number;
   par: number;
@@ -54,6 +66,8 @@ export interface CourseMapping {
 }
 
 const MAX_GAP_METERS = 50;
+const EARTH_RADIUS_METERS = 6371000;
+export const UNNAMED_COURSE = 'Unnamed course';
 
 function haversineMeters(aLat: number, aLng: number, bLat: number, bLng: number): number {
   const toRad = (d: number) => (d * Math.PI) / 180;
@@ -61,21 +75,100 @@ function haversineMeters(aLat: number, aLng: number, bLat: number, bLng: number)
   const dLng = toRad(bLng - aLng);
   const h =
     Math.sin(dLat / 2) ** 2 + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(h));
 }
 
-export function parseOsmHoles(elements: OsmHoleElement[]): OsmHole[] {
+// Ray casting on lat/lng; fine at golf-course scale.
+export function pointInPolygon(point: LatLng, polygon: LatLng[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if (a.lat > point.lat !== b.lat > point.lat) {
+      const crossLng = ((b.lng - a.lng) * (point.lat - a.lat)) / (b.lat - a.lat) + a.lng;
+      if (point.lng < crossLng) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+// Distance from a point to a polygon's edge (0 when inside), using a local flat projection.
+export function distanceToPolygonMeters(point: LatLng, polygon: LatLng[]): number {
+  if (pointInPolygon(point, polygon)) return 0;
+  const metersPerDegLat = (Math.PI / 180) * EARTH_RADIUS_METERS;
+  const metersPerDegLng = metersPerDegLat * Math.cos((point.lat * Math.PI) / 180);
+  const project = (p: LatLng) => ({
+    x: (p.lng - point.lng) * metersPerDegLng,
+    y: (p.lat - point.lat) * metersPerDegLat,
+  });
+  let best = Infinity;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = project(polygon[j]);
+    const b = project(polygon[i]);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lengthSq = dx * dx + dy * dy;
+    const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / lengthSq));
+    best = Math.min(best, Math.hypot(a.x + t * dx, a.y + t * dy));
+  }
+  return best;
+}
+
+function polygonArea(polygon: LatLng[]): number {
+  let sum = 0;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    sum += polygon[j].lng * polygon[i].lat - polygon[i].lng * polygon[j].lat;
+  }
+  return Math.abs(sum) / 2;
+}
+
+// Course name from a hole's name: "Pacific Dunes  Hole 7" -> "Pacific Dunes", "Great Blue 7" -> "Great Blue"
+export function normalizeCourseName(name: string): string {
+  return name
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\s*\d+$/, '')
+    .replace(/\s+hole$/i, '')
+    .trim();
+}
+
+export function parseOsmCourses(elements: OsmCourseElement[]): OsmCourseArea[] {
+  const courses: OsmCourseArea[] = [];
+  for (const el of elements) {
+    const name = el.tags?.name;
+    if (el.tags?.leisure !== 'golf_course' || !name || !el.geometry || el.geometry.length < 4) continue;
+    courses.push({
+      name: name.replace(/\s+/g, ' ').trim(),
+      outline: el.geometry.map((p) => ({ lat: p.lat, lng: p.lon })),
+    });
+  }
+  return courses;
+}
+
+// A hole belongs to the course named on the hole itself; unnamed holes (most OpenStreetMap
+// courses) belong to the smallest named golf course area that contains the hole's midpoint.
+export function parseOsmHoles(elements: OsmHoleElement[], courses: OsmCourseArea[] = []): OsmHole[] {
   const holes: OsmHole[] = [];
+  const byArea = [...courses].sort((a, b) => polygonArea(a.outline) - polygonArea(b.outline));
   for (const el of elements) {
     const tags = el.tags ?? {};
-    const first = el.geometry?.[0];
-    const last = el.geometry?.[el.geometry.length - 1];
-    if (tags.golf !== 'hole' || !first || !last || !tags.name || !tags.ref || !tags.par) continue;
+    const geometry = el.geometry;
+    const first = geometry?.[0];
+    const last = geometry?.[geometry.length - 1];
+    if (tags.golf !== 'hole' || !geometry || !first || !last || !tags.ref || !tags.par) continue;
     const holeNumber = Number(tags.ref);
     const par = Number(tags.par);
     if (!Number.isInteger(holeNumber) || !Number.isInteger(par)) continue;
+
+    let course = tags.name ? normalizeCourseName(tags.name) : '';
+    if (!course) {
+      const mid = geometry[Math.floor(geometry.length / 2)];
+      const midPoint = { lat: mid.lat, lng: mid.lon };
+      course = byArea.find((c) => pointInPolygon(midPoint, c.outline))?.name ?? UNNAMED_COURSE;
+    }
+
     holes.push({
-      course: tags.name.replace(/\s+\d+$/, ''),
+      course,
       holeNumber,
       par,
       endLat: last.lat,
@@ -107,17 +200,22 @@ export function parseOsmGreens(elements: OsmGreenElement[]): OsmGreen[] {
   return greens;
 }
 
-// Each hole's green is the closest green to the end of its hole line.
-// Greens are shared across courses, so a green claimed twice is reported rather than silently reused.
+// Each hole's green is the green its hole line ends in, or else the green whose edge is
+// closest to the end of the line. Greens are shared across courses, so a green claimed
+// twice is reported rather than silently reused.
 export function pairHolesToGreens(holes: OsmHole[], greens: OsmGreen[]): CourseMapping[] {
   const byCourse = new Map<string, CourseMapping>();
   const claimedBy = new Map<number, string>();
 
   for (const hole of holes) {
+    const end = { lat: hole.endLat, lng: hole.endLng };
     let best: OsmGreen | null = null;
     let bestGap = Infinity;
     for (const green of greens) {
-      const gap = haversineMeters(hole.endLat, hole.endLng, green.lat, green.lng);
+      const gap =
+        green.outline && green.outline.length >= 3
+          ? distanceToPolygonMeters(end, green.outline)
+          : haversineMeters(hole.endLat, hole.endLng, green.lat, green.lng);
       if (gap < bestGap) {
         best = green;
         bestGap = gap;
@@ -142,6 +240,9 @@ export function pairHolesToGreens(holes: OsmHole[], greens: OsmGreen[]): CourseM
 
     if (bestGap > MAX_GAP_METERS) {
       mapping.warnings.push(`Hole ${hole.holeNumber}: nearest green is ${Math.round(bestGap)} m away`);
+    }
+    if (hole.par < 3 || hole.par > 6) {
+      mapping.warnings.push(`Hole ${hole.holeNumber}: par ${hole.par} looks wrong in OpenStreetMap`);
     }
 
     mapping.holes.push({
