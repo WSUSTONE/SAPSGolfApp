@@ -21,9 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./scripts/check-migrations.sh
+      # Pinned: newer CLI releases no longer write supabase/config.toml on init.
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.84.2
       # supabase/config.toml is gitignored, so generate a default one and
       # point the seed at the SAPS reference data.
       - name: Configure local Supabase

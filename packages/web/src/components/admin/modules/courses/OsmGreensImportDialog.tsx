@@ -84,7 +84,13 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
     try {
       const result = await buildCourseMapping(coords.latitude, coords.longitude);
       setMappings(result);
-      const best = result.find((m) => course.name.toLowerCase().includes(m.course.toLowerCase())) ?? result[0];
+      const simplify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const best =
+        result.find((m) => {
+          const ours = simplify(course.name);
+          const theirs = simplify(m.course);
+          return ours.includes(theirs) || theirs.includes(ours);
+        }) ?? result[0];
       setSelectedCourse(best?.course ?? '');
       if (result.length === 0) setError('No golf holes found near this course in OpenStreetMap.');
     } catch (e) {

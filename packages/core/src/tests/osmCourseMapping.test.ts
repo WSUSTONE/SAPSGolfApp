@@ -1,10 +1,15 @@
 import fixture from './fixtures/heronLakesOsm.json';
+import meadow from './fixtures/meadowLakesOsm.json';
 import {
+  normalizeCourseName,
+  OsmCourseElement,
   OsmGreenElement,
   OsmHoleElement,
   pairHolesToGreens,
+  parseOsmCourses,
   parseOsmGreens,
   parseOsmHoles,
+  UNNAMED_COURSE,
 } from '../utils/osmCourseMapping';
 
 const holes = parseOsmHoles(fixture.holes as OsmHoleElement[]);
@@ -60,7 +65,71 @@ describe('OpenStreetMap course mapping: Heron Lakes fixture', () => {
   });
 });
 
+describe('OpenStreetMap course mapping: Meadow Lakes fixture (holes without names)', () => {
+  const meadowHoles = parseOsmHoles(
+    meadow.holes as OsmHoleElement[],
+    parseOsmCourses(meadow.courses as OsmCourseElement[])
+  );
+  const meadowMappings = pairHolesToGreens(meadowHoles, parseOsmGreens(meadow.greens as OsmGreenElement[]));
+
+  it('assigns unnamed holes to the golf course area that contains them', () => {
+    expect(meadowMappings.map((m) => m.course)).toEqual(['Meadow Lakes Golf Course']);
+    expect(meadowMappings[0].holes.map((h) => h.holeNumber)).toEqual(
+      Array.from({ length: 18 }, (_, i) => i + 1)
+    );
+  });
+
+  it('pairs every hole with its own green next to the end of the hole line', () => {
+    const ids = meadowMappings[0].holes.map((h) => h.greenId);
+    expect(new Set(ids).size).toBe(18);
+    for (const hole of meadowMappings[0].holes) {
+      expect(hole.gapMeters).toBeLessThanOrEqual(50);
+    }
+  });
+
+  it('flags the par 2 that OpenStreetMap has on hole 8', () => {
+    expect(meadowMappings[0].warnings).toEqual(['Hole 8: par 2 looks wrong in OpenStreetMap']);
+  });
+
+  it('labels holes outside any named course area as unnamed', () => {
+    const [hole] = parseOsmHoles([
+      { type: 'way', id: 1, tags: { golf: 'hole', ref: '1', par: '4' }, geometry: [{ lat: 1, lon: 1 }, { lat: 1.001, lon: 1 }] },
+    ]);
+    expect(hole.course).toBe(UNNAMED_COURSE);
+  });
+});
+
+describe('normalizeCourseName', () => {
+  it.each([
+    ['Great Blue 7', 'Great Blue'],
+    ['Pacific Dunes  Hole 12', 'Pacific Dunes'],
+    ['Bandon Dunes Hole 1', 'Bandon Dunes'],
+  ])('%s -> %s', (input, expected) => {
+    expect(normalizeCourseName(input)).toBe(expected);
+  });
+});
+
 describe('pairHolesToGreens edge cases', () => {
+  it('prefers the green the hole line ends in over a closer green center', () => {
+    const square = (lat: number, lng: number, half: number) => [
+      { lat: lat - half, lng: lng - half },
+      { lat: lat - half, lng: lng + half },
+      { lat: lat + half, lng: lng + half },
+      { lat: lat + half, lng: lng - half },
+    ];
+    // Hole ends at the edge of a big green (id 1), 30 m from its center;
+    // a small green (id 2) has its center 20 m away but the line doesn't end in it.
+    const result = pairHolesToGreens(
+      [{ course: 'Test', holeNumber: 1, par: 4, endLat: 45.60025, endLng: -122.7, teeLat: 45.598, teeLng: -122.7 }],
+      [
+        { id: 1, lat: 45.6, lng: -122.7, outline: square(45.6, -122.7, 0.0003) },
+        { id: 2, lat: 45.60043, lng: -122.7, outline: square(45.60043, -122.7, 0.00005) },
+      ]
+    );
+    expect(result[0].holes[0].greenId).toBe(1);
+    expect(result[0].holes[0].gapMeters).toBe(0);
+  });
+
   it('reports a hole whose green is already claimed instead of reusing it', () => {
     const sharedGreen = { id: 1, lat: 45.6, lng: -122.7 };
     const result = pairHolesToGreens(

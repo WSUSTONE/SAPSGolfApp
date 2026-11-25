@@ -2,13 +2,12 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { Course, CourseHole, Tee } from '../types/course';
 // Using Course type instead of old GolfCourse type
 import { 
-  getApiKey, 
-  API_BASE_URL, 
-  CourseSearchResponse, 
+  fetchGolfCourseSearch, 
   ApiCourseResponse,
   SupabaseCourseRow,
   toSupabaseRow,
-  fromSupabaseRow
+  fromSupabaseRow,
+  getGolfCourseDetails
  } from '../api/golfCourse';
 
 
@@ -269,22 +268,8 @@ export class CourseRepository {
  * Search for golf courses by name
  */
 async searchApiCourses(searchQuery: string): Promise<ApiCourseResponse[]> {
-  if (!getApiKey()) {
-    throw new Error('API key is required. Please set your API key first.');
-  }
-
   try {
-    const response = await fetch(`${API_BASE_URL}/search?search_query=${encodeURIComponent(searchQuery)}`, {
-      headers: {
-        'Authorization': `Key ${getApiKey()}`
-      }
-    });
-
-    if (!response.ok) {
-      throw new Error(`API request failed with status ${response.status}`);
-    }
-
-    const data: CourseSearchResponse = await response.json();
+    const data = await fetchGolfCourseSearch(this.supabase, searchQuery);
     return data.courses.map((apiCourse) => ({
       id: apiCourse.id,
       club_name: apiCourse.club_name,
@@ -357,19 +342,8 @@ async searchApiCourses(searchQuery: string): Promise<ApiCourseResponse[]> {
   /**
    * Fetch full course details by ID
    */
-  async fetchCourseDetails(courseId: number): Promise<ApiCourseResponse> {
-    if (!getApiKey()) {
-      throw new Error('API key is required. Please set your API key first.');
-    }
-    const response = await fetch(`${API_BASE_URL}/courses/${courseId}`, {
-      headers: {
-        'Authorization': `Key ${getApiKey()}`
-      }
-    });
-    if (!response.ok) {
-      throw new Error(`API request failed with status ${response.status}`);
-    }
-    return await response.json();
+  async fetchCourseDetails(courseId: ApiCourseResponse['id']): Promise<ApiCourseResponse> {
+    return getGolfCourseDetails(this.supabase, courseId);
   };
 
 }

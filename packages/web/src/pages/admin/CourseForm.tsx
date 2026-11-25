@@ -36,7 +36,7 @@ import AdminHero from '../../components/admin/common/AdminHero';
 import { adminPanelPaperSx } from '../../components/admin/common/adminModernStyles';
 import { getAdminButtonStyles } from '../../components/admin/common/adminThemeColors';
 // Import shared types and repositories
-import { ApiCourseResponse as ApiCourse } from '@saps-golf/core/api/golfCourse';
+import { ApiCourseResponse as ApiCourse, getGolfCourseDetails } from '@saps-golf/core/api/golfCourse';
 import { Course, Tee } from '@saps-golf/core/types';
 import { ServiceFactory } from '@saps-golf/core/services/serviceFactory';
 
@@ -208,12 +208,12 @@ const CourseForm = () => {
     }
   };
 
-  const handleSelectApiCourse = async (course: ApiCourse) => {
-    // setSelectedApiCourse(course); // This state is not used, the 'course' param is used directly
+  const handleSelectApiCourse = async (summary: ApiCourse) => {
     setSaving(true);
     setError(null);
     
     try {
+      const course = await getGolfCourseDetails(supabase, summary.id);
       const serviceFactory = ServiceFactory.create(supabase);
       const courseRepository = serviceFactory.getCourseRepository();
       

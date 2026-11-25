@@ -21,7 +21,7 @@ export interface ImportTeeData {
 
 // Interface for course data from the golf course API
 export interface ImportCourseData {
-  id: number;
+  id: number | string;
   club_name: string;
   course_name: string;
   location: {

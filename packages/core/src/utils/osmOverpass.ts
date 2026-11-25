@@ -1,17 +1,24 @@
 import {
   CourseMapping,
+  OsmCourseElement,
   OsmGreenElement,
   OsmHoleElement,
   pairHolesToGreens,
+  parseOsmCourses,
   parseOsmGreens,
   parseOsmHoles,
 } from './osmCourseMapping';
 
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+// Both allow browser (CORS) requests; the main server is often busy, so fall back to the mirror.
+const OVERPASS_URLS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
 
 export interface OsmFetchResult {
   holes: OsmHoleElement[];
   greens: OsmGreenElement[];
+  courses: OsmCourseElement[];
 }
 
 export async function fetchOsmGolfElements(
@@ -21,23 +28,34 @@ export async function fetchOsmGolfElements(
 ): Promise<OsmFetchResult> {
   const query = `[out:json][timeout:60];
 (way["golf"="hole"](around:${radiusMeters},${lat},${lng});
- way["golf"="green"](around:${radiusMeters},${lat},${lng}););
+ way["golf"="green"](around:${radiusMeters},${lat},${lng});
+ way["leisure"="golf_course"](around:${radiusMeters},${lat},${lng}););
 out geom;`;
 
-  const response = await fetch(OVERPASS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ data: query }).toString(),
-  });
-  if (!response.ok) {
-    throw new Error(`OpenStreetMap request failed (${response.status}). The server may be busy; try again.`);
+  let lastStatus: number | string = 'no response';
+  for (const url of OVERPASS_URLS) {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ data: query }).toString(),
+      });
+      if (!response.ok) {
+        lastStatus = response.status;
+        continue;
+      }
+      const data = await response.json();
+      const elements: Array<OsmHoleElement & OsmGreenElement & OsmCourseElement> = data.elements ?? [];
+      return {
+        holes: elements.filter((e) => e.tags?.golf === 'hole'),
+        greens: elements.filter((e) => e.tags?.golf === 'green'),
+        courses: elements.filter((e) => e.tags?.leisure === 'golf_course'),
+      };
+    } catch (e) {
+      lastStatus = e instanceof Error ? e.message : String(e);
+    }
   }
-  const data = await response.json();
-  const elements: Array<OsmHoleElement & OsmGreenElement> = data.elements ?? [];
-  return {
-    holes: elements.filter((e) => e.tags?.golf === 'hole'),
-    greens: elements.filter((e) => e.tags?.golf === 'green'),
-  };
+  throw new Error(`OpenStreetMap request failed (${lastStatus}). The servers may be busy; try again.`);
 }
 
 export async function buildCourseMapping(
@@ -45,6 +63,6 @@ export async function buildCourseMapping(
   lng: number,
   radiusMeters?: number
 ): Promise<CourseMapping[]> {
-  const { holes, greens } = await fetchOsmGolfElements(lat, lng, radiusMeters);
-  return pairHolesToGreens(parseOsmHoles(holes), parseOsmGreens(greens));
+  const { holes, greens, courses } = await fetchOsmGolfElements(lat, lng, radiusMeters);
+  return pairHolesToGreens(parseOsmHoles(holes, parseOsmCourses(courses)), parseOsmGreens(greens));
 }
