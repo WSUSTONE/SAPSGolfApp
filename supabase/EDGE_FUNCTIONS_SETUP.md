@@ -58,6 +58,18 @@ Automated cron job that sends match reminders (24hr and 1hr before matches).
 }
 ```
 
+### 3. golf-course-api
+Proxies GolfCourseAPI (api.golfcourseapi.com) for the web admin course import so the API key never ships in the client bundle. Admins only (`is_app_admin()`); returns GolfCourseAPI's body and status unchanged.
+
+**Secret:** `GOLFCOURSE_API_KEY`
+
+**Request Body:** `{ "action": "search", "query": "Heron Lakes" }` or `{ "action": "course", "id": "hw86dvnt" }`
+
+```bash
+supabase secrets set GOLFCOURSE_API_KEY=<key> --project-ref sqqpnlotyyootgdjzqkz
+supabase functions deploy golf-course-api --project-ref sqqpnlotyyootgdjzqkz
+```
+
 ## Deployment Steps
 
 ### Step 1: Set Firebase Service Account Secret

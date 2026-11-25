@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ApiCourseResponse } from '@saps-golf/core/api/golfCourse';
 import { searchGolfCourses } from '@saps-golf/core';
+import { useSupabase } from '../contexts/SupabaseContext';
 import { 
   Box, 
   Button, 
@@ -19,6 +20,7 @@ import {
 
 
 const CourseSelector: React.FC = () => {
+  const supabase = useSupabase();
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<ApiCourseResponse[]>([]);
   const [loading, setLoading] = useState(false);
@@ -40,7 +42,7 @@ const CourseSelector: React.FC = () => {
     setSelectedCourse(null);
     
     try {
-      const response = await searchGolfCourses(search);
+      const response = await searchGolfCourses(supabase, search);
       setResults(response.courses);
       
       if (response.courses.length === 0) {

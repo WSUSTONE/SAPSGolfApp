@@ -1,7 +1,7 @@
 // Simple test script to debug golf course API issues
 // Run this in browser console or Node.js to test the API directly
 
-const API_KEY = 'M3HURN6VQTTDMXSQWFJK5L7W7I';
+const API_KEY = process.env.GOLFCOURSE_API_KEY;
 const API_BASE_URL = 'https://api.golfcourseapi.com/v1';
 
 async function testGolfCourseAPI(searchTerm = 'Heron Lakes') {
