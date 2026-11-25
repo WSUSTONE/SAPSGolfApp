@@ -1,6 +1,6 @@
 -- Checks finalize_nine_and_nine_week against the worked examples in
 -- docs/rules/saps-2027-nine-and-nine.md. Runs in a transaction and rolls back.
--- CI: supabase db query --local -f supabase/tests/nine_and_nine_finalize.sql
+-- CI: psql <local db url> -v ON_ERROR_STOP=1 -f supabase/tests/nine_and_nine_finalize.sql
 BEGIN;
 
 DO $$

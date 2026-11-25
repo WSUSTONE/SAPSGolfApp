@@ -39,5 +39,5 @@ jobs:
         run: |
           for f in supabase/tests/*.sql; do
             echo "== $f"
-            supabase db query --local -f "$f"
+            psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f "$f"
           done
