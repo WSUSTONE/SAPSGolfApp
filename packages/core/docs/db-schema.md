@@ -25,7 +25,10 @@ The database consists of the following main tables:
 - **players** - Player information
 - **push_tokens** - FCM tokens for push notifications
 - **scores** - Individual hole scores for players in matches
-- **seasons** - Season information
+- **seasons** - Season information, including `scoring_version` (`classic` or `nine_and_nine`)
+- **season_divisions** - 2027 "9 and 9" divisions per season
+- **season_division_players** - Player assignments to a season's divisions (one per season)
+- **player_round_entries** - One row per player per season week for "9 and 9" scoring: status, scores, points, weekly score
 - **teams** - Team information
 - **team_players** - Player assignments to teams
 - **player_statistics_base** - Player performance statistics aggregated from completed matches
@@ -869,6 +872,49 @@ Stores a season-end snapshot of player results, rankings, and last-20 details.
 - Enabled
 - SELECT: `anon`, `authenticated`
 - ALL: `service_role` via `write_player_season_recap_service`
+
+### season_divisions
+
+Divisions for "9 and 9" seasons (spec: `docs/rules/saps-2027-nine-and-nine.md`). Six per season by default (`leagues.config.scoring.divisionCount`).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| season_id | uuid | NO | | Foreign key to seasons.id |
+| division_number | integer | NO | | 1–20, unique per season |
+| name | text | YES | | Optional display name |
+| created_at / updated_at | timestamptz | NO | now() | Timestamps |
+
+### season_division_players
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| division_id | uuid | NO | | Division (with season_id, references season_divisions) |
+| season_id | uuid | NO | | Season; one division per player per season |
+| player_id | uuid | NO | | Foreign key to players.id |
+| created_at | timestamptz | NO | now() | When assigned |
+
+### player_round_entries
+
+One row per player per season week for "9 and 9" scoring, including forfeits and solo rounds. Points and the weekly score are written by the week finalize step.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| season_id, week_number, player_id | | NO | | Unique together |
+| division_id | uuid | YES | | Player's division that week |
+| match_id, player_match_id | uuid | YES | | Linked match rows, when the player had an opponent |
+| opponent_id | uuid | YES | | Opponent; must be null for solo rounds |
+| status | text | NO | | `played`, `solo`, or `forfeit` |
+| played_on | date | YES | | Round date |
+| tee_id | uuid | YES | | Tee played |
+| gross_score, net_score, handicap_used | | YES | | Null for forfeits |
+| match_points | numeric | YES | | Game 1 points |
+| division_place, division_points | | YES | | Game 2 place and points |
+| weekly_score | numeric | YES | | Game 1 + Game 2 |
+| finalized_at | timestamptz | YES | | When the week was finalized |
+
+**Policies (all three tables):** authenticated users read all rows; admins (`is_app_admin()`) insert, update, delete.
 
 ### course_greens
 
