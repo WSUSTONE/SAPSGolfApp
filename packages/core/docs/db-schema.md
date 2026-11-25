@@ -947,6 +947,19 @@ One row per hole for a course: the green's center, its outline, and the tee poin
 
 ## Database Functions and RPCs
 
+### finalize_nine_and_nine_week
+
+`finalize_nine_and_nine_week(p_season_id uuid, p_week_number integer) returns integer` — admin only (`is_app_admin()`), and only for seasons with `scoring_version = 'nine_and_nine'`. For one week of `player_round_entries`:
+- Game 1: forfeits get 0; solo rounds and players whose opponent forfeited get `scoring.noShowMatchPoints` (5). Played matches keep the `match_points` written by the scoring flow.
+- Refuses to run if any entry lacks a division, any non-forfeit entry lacks a net score, or any entry lacks match points (the error names the players).
+- Game 2: ranks each division by net; tied players share the points of the places they occupy (`nine_and_nine_place_points`). Forfeits get 0 and no place.
+- Sets `weekly_score = match_points + division_points` and `finalized_at`. Idempotent. Returns the number of entries finalized.
+
+### nine_and_nine_team_week_totals (view)
+
+Per season, week, and team: the sum of the best `scoring.teamBestN` (4) finalized weekly scores among the team's players.
+
+
 ### is_app_admin
 
 `is_app_admin()` returns true when the calling auth user is linked to a player in `admins`, through `player_auth_mappings`. The course and course_greens policies use it. It is `SECURITY DEFINER` and granted to `authenticated`.

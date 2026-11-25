@@ -35,3 +35,9 @@ jobs:
         run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,realtime,postgres-meta,supavisor
       - name: Rebuild from scratch
         run: supabase db reset
+      - name: SQL tests
+        run: |
+          for f in supabase/tests/*.sql; do
+            echo "== $f"
+            supabase db query --local -f "$f"
+          done
