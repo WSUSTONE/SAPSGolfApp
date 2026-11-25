@@ -213,7 +213,7 @@ const CourseForm = () => {
     setError(null);
     
     try {
-      const course = await getGolfCourseDetails(summary.id);
+      const course = await getGolfCourseDetails(supabase, summary.id);
       const serviceFactory = ServiceFactory.create(supabase);
       const courseRepository = serviceFactory.getCourseRepository();
       

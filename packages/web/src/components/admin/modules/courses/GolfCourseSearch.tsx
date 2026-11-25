@@ -54,7 +54,7 @@ const GolfCourseSearch: React.FC<GolfCourseSearchProps> = ({ open, onClose, onIm
     setError(null);
     
     try {
-      const result = await searchGolfCourses(searchTerm);
+      const result = await searchGolfCourses(supabase, searchTerm);
       setSearchResults(result.courses || []);
       
       if (!result.courses || result.courses.length === 0) {
@@ -74,7 +74,7 @@ const GolfCourseSearch: React.FC<GolfCourseSearchProps> = ({ open, onClose, onIm
     setLoading(true);
     setError(null);
     try {
-      const detail = await getGolfCourseDetails(course.id);
+      const detail = await getGolfCourseDetails(supabase, course.id);
       setSelectedCourse(detail);
       setSelectedTees(new Set());
       setView('tees');

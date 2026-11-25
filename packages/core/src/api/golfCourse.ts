@@ -1,3 +1,4 @@
+import { SupabaseClient } from '@supabase/supabase-js';
 import { Course } from '../types/course';
 
 /**
@@ -61,26 +62,25 @@ export interface CourseSearchResponse {
   courses: ApiCourseResponse[];
 }
 
-// API Key management
-// Using the original key that works in the previous version
-const apiKey = 'M3HURN6VQTTDMXSQWFJK5L7W7I';
+type GolfCourseApiRequest = { action: 'search'; query: string } | { action: 'course'; id: string };
 
 /**
- * Get the current API key
+ * GolfCourseAPI calls go through the `golf-course-api` Edge Function, which
+ * holds the API key server-side and only serves admins.
  */
-export const getApiKey = () => {
-  return apiKey;
-};
+async function invokeGolfCourseApi(supabase: SupabaseClient, body: GolfCourseApiRequest): Promise<any> {
+  const { data, error } = await supabase.functions.invoke('golf-course-api', { body });
+  if (error) {
+    const status = (error as { context?: { status?: number } }).context?.status;
+    throw new Error(`GolfCourseAPI request failed${status ? ` (status ${status})` : ''}: ${error.message}`);
+  }
+  return data;
+}
 
-
-/**
- * Base URL for the GolfCourseAPI 
- * Note: The API endpoint might be different based on environment
- */
-export const API_BASE_URL = 'https://api.golfcourseapi.com/v1';
-
-// Alternate endpoint to try if the main one fails
-export const ALTERNATE_API_BASE_URL = 'https://golfcourseapi.com/api/v1';
+export async function fetchGolfCourseSearch(supabase: SupabaseClient, query: string): Promise<CourseSearchResponse> {
+  const data = await invokeGolfCourseApi(supabase, { action: 'search', query });
+  return { courses: data?.courses ?? [] };
+}
 
 /**
  * Transform Supabase row to Course
@@ -129,61 +129,9 @@ export type ApiCourse = ApiCourseResponse;
  * @param query Search term (course name, city, etc.)
  * @returns Promise with search results
  */
-export async function searchGolfCourses(query: string): Promise<CourseSearchResponse> {
+export async function searchGolfCourses(supabase: SupabaseClient, query: string): Promise<CourseSearchResponse> {
   try {
-    const apiKey = getApiKey();
-    
-    // Based on the original working code, use /search endpoint with search_query parameter
-    const url = new URL(`${API_BASE_URL}/search`);
-    url.searchParams.append('search_query', query);
-    
-    // Log the URL being called (but mask the API key for security)
-    console.log(`Searching golf courses with URL: ${url.toString()}`);
-    
-    // Use Key authentication in the Authorization header as in the original code
-    const headers = {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      'Authorization': `Key ${apiKey}`
-    };
-    
-    console.log('Headers used:', { 
-      Accept: headers.Accept,
-      'Content-Type': headers['Content-Type'],
-      Authorization: '***HIDDEN***'
-    });
-    
-    const response = await fetch(url.toString(), {
-      method: 'GET',
-      headers: headers
-    });
-    
-    // Log response status for debugging
-    console.log(`API Response status: ${response.status} ${response.statusText}`);
-    
-    if (!response.ok) {
-      // Try to get more detailed error information
-      try {
-        const errorText = await response.text();
-        console.error(`API error ${response.status}: ${errorText}`);
-        
-        if (response.status === 401) {
-          throw new Error(`API authentication failed (401). Response: ${errorText}`);
-        } else if (response.status === 404) {
-          console.warn('No courses found for search term:', query);
-          return { courses: [] };
-        } else {
-          throw new Error(`API error: ${response.status}. Response: ${errorText}`);
-        }
-      } catch (parseError) {
-        console.error('Failed to parse error response:', parseError);
-        throw new Error(`API request failed with status ${response.status}`);
-      }
-    }
-    
-    const data = await response.json();
-    console.log(`Found ${data.courses?.length || 0} courses`);
-    return data as CourseSearchResponse;
+    return await fetchGolfCourseSearch(supabase, query);
   } catch (error) {
     console.error('Error searching for golf courses:', error);
     // Return empty results instead of throwing to prevent UI crashes
@@ -239,17 +187,11 @@ function normalizeApiTees(tees: unknown): ApiTeeBox[] {
 /**
  * Fetch a course's full details (tees with per-hole data) from GolfCourseAPI.
  */
-export async function getGolfCourseDetails(courseId: ApiCourseResponse['id']): Promise<ApiCourseResponse> {
-  const response = await fetch(`${API_BASE_URL}/courses/${encodeURIComponent(String(courseId))}`, {
-    headers: {
-      'Accept': 'application/json',
-      'Authorization': `Key ${getApiKey()}`
-    }
-  });
-  if (!response.ok) {
-    throw new Error(`Failed to load course details (status ${response.status})`);
-  }
-  const json = await response.json();
+export async function getGolfCourseDetails(
+  supabase: SupabaseClient,
+  courseId: ApiCourseResponse['id']
+): Promise<ApiCourseResponse> {
+  const json = await invokeGolfCourseApi(supabase, { action: 'course', id: String(courseId) });
   const course: ApiCourseResponse = json?.course ?? json;
   return {
     ...course,
