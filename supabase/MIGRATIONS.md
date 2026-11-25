@@ -34,6 +34,14 @@ where the default is the value that used to be hard-coded. Current keys:
 | `handicap.nineHoleCourseHandicapCap` | 20 (`null` = no cap) | `recalculate_player_match_handicaps` |
 | `timezone` | `America/New_York` | `get_player_tournament_differentials`, `get_player_tournament_handicap_card` |
 | `defaultTeeGender` | `men` | `get_course_tees` |
+| `scoring.gameMaxPoints` | 9 | 2027 "9 and 9" scoring (core `nineAndNine`; week finalize, #176) |
+| `scoring.matchHolePoints.win` / `.halve` | 1 / 0.5 | 2027 scoring: match play points per hole |
+| `scoring.noShowMatchPoints` | 5 | 2027 scoring: Game 1 points when the opponent doesn't show or the round is solo |
+| `scoring.divisionMinPoints` | 0.5 | 2027 scoring: points for the last paid place |
+| `scoring.divisionStepPoints` | 0.5 | 2027 scoring: points lost per place |
+| `scoring.divisionCount` | 6 | 2027 scoring: divisions per season |
+| `scoring.teamBestN` / `scoring.teamSize` | 4 / 6 | 2027 scoring: best weekly scores counted per team, players per team |
+| `scoring.gimmeLimitFeet` | 2 | 2027 scoring: league-wide gimme limit |
 
 Per-season rules (index weights, best-N/last-M, fees) stay on `seasons`; per-round rules
 (`score_multiplier`, `exclude_from_index`) stay on `tournament_rounds`.
