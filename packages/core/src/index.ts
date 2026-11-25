@@ -48,6 +48,7 @@ export * from './utils/randomDraw';
 export * from './utils/osmCourseMapping';
 export * from './utils/osmOverpass';
 export * from './utils/nineAndNine/config';
+export * from './utils/nineAndNine/scoring';
 export * from './utils/scoreCalculations';
 export * from './utils/scoreVsPar';
 export * from './utils/dateUtils';
