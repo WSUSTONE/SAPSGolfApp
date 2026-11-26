@@ -74,7 +74,7 @@ export const createTextStyle = (
   color: 'primary' | 'secondary' | 'textPrimary' | 'textSecondary' | 'white' | 'success' | 'warning' | 'error' | 'info' | 'textOnPrimary' | 'textLight' = 'textPrimary'
 ): TextStyle => {
   const baseStyle: TextStyle = {
-    color: Colors[color] || Colors.textPrimary,
+    color: (Colors as Record<string, string>)[color] || Colors.textPrimary,
     fontFamily: 'System', // Use system font for guaranteed compatibility
   };
 

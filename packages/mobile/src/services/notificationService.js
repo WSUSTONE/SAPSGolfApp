@@ -12,7 +12,7 @@ const isExpoPushToken = (token) =>
 // Try to import Firebase messaging, but handle gracefully if not available
 let messaging = null;
 try {
-  messaging = require('@react-native-firebase/messaging').default;
+  messaging = require('@react-native-firebase/messaging');
 } catch (error) {
   log('Firebase messaging not available - will use local notifications only');
 }
@@ -97,7 +97,7 @@ export const notificationService = {
       }
 
       // Use Firebase if available
-      const authStatus = await messaging().requestPermission();
+      const authStatus = await messaging.requestPermission(messaging.getMessaging());
       const enabled =
         authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
         authStatus === messaging.AuthorizationStatus.PROVISIONAL;
@@ -108,7 +108,7 @@ export const notificationService = {
       }
 
       // Get FCM token
-      const token = await messaging().getToken();
+      const token = await messaging.getToken(messaging.getMessaging());
       
       // Store token locally
       await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);
@@ -119,7 +119,7 @@ export const notificationService = {
       }
       
       // Listen for token refresh
-      messaging().onTokenRefresh(async (newToken) => {
+      messaging.onTokenRefresh(messaging.getMessaging(), async (newToken) => {
         try {
           await AsyncStorage.setItem(PUSH_TOKEN_KEY, newToken);
           if (playerId) {
@@ -201,7 +201,7 @@ export const notificationService = {
    */
   setupMessageListeners(onNotificationReceived, onNotificationPressed) {
     // Foreground messages
-    const unsubscribeForeground = messaging().onMessage(async (remoteMessage) => {
+    const unsubscribeForeground = messaging.onMessage(messaging.getMessaging(), async (remoteMessage) => {
       log('FCM message received in foreground:', remoteMessage);
       
       // Show local notification
@@ -220,7 +220,7 @@ export const notificationService = {
     });
 
     // Background/quit state messages
-    messaging().setBackgroundMessageHandler(async (remoteMessage) => {
+    messaging.setBackgroundMessageHandler(messaging.getMessaging(), async (remoteMessage) => {
       log('FCM message received in background:', remoteMessage);
     });
 

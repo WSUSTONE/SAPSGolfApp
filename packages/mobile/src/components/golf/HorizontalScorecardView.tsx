@@ -753,8 +753,8 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                     
                     // Check if match has scores (not all zeros)
                     const hasScores = holes.some(hole => 
-                      getScore(hole.number, player1?.id || '') > 0 || 
-                      getScore(hole.number, player2?.id || '') > 0
+                      (getScore(hole.number, player1?.id || '') ?? 0) > 0 ||
+                      (getScore(hole.number, player2?.id || '') ?? 0) > 0
                     );
                     
                     if (!hasScores) {
