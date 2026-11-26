@@ -152,7 +152,7 @@ export default {
       entitlements: {
         "com.apple.developer.devicecheck.appattest-environment": "production"
       },
-      deploymentTarget: "15.0"
+      deploymentTarget: "16.4"
     },
     android: {
       adaptiveIcon: {
@@ -178,7 +178,17 @@ export default {
     },
     plugins: [
       "expo-dev-client",
+      [
+        "expo-build-properties",
+        {
+          ios: {
+            useFrameworks: "dynamic"
+          }
+        }
+      ],
       "expo-font",
+      "expo-status-bar",
+      "@react-native-community/datetimepicker",
       [
         "expo-location",
         {
@@ -209,8 +219,6 @@ export default {
           "photosPermission": "Allow SAPS Golf to select scorecard photos from your library."
         }
       ],
-      "./plugins/withSceneDelegate.js",
-      "./plugins/withFirebasePodfile.js",
       // Firebase manifest plugin MUST run last to ensure it modifies the final manifest
       "./plugins/withFirebaseManifest.js"
     ],

@@ -1,4 +1,4 @@
-const { withAndroidManifest, AndroidConfig } = require('@expo/config-plugins');
+const { withAndroidManifest, AndroidConfig } = require('expo/config-plugins');
 
 module.exports = function withFirebaseManifest(config) {
   return withAndroidManifest(config, (config) => {
