@@ -5,10 +5,10 @@ name: Migrations
 on:
   pull_request:
     branches: [master]
-    paths: ['supabase/**', 'scripts/check-migrations.sh', '.github/workflows/migrations.yml']
+    paths: ['supabase/**', 'scripts/check-migrations.sh', '.github/workflows/migrations.yml', 'packages/core/src/types/supabase.ts']
   push:
     branches: [master]
-    paths: ['supabase/**', 'scripts/check-migrations.sh', '.github/workflows/migrations.yml']
+    paths: ['supabase/**', 'scripts/check-migrations.sh', '.github/workflows/migrations.yml', 'packages/core/src/types/supabase.ts']
 
 concurrency:
   group: migrations-${{ github.ref }}
@@ -35,6 +35,21 @@ jobs:
         run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,realtime,postgres-meta,supavisor
       - name: Rebuild from scratch
         run: supabase db reset
+      - name: Generated types match migrations
+        run: |
+          supabase gen types typescript --local --schema public > /tmp/supabase.ts
+          if ! diff -u packages/core/src/types/supabase.ts /tmp/supabase.ts > /tmp/types.diff; then
+            head -80 /tmp/types.diff
+            echo "::error::packages/core/src/types/supabase.ts is out of date. Regenerate it (see AGENTS.md) or use the generated-types artifact from this run."
+            exit 1
+          fi
+      - name: Upload generated types
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-types
+          path: /tmp/supabase.ts
+          if-no-files-found: ignore
       - name: SQL tests
         run: |
           for f in supabase/tests/*.sql; do
