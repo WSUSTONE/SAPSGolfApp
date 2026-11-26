@@ -1,13 +1,17 @@
 name: CI
 
-# Runs on every PR into master and on pushes to master. Configure branch
-# protection on master to require the "core", "web", and "mobile" checks so
-# nothing merges unless all three are green.
+# Runs on PRs into master and on pushes to master. Each package's job only runs
+# when that package (or something it depends on) changed.
 on:
   pull_request:
     branches: [master]
   push:
     branches: [master]
+
+# paths-filter lists a PR's changed files through the API.
+permissions:
+  contents: read
+  pull-requests: read
 
 # Cancel superseded runs on the same ref (e.g. new push to a PR branch).
 concurrency:
@@ -15,8 +19,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decide which packages changed, so unaffected jobs are skipped (skipped jobs
+  # count as passing). Web depends on core; workflow or root changes run all.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      core: ${{ steps.filter.outputs.core }}
+      web: ${{ steps.filter.outputs.web }}
+      mobile: ${{ steps.filter.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shared: &shared
+              - '.github/workflows/ci.yml'
+              - 'package.json'
+              - 'package-lock.json'
+            core:
+              - *shared
+              - 'packages/core/**'
+            web:
+              - *shared
+              - 'packages/core/**'
+              - 'packages/web/**'
+            mobile:
+              - *shared
+              - 'packages/mobile/**'
+
   core:
     name: core (typecheck + build + test)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -35,6 +70,8 @@ jobs:
 
   web:
     name: web (build + test)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -62,6 +99,8 @@ jobs:
 
   mobile:
     name: mobile (test)
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:

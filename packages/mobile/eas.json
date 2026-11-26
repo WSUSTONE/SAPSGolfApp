@@ -13,7 +13,8 @@
       "android": {
         "buildType": "apk",
         "gradleCommand": ":app:assembleDebug"
-      }
+      },
+      "channel": "development"
     },
     "staging": {
       "developmentClient": true,
@@ -29,7 +30,8 @@
       "android": {
         "buildType": "apk",
         "gradleCommand": ":app:assembleDebug"
-      }
+      },
+      "channel": "staging"
     },
     "staging-store": {
       "distribution": "store",
@@ -44,7 +46,8 @@
       },
       "android": {
         "buildType": "app-bundle"
-      }
+      },
+      "channel": "staging"
     },
     "preview": {
       "distribution": "internal",
@@ -59,7 +62,8 @@
       "android": {
         "buildType": "apk",
         "gradleCommand": ":app:assembleDebug"
-      }
+      },
+      "channel": "preview"
     },
     "testing": {
       "extends": "preview",
@@ -72,7 +76,8 @@
       "android": {
         "buildType": "apk",
         "gradleCommand": ":app:assembleDebug"
-      }
+      },
+      "channel": "testing"
     },
     "production": {
       "env": {
@@ -84,7 +89,8 @@
       },
       "android": {
         "buildType": "app-bundle"
-      }
+      },
+      "channel": "production"
     }
   },
   "submit": {

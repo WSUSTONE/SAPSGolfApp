@@ -55,7 +55,9 @@
     "update:test": "eas update --branch testing",
     "update:prod": "eas update --branch production",
     "build:android": "eas build --platform android",
-    "build:ios": "eas build --platform ios"
+    "build:ios": "eas build --platform ios",
+    "update:production": "eas update --channel production --environment production",
+    "update:testing": "eas update --channel testing --environment preview"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

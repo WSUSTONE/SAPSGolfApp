@@ -113,6 +113,14 @@ export default {
     name: getAppName(),
     slug: "saps-golf-app",
     version: getVersion(),
+    // Over-the-air updates: an update only reaches builds with the same app
+    // version, so native changes always ship with a version bump.
+    runtimeVersion: { policy: "appVersion" },
+    updates: {
+      url: "https://u.expo.dev/3ef19d9a-957f-4375-9f1c-11b2a646b0e9",
+      checkAutomatically: "ON_LOAD",
+      fallbackToCacheTimeout: 0
+    },
     orientation: "default",
     icon: "./assets/saps_512.png",
     userInterfaceStyle: "light",

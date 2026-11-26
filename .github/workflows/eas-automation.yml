@@ -2,9 +2,9 @@ permissions:
   contents: write
 name: EAS Build Automation
 
+# Manual only: mobile builds start from the Actions tab. The web app is built
+# and deployed by Netlify, so pushes don't need a run here.
 on:
-  push:
-    branches: [main, master, staging, develop]
   workflow_dispatch:
     inputs:
       platform:
@@ -73,47 +73,6 @@ jobs:
           fi
 
   # Separate job for develop branch that only runs checks
-  develop-checks:
-    needs: changes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && needs.changes.outputs.mobile == 'true'
-    runs-on: ubuntu-latest
-    environment: development
-    steps:
-      - name: 🏗 Setup repo
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: 🏗 Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            packages/mobile/package-lock.json
-            packages/core/package-lock.json
-
-      - name: Install dependencies
-        working-directory: packages/mobile
-        run: npm ci
-
-      - name: Build core package
-        working-directory: packages/core
-        run: |
-          npm ci
-          npm run build
-
-      - name: Run TypeScript check
-        if: github.event_name == 'push'
-        working-directory: packages/mobile
-        run: npx tsc --noEmit
-
-      - name: Run ESLint
-        if: github.event_name == 'push'
-        working-directory: packages/mobile
-        run: npm run lint:ci
-
-  # Build job — manual only (workflow_dispatch). Automatic push builds removed to reduce noise.
   build:
     needs: changes
     if: github.event_name == 'workflow_dispatch'
@@ -384,114 +343,3 @@ jobs:
               repo: context.repo.repo,
               body: '🚀 EAS build triggered! Check the [EAS dashboard](https://expo.dev/accounts/wsustone/projects/saps-golf-app/builds) for progress.'
             })
-
-  web-build-develop:
-    needs: changes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    environment: development
-    steps:
-      - name: 🏗 Setup repo
-        uses: actions/checkout@v7
-
-      - name: 🏗 Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            packages/web/package-lock.json
-            packages/core/package-lock.json
-
-      - name: 📦 Install deps (core)
-        run: |
-          cd packages/core
-          npm ci
-          npm run build
-
-      - name: 📦 Install deps (web)
-        run: |
-          cd packages/web
-          npm ci
-
-      - name: 🏗 Build (web)
-        run: |
-          cd packages/web
-          npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-
-  web-build-staging:
-    needs: changes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    environment: staging
-    steps:
-      - name: 🏗 Setup repo
-        uses: actions/checkout@v7
-
-      - name: 🏗 Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            packages/web/package-lock.json
-            packages/core/package-lock.json
-
-      - name: 📦 Install deps (core)
-        run: |
-          cd packages/core
-          npm ci
-          npm run build
-
-      - name: 📦 Install deps (web)
-        run: |
-          cd packages/web
-          npm ci
-
-      - name: 🏗 Build (web)
-        run: |
-          cd packages/web
-          npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-
-  web-build-production:
-    needs: changes
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - name: 🏗 Setup repo
-        uses: actions/checkout@v7
-
-      - name: 🏗 Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            packages/web/package-lock.json
-            packages/core/package-lock.json
-
-      - name: 📦 Install deps (core)
-        run: |
-          cd packages/core
-          npm ci
-          npm run build
-
-      - name: 📦 Install deps (web)
-        run: |
-          cd packages/web
-          npm ci
-
-      - name: 🏗 Build (web)
-        run: |
-          cd packages/web
-          npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
