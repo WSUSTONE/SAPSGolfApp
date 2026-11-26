@@ -955,6 +955,10 @@ One row per hole for a course: the green's center, its outline, and the tee poin
 - Game 2: ranks each division by net; tied players share the points of the places they occupy (`nine_and_nine_place_points`). Forfeits get 0 and no place.
 - Sets `weekly_score = match_points + division_points` and `finalized_at`. Idempotent. Returns the number of entries finalized.
 
+### get_player_last_20_gross / get_player_last_20_gross_as_of
+
+The match index pool: a player's last 20 gross rounds (match rows plus historical scorecards). A match row counts when the player played. In `classic` seasons the other player must also have played; in `nine_and_nine` seasons a solo round (other player absent) counts too.
+
 ### nine_and_nine_team_week_totals (view)
 
 Per season, week, and team: the sum of the best `scoring.teamBestN` (4) finalized weekly scores among the team's players.
