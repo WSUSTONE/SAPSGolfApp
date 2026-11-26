@@ -61,6 +61,7 @@ export default function HoleMapScreen({ route }) {
       tee: green.tee,
       gps: gps ? { latitude: gps.latitude, longitude: gps.longitude } : null,
       holeNumber,
+      imageryKey: process.env.EXPO_PUBLIC_ARCGIS_API_KEY,
     });
   }, [green, gps, holeNumber]);
 

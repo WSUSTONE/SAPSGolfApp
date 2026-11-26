@@ -1,5 +1,14 @@
-export function buildHoleMapHtml({ outline, center, tee, gps, holeNumber }) {
-  const data = JSON.stringify({ outline, center, tee, gps, holeNumber });
+const KEYED_IMAGERY_URL = 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const PUBLIC_IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+export function imageryTileUrl(imageryKey) {
+  return imageryKey
+    ? `${KEYED_IMAGERY_URL}?token=${encodeURIComponent(imageryKey)}`
+    : PUBLIC_IMAGERY_URL;
+}
+
+export function buildHoleMapHtml({ outline, center, tee, gps, holeNumber, imageryKey }) {
+  const data = JSON.stringify({ outline, center, tee, gps, holeNumber, imageryUrl: imageryTileUrl(imageryKey) });
   return `<!doctype html>
 <html>
 <head>
@@ -54,22 +63,49 @@ export function buildHoleMapHtml({ outline, center, tee, gps, holeNumber }) {
     rotateControl: false,
     shiftKeyRotate: false,
     pitchDrag: false,
-    touchRotate: false
+    touchRotate: false,
+    maxZoom: 21
   }).setView([center.lat, center.lng], 18);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
+
+  // Satellite imagery is the default; the street map stays available.
+  // Esri tiles past zoom 19 are upscaled from 19.
+  var satellite = L.tileLayer(DATA.imageryUrl, {
+    maxNativeZoom: 19,
+    maxZoom: 21,
+    attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics | Green data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  });
+  var streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxNativeZoom: 19,
+    maxZoom: 21,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-  }).addTo(map);
+  });
+  satellite.addTo(map);
+  L.control.layers({ 'Satellite': satellite, 'Map': streets }, null, { position: 'topright' }).addTo(map);
 
   var bounds = [];
+  var greenShape = null;
+  var satelliteFailed = false;
+
+  // Outline only over satellite imagery; filled on the street map or if the
+  // imagery doesn't load, so the green stays visible.
+  function styleGreen() {
+    if (!greenShape) return;
+    var onSatellite = map.hasLayer(satellite) && !satelliteFailed;
+    greenShape.setStyle(onSatellite
+      ? { color: '#ffffff', fillOpacity: 0 }
+      : { color: '#0369a1', fillOpacity: 0.35 });
+  }
+  satellite.on('tileerror', function () { satelliteFailed = true; styleGreen(); });
+  map.on('baselayerchange', styleGreen);
   if (DATA.outline && DATA.outline.length) {
     var ring = DATA.outline.map(function (p) { return [p.lat, p.lng]; });
-    L.polygon(ring, { color: '#0369a1', weight: 2, fillOpacity: 0.35 }).addTo(map);
+    greenShape = L.polygon(ring, { color: '#ffffff', weight: 2, fillColor: '#22c55e', fillOpacity: 0 }).addTo(map);
     ring.forEach(function (pt) { bounds.push(pt); });
   } else {
     L.circleMarker([center.lat, center.lng], { radius: 6, color: '#dc2626' }).addTo(map);
     bounds.push([center.lat, center.lng]);
   }
+  styleGreen();
   L.marker([center.lat, center.lng]).addTo(map).bindTooltip('Green ' + DATA.holeNumber);
   if (DATA.tee) {
     L.circleMarker([DATA.tee.lat, DATA.tee.lng], { radius: 7, color: '#111827', fillColor: '#ffffff', fillOpacity: 1, weight: 2 })
@@ -84,7 +120,7 @@ export function buildHoleMapHtml({ outline, center, tee, gps, holeNumber }) {
   }
 
   if (bounds.length > 1) {
-    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 19 });
+    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 20 });
   }
 
   var greenPt = { lat: center.lat, lng: center.lng };
@@ -108,7 +144,7 @@ export function buildHoleMapHtml({ outline, center, tee, gps, holeNumber }) {
 
   function drawDirect() {
     if (!me) return;
-    var line = L.polyline([[me.lat, me.lng], [greenPt.lat, greenPt.lng]], { color: '#64748b', weight: 2, dashArray: '4 6' }).addTo(map);
+    var line = L.polyline([[me.lat, me.lng], [greenPt.lat, greenPt.lng]], { color: '#ffffff', weight: 2, dashArray: '4 6' }).addTo(map);
     var label = yardsLabel(me, greenPt, yards(me, greenPt) + ' yds').addTo(map);
     pickLayers.push(line, label);
   }
