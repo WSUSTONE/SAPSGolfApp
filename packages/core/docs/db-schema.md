@@ -154,6 +154,7 @@ A read-only view that joins `player_matches` with `players`, `matches`, `courses
 **Notes:**
 - `scorecard_image_url` was added to this view (2026-02-19) to ensure it is returned by `get_player_match_by_id`. The previous RPC used an explicit column list that omitted this field.
 - Always query via the RPC or this view — do not query `player_matches` directly for display purposes.
+- Runs with `security_invoker = on` (2026-11-26), so the caller's RLS on the underlying tables applies; logged-out callers get no rows.
 
 ### scores
 
@@ -944,6 +945,22 @@ One row per hole for a course: the green's center, its outline, and the tee poin
 - Admins can insert, update, and delete rows (`is_app_admin()`).
 
 **Indexes:** primary key on `(course_id, hole_number)`.
+
+## Access Control (anon vs authenticated)
+
+Set by `20261126190000_db_security_advisors.sql`:
+
+- **Functions:** `anon` and `PUBLIC` have no `EXECUTE` on `public` functions except the logged-out allowlist:
+  `check_email_auth_status`, `check_auth_email_exists`, `create_player_for_signup`, `link_player_to_auth`,
+  `get_active_banner`, `get_latest_document`, and the RLS helpers `is_admin`, `is_app_admin`, `is_auth_admin`,
+  `current_player_id`. `authenticated` and `service_role` can execute every function. Default privileges for new
+  functions created by `postgres` follow the same rule, so a new RPC a logged-out page needs must add
+  `GRANT EXECUTE ... TO anon` explicitly.
+- **search_path:** every `public` function has a fixed `search_path` (`public, extensions` unless it set its own).
+  New functions should include `SET search_path = public, extensions` (or narrower).
+- **Views:** all `public` views use `security_invoker = on`. `simplified_leaderboard_view` (materialized) is not readable by `anon`.
+- **RLS:** `tees` (read: `anon`, `authenticated`; write: `is_app_admin()`) and `season_tee_mappings`
+  (read: `authenticated`; write: `is_app_admin()`) have RLS enabled.
 
 ## Database Functions and RPCs
 
