@@ -1,13 +1,12 @@
-# Groups related updates into one PR and keeps Expo / React Native SDK
-# upgrades out of automated PRs (those need a planned native rebuild).
+# Monthly, grouped updates. Major upgrades that need planning (Expo / React
+# Native SDK, TypeScript, Supabase CLI, vitest) stay out of automated PRs.
 version: 2
 updates:
   - package-ecosystem: npm
     directories: ["/", "/packages/core", "/packages/web", "/packages/mobile"]
     schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
+      interval: monthly
+    open-pull-requests-limit: 3
     groups:
       test-tooling:
         applies-to: version-updates
@@ -19,6 +18,15 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
     ignore:
+      # Major versions that need a planned upgrade, not an automated PR.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "supabase"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vitest"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitest/*"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "expo"
         update-types: ["version-update:semver-major"]
       - dependency-name: "expo-*"
