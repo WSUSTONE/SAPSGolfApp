@@ -122,5 +122,8 @@
         "listUnknownPackages": false
       }
     }
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.13.6"
   }
 }
