@@ -34,7 +34,7 @@
     "sinon": "^21.0.0",
     "supabase": "^2.82.0",
     "ts-jest": "^29.2.6",
-    "typescript": "^5.3.3"
+    "typescript": "^7.0.2"
   },
   "peerDependencies": {
     "react": "^18.0.0"
