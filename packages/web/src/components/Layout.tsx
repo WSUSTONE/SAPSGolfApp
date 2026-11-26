@@ -328,7 +328,7 @@ export default function Layout() {
             <MessageBanner
               message={banner.message}
               severity={banner.severity}
-              storageKey={banner.storage_key || undefined}
+              storageKey={banner.storage_key || banner.id}
               autoHideDuration={banner.auto_hide_duration || undefined}
             />
           )}
