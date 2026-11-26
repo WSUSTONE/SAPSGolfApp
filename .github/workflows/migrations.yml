@@ -19,10 +19,10 @@ jobs:
     name: migrations (naming + db reset)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ./scripts/check-migrations.sh
       # Pinned: newer CLI releases no longer write supabase/config.toml on init.
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 2.84.2
       # supabase/config.toml is gitignored, so generate a default one and
@@ -45,7 +45,7 @@ jobs:
           fi
       - name: Upload generated types
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: generated-types
           path: /tmp/supabase.ts
