@@ -1,5 +1,14 @@
-export function buildHoleMapHtml({ outline, center, tee, gps, holeNumber }) {
-  const data = JSON.stringify({ outline, center, tee, gps, holeNumber });
+const KEYED_IMAGERY_URL = 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const PUBLIC_IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+export function imageryTileUrl(imageryKey) {
+  return imageryKey
+    ? `${KEYED_IMAGERY_URL}?token=${encodeURIComponent(imageryKey)}`
+    : PUBLIC_IMAGERY_URL;
+}
+
+export function buildHoleMapHtml({ outline, center, tee, gps, holeNumber, imageryKey }) {
+  const data = JSON.stringify({ outline, center, tee, gps, holeNumber, imageryUrl: imageryTileUrl(imageryKey) });
   return `<!doctype html>
 <html>
 <head>
@@ -60,7 +69,7 @@ export function buildHoleMapHtml({ outline, center, tee, gps, holeNumber }) {
 
   // Satellite imagery is the default; the street map stays available.
   // Esri tiles past zoom 19 are upscaled from 19.
-  var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  var satellite = L.tileLayer(DATA.imageryUrl, {
     maxNativeZoom: 19,
     maxZoom: 21,
     attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics | Green data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
