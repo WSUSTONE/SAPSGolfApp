@@ -1,3 +1,33 @@
+## v1.6.5 — November 26, 2026
+
+_Changes since v1.6.4_
+
+### Features
+- Upgrade to Expo SDK 58 / React Native 0.88 for the iOS 27 SDK
+- Use an ArcGIS API key for hole map imagery when set
+- Satellite imagery on the hole map
+- Add 2027 "9 and 9" scoring engine
+- Add 2027 "9 and 9" scoring rules to the league config
+
+### Bug Fixes
+- Reliable lockfile with per-major overrides on Node 24 / npm 11
+- Restore the SDK 58 lockfile that passes npm ci
+- Regenerate lockfile after merging master into SDK 58
+- Stop ignoring google-services.json so EAS uploads it
+
+### Maintenance
+- Have Dependabot skip @types/node major updates
+- Set up EAS Update and stop tracking env files
+
+### Other Changes
+- Let the CI workflow read pull requests for the path filter
+- Cut GitHub Actions minutes
+- Use migration-generated Supabase types as the committed source
+- Check generated Supabase types, add Dependabot config, remove unused test workflow
+- Run SQL tests with psql
+
+---
+
 ## v1.6.4 — November 25, 2026
 
 _Changes since v1.1.17_
