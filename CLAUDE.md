@@ -27,7 +27,8 @@ scripts/        Repo-level utility scripts
 
 - **Database**: Supabase (PostgreSQL) with Row-Level Security
 - **Auth**: Supabase Auth
-- **Mobile**: Expo SDK 54, React Native 0.81, EAS Build/Submit
+- **Mobile**: Expo SDK 58, React Native 0.88, EAS Build/Submit/Update
+- **Node**: 24 with npm 11 (`.nvmrc`). npm 10 rejects the mobile lockfile's dependency overrides.
 - **Web**: Vite, React, Netlify
 - **Core**: TypeScript shared between web and mobile
 
