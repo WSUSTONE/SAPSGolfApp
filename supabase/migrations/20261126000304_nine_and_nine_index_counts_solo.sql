@@ -1,7 +1,11 @@
--- 2027 "9 and 9": solo rounds count toward the match index. In nine_and_nine
--- seasons a player's round counts even when the other player was absent; classic
--- seasons keep the rule that both players must have played.
+-- Solo rounds and the match index. A per-season handicap setting decides
+-- whether a player's round counts when the other player was absent (2027
+-- "9 and 9" spec §6). It defaults to false, so existing seasons keep the rule
+-- that both players must have played. Admins set it in Handicap Management.
 -- Starts from the definitions in 20261110211245_league_settings.sql.
+
+ALTER TABLE public.seasons
+  ADD COLUMN IF NOT EXISTS handicap_count_solo_rounds boolean NOT NULL DEFAULT false;
 
 CREATE OR REPLACE FUNCTION "public"."get_player_last_20_gross"("p_player_id" "uuid") RETURNS TABLE("match_id" "uuid", "round_date" "date", "course_id" "uuid", "course_name" "text", "tee_id" "uuid", "tee_name" "text", "nine_played" "text", "gross_total" integer, "adjusted_gross_total" integer, "is_historical" boolean)
     LANGUAGE "sql" STABLE SECURITY DEFINER
@@ -27,8 +31,8 @@ CREATE OR REPLACE FUNCTION "public"."get_player_last_20_gross"("p_player_id" "uu
   WHERE pm.player_id       = p_player_id
     AND pm.gross_score     IS NOT NULL
     AND pm.player_absent   = FALSE
-    -- 9 and 9: a round counts even when the opponent didn't show.
-    AND (pm.opponent_absent = FALSE OR s.scoring_version = 'nine_and_nine')
+    -- Season setting: a round counts even when the opponent didn't show.
+    AND (pm.opponent_absent = FALSE OR s.handicap_count_solo_rounds)
 
   UNION ALL
 
@@ -52,7 +56,7 @@ CREATE OR REPLACE FUNCTION "public"."get_player_last_20_gross"("p_player_id" "uu
   WHERE pm.opponent_id         = p_player_id
     AND pm.opponent_gross_score IS NOT NULL
     AND pm.opponent_absent     = FALSE
-    AND (pm.player_absent      = FALSE OR s.scoring_version = 'nine_and_nine')
+    AND (pm.player_absent      = FALSE OR s.handicap_count_solo_rounds)
 
   UNION ALL
 
@@ -100,8 +104,8 @@ CREATE OR REPLACE FUNCTION "public"."get_player_last_20_gross_as_of"("p_player_i
   WHERE pm.player_id       = p_player_id
     AND pm.gross_score     IS NOT NULL
     AND pm.player_absent   = FALSE
-    -- 9 and 9: a round counts even when the opponent didn't show.
-    AND (pm.opponent_absent = FALSE OR s.scoring_version = 'nine_and_nine')
+    -- Season setting: a round counts even when the opponent didn't show.
+    AND (pm.opponent_absent = FALSE OR s.handicap_count_solo_rounds)
     AND m.date            <= p_as_of_date
 
   UNION ALL
@@ -125,7 +129,7 @@ CREATE OR REPLACE FUNCTION "public"."get_player_last_20_gross_as_of"("p_player_i
   WHERE pm.opponent_id         = p_player_id
     AND pm.opponent_gross_score IS NOT NULL
     AND pm.opponent_absent     = FALSE
-    AND (pm.player_absent      = FALSE OR s.scoring_version = 'nine_and_nine')
+    AND (pm.player_absent      = FALSE OR s.handicap_count_solo_rounds)
     AND m.date                <= p_as_of_date
 
   UNION ALL

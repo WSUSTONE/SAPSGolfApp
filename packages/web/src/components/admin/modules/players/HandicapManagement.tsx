@@ -25,6 +25,8 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Grid,
+  Switch,
+  FormControlLabel,
 } from '@mui/material';
 import {
   Save as SaveIcon,
@@ -71,6 +73,7 @@ interface SeasonHcpConfig {
   handicap_tournament_best_n: number | null;
   handicap_tournament_last_m: number | null;
   index_performance_constant: number;
+  handicap_count_solo_rounds: boolean;
 }
 
 interface CourseOption {
@@ -201,7 +204,7 @@ const HandicapManagement: React.FC = () => {
     try {
       const { data } = await (supabase as any)
         .from('seasons')
-        .select('id, name, is_active, handicap_match_weight, handicap_tournament_weight, handicap_tournament_best_n, handicap_tournament_last_m, index_performance_constant')
+        .select('id, name, is_active, handicap_match_weight, handicap_tournament_weight, handicap_tournament_best_n, handicap_tournament_last_m, index_performance_constant, handicap_count_solo_rounds')
         .order('created_at', { ascending: false });
       setSeasons(data || []);
       const active = (data as any[])?.find((s: any) => s.is_active);
@@ -873,6 +876,21 @@ const HandicapManagement: React.FC = () => {
                   }
                   inputProps={{ step: 0.000001, min: 0 }}
                 />
+              </Grid>
+              <Grid item xs={12}>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={hcpConfigEdits.handicap_count_solo_rounds ?? hcpConfig.handicap_count_solo_rounds ?? false}
+                      onChange={(e) => handleHcpConfigChange('handicap_count_solo_rounds', e.target.checked)}
+                    />
+                  }
+                  label="Solo rounds count toward index"
+                />
+                <Typography variant="caption" color="text.secondary" display="block">
+                  When on, a player's round counts toward their match index even if their opponent was absent.
+                  When off, both players must have played.
+                </Typography>
               </Grid>
             </Grid>
             <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>

@@ -957,7 +957,7 @@ One row per hole for a course: the green's center, its outline, and the tee poin
 
 ### get_player_last_20_gross / get_player_last_20_gross_as_of
 
-The match index pool: a player's last 20 gross rounds (match rows plus historical scorecards). A match row counts when the player played. In `classic` seasons the other player must also have played; in `nine_and_nine` seasons a solo round (other player absent) counts too.
+The match index pool: a player's last 20 gross rounds (match rows plus historical scorecards). A match row counts when the player played. When the season's `handicap_count_solo_rounds` is false (the default), the other player must also have played; when true, a solo round (other player absent) counts too. Set in Handicap Management.
 
 ### nine_and_nine_team_week_totals (view)
 
