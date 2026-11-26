@@ -87,4 +87,6 @@ cd packages/core && npm test
 ## Supabase Types
 
 Generated types live at `packages/core/src/types/supabase.ts`.
-Regenerate after schema changes: `supabase gen types typescript --project-id sqqpnlotyyootgdjzqkz --schema public > packages/core/src/types/supabase.ts`
+Regenerate after schema changes, from the migrations (CI's Migrations job fails if the committed file differs):
+- With Docker: `supabase db reset`, then `supabase gen types typescript --local --schema public > packages/core/src/types/supabase.ts`
+- Without Docker: push the PR and use the `generated-types` artifact from the failed Migrations run
