@@ -20,9 +20,9 @@
     "use-latest-callback": "0.2.3"
   },
   "devDependencies": {
-    "prettier": "^3.2.5",
+    "prettier": "^3.10.1",
     "supabase": "^2.109.0",
-    "typescript": "^5.4.5"
+    "typescript": "^7.0.2"
   },
   "engines": {
     "node": ">=16"
