@@ -50,8 +50,10 @@ Details and the league settings keys: `supabase/MIGRATIONS.md`.
    To change an existing function, start from its latest definition (newest migration that
    defines it, else `20261110000000_baseline.sql`) and use `CREATE OR REPLACE FUNCTION`.
 3. Check locally: `./scripts/check-migrations.sh`, then `supabase db reset` (needs Docker).
-4. Update `packages/core/docs/db-schema.md`. If the apps use what changed, regenerate types:
-   `supabase gen types typescript --project-id sqqpnlotyyootgdjzqkz --schema public > packages/core/src/types/supabase.ts`
+4. Update `packages/core/docs/db-schema.md`, and regenerate `packages/core/src/types/supabase.ts`
+   from the migrations, not from production: CI's Migrations job fails if the committed file differs. With Docker,
+   `supabase db reset` then `supabase gen types typescript --local --schema public > packages/core/src/types/supabase.ts`.
+   Without Docker, push the PR and use the `generated-types` artifact from the failed Migrations run.
 5. Open a PR. CI checks migration names and rebuilds the database from scratch.
 6. After merge, from a `master` checkout: `supabase db push --dry-run`, then `supabase db push`.
    If the CLI fails with "login role status 403", `export SUPABASE_DB_PASSWORD=...` first.
