@@ -8,6 +8,11 @@ on:
   push:
     branches: [master]
 
+# paths-filter lists a PR's changed files through the API.
+permissions:
+  contents: read
+  pull-requests: read
+
 # Cancel superseded runs on the same ref (e.g. new push to a PR branch).
 concurrency:
   group: ci-${{ github.ref }}
