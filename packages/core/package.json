@@ -19,9 +19,9 @@
     "db:types": "supabase gen types typescript --project-id %SUPABASE_PROJECT_ID% --schema public > src/types/supabase.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.39.0",
+    "@supabase/supabase-js": "^2.119.2",
     "dotenv": "^17.2.3",
-    "uuid": "^14.0.0"
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
     "@types/jest": "^29.5.14",
