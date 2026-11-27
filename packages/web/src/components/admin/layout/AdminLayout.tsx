@@ -48,7 +48,7 @@ const getSectionForSlug = (slug: string): (typeof NAV_SECTIONS)[number]['key'] =
     return 'league';
   }
 
-  if (['teams', 'match-schedule', 'player-matches', 'score-entry', 'nine-side', 'pot-games', 'handicaps'].includes(slug)) {
+  if (['teams', 'match-schedule', 'player-matches', 'score-entry', 'nine-side', 'weekly-results', 'pot-games', 'handicaps'].includes(slug)) {
     return 'operations';
   }
 

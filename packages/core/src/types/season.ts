@@ -49,6 +49,9 @@ export interface Season {
    *  NULL means no split — single standing season. */
   split_week_number?: number | null;
 
+  /** Scoring format: 'classic' match play or the 2027 'nine_and_nine' format. */
+  scoring_version?: 'classic' | 'nine_and_nine';
+
   /** Timestamp when the season was finalized by an admin (null = not yet finalized). */
   finalized_at?: string | null;
 }

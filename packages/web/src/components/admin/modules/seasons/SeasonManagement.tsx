@@ -54,6 +54,7 @@ interface SeasonFormData {
   is_active: boolean;
   season_type?: 'team_based' | 'individual' | 'tournament';
   split_week_number?: number | null;
+  scoring_version?: 'classic' | 'nine_and_nine';
 }
 const SeasonManagement: React.FC = () => {
   const { adminService, seasons, players, fetchData, showNotification } = useAdmin();
@@ -206,7 +207,7 @@ const SeasonManagement: React.FC = () => {
   // Open the dialog for creating or editing a season
   const handleOpenDialog = (season?: Season) => {
     if (season) {
-      setCurrentSeason({ ...season });
+      setCurrentSeason({ ...season, scoring_version: season.scoring_version ?? 'classic' });
       setEditMode(true);
     } else {
       setCurrentSeason({ name: '', start_date: '', end_date: '', is_active: false, season_type: 'team_based', split_week_number: null });
@@ -257,6 +258,9 @@ const SeasonManagement: React.FC = () => {
       };
       
       let result;
+      const previousScoring = editMode
+        ? (seasons.find((s) => s.id === currentSeason.id)?.scoring_version ?? 'classic')
+        : 'classic';
       
       if (editMode && currentSeason.id) {
         // Update existing season
@@ -271,6 +275,17 @@ const SeasonManagement: React.FC = () => {
 
       if (!result.success) {
         throw new Error(result.error?.message || 'Failed to save season');
+      }
+
+      // update_season doesn't take the scoring format; save it on its own.
+      const scoring = currentSeason.scoring_version ?? 'classic';
+      const savedId = currentSeason.id ?? (result.data as Season | null)?.id;
+      if (savedId && scoring !== previousScoring) {
+        const { error: scoringError } = await supabase
+          .from('seasons')
+          .update({ scoring_version: scoring })
+          .eq('id', savedId);
+        if (scoringError) throw new Error(`Season saved, but scoring format was not: ${scoringError.message}`);
       }
 
       await fetchData();
@@ -1042,6 +1057,25 @@ const SeasonManagement: React.FC = () => {
                 label="Active Season"
               />
             </Grid>
+            {currentSeason.season_type !== 'tournament' && (
+              <Grid item xs={12}>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={currentSeason.scoring_version === 'nine_and_nine'}
+                      onChange={(e) => setCurrentSeason({
+                        ...currentSeason,
+                        scoring_version: e.target.checked ? 'nine_and_nine' : 'classic',
+                      })}
+                    />
+                  }
+                  label="9 and 9 scoring (2027 format)"
+                />
+                <Typography variant="caption" color="text.secondary" display="block">
+                  Weekly score = match points + division points, finalized from the Weekly Results tab. Leave off for classic match play.
+                </Typography>
+              </Grid>
+            )}
           </Grid>
         </DialogContent>
         <DialogActions>
