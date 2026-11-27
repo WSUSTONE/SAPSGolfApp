@@ -148,7 +148,8 @@ const calculateHolePoints = (player1NetScore: number, player2NetScore: number): 
 const calculateTotalPoints = (
   holePoints: Array<{ player1Points: number, player2Points: number }>,
   player1TotalNet: number,
-  player2TotalNet: number
+  player2TotalNet: number,
+  lowNetBonus = true
 ): { player1Points: number, player2Points: number } => {
   // Sum hole points
   const holePointsSum = holePoints.reduce(
@@ -159,9 +160,9 @@ const calculateTotalPoints = (
     { player1Points: 0, player2Points: 0 }
   );
   
-  // Add 3 points for overall low net
+  // Add 3 points for overall low net (classic only; 9 and 9 is hole points only)
   // If both players haven't completed the round, don't award overall points
-  if (player1TotalNet === 0 || player2TotalNet === 0) {
+  if (!lowNetBonus || player1TotalNet === 0 || player2TotalNet === 0) {
     return holePointsSum;
   }
   
@@ -231,6 +232,8 @@ interface HorizontalScorecardViewProps {
   bestBallLive?: {
     strokesByPlayer: Record<string, Record<number, number>>;
   } | null;
+  // Season scoring rules (classic vs 2027 9 and 9); display only.
+  scoring?: { lowNetBonus: boolean; absentPoints: number; gimmeLimitFeet: number | null };
 }
 
 export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
@@ -252,7 +255,10 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   onShowHoleByHole,
   isBestBall = false,
   bestBallLive = null,
+  scoring,
 }) => {
+  const lowNetBonus = scoring?.lowNetBonus ?? true;
+  const absentPoints = scoring?.absentPoints ?? 8;
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -382,7 +388,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
       }
     });
 
-    return calculateTotalPoints(holePointsArray, player1NetTotal, player2NetTotal);
+    return calculateTotalPoints(holePointsArray, player1NetTotal, player2NetTotal, lowNetBonus);
   };
 
   const sapsPoints = calculateSAPSPoints();
@@ -617,8 +623,8 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
               {playerAbsent && opponentAbsent
                 ? 'Both players absent — no scores'
                 : playerAbsent
-                  ? `${players[0]?.name || 'Player'} absent — ${players[1]?.name || 'Opponent'} gets 8 pts`
-                  : `${players[1]?.name || 'Opponent'} absent — ${players[0]?.name || 'Player'} gets 8 pts`}
+                  ? `${players[0]?.name || 'Player'} absent — ${players[1]?.name || 'Opponent'} gets ${absentPoints} pts`
+                  : `${players[1]?.name || 'Opponent'} absent — ${players[0]?.name || 'Player'} gets ${absentPoints} pts`}
             </Text>
           </View>
         )}

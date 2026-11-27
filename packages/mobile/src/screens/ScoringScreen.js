@@ -25,6 +25,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import { useAuth } from '../contexts/AuthContext';
 import ScorecardPhoto from '../components/golf/ScorecardPhoto';
 const { computeMatchResult, buildFinishTotals } = require('../utils/scoringUtils');
+import { useSeasonScoring } from '../hooks/useSeasonScoring';
 
 const makeStyles = (colors) => StyleSheet.create({
   container: {
@@ -189,6 +190,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   // Combo-tee per-hole tee box: { [teeId]: { [holeNumber]: sourceTeeName } }.
   const [comboTeeSources, setComboTeeSources] = useState({});
   const [matchInfo, setMatchInfo] = useState(match);
+  const [scoringSeasonId, setScoringSeasonId] = useState(match?.season_id || null);
+  const scoring = useSeasonScoring(scoringSeasonId);
   const [isLoading, setIsLoading] = useState(true);
   // Resolved in loadMatchData from the DB so continuing a best-ball match from
   // the normal match flow (which doesn't pass is_best_ball) still loads 4 players.
@@ -459,6 +462,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             realMatchId = pmMeta.match_id;
             const { data: mMeta } = await supabase
               .from('matches').select('is_best_ball, week_number, season_id').eq('id', pmMeta.match_id).single();
+            if (mMeta?.season_id) setScoringSeasonId(mMeta.season_id);
             if (mMeta?.is_best_ball) {
               resolvedBestBall = true;
               if (!resolvedPairingSet) {
@@ -1327,6 +1331,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           onShowHoleByHole={() => setIsLandscape(false)}
           isBestBall={isBestBall}
           bestBallLive={bestBallLive}
+          scoring={scoring}
         />
       ) : (
         <VerticalHoleView
@@ -1347,6 +1352,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           onShowFullScorecard={() => setIsLandscape(true)}
           isBestBall={isBestBall}
           bestBallLive={bestBallLive}
+          scoring={scoring}
           comboTeeSources={comboTeeSources}
         />
       )}
@@ -1405,7 +1411,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
               onPress={() => {
                 Alert.alert(
                   `Mark ${absentName} as absent?`,
-                  `${absentName} will receive 0 points and the present player will receive 8 points. You can undo this by entering a score for them before finishing.`,
+                  `${absentName} will receive 0 points and the present player will receive ${scoring.absentPoints} points. You can undo this by entering a score for them before finishing.`,
                   [
                     { text: 'Cancel', style: 'cancel' },
                     {
@@ -1462,7 +1468,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           {(playerAbsent || opponentAbsent) && (
             <Text style={[CommonStyles.caption, { textAlign: 'center', marginBottom: Spacing.sm }]}>
               {playerAbsent ? (players[0]?.name || 'Player') : (players[1]?.name || 'Opponent')} is absent —
-              {' '}they receive 0 pts and the present player receives 8 pts.
+              {' '}they receive 0 pts and the present player receives {scoring.absentPoints} pts.
             </Text>
           )}
           {!playerAbsent && !opponentAbsent && (
