@@ -66,6 +66,8 @@ interface VerticalHoleViewProps {
   } | null;
   // Per combo tee, which single tee's box each hole plays from: { teeId: { hole: teeName } }
   comboTeeSources?: Record<string, Record<number, string>>;
+  // Season scoring rules (classic vs 2027 9 and 9); display only.
+  scoring?: { lowNetBonus: boolean; absentPoints: number; gimmeLimitFeet: number | null };
 }
 
 export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
@@ -88,7 +90,11 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   isBestBall = false,
   bestBallLive = null,
   comboTeeSources = {},
+  scoring,
 }) => {
+  const lowNetBonus = scoring?.lowNetBonus ?? true;
+  const absentPoints = scoring?.absentPoints ?? 8;
+  const gimmeLimitFeet = scoring?.gimmeLimitFeet ?? null;
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -291,7 +297,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   
   // Add winner bonus for completed matches — mirrors HorizontalScorecardView.calculateTotalPoints
   const finalTotal = { ...runningTotal };
-  if (isReadOnly) {
+  if (isReadOnly && lowNetBonus) {
     // Check if all holes have scores to determine if match is truly complete
     const allHolesHaveScores = holes.filter(h => h).every(hole => {
       const p1Score = scores.find(s => s.holeNumber === hole?.number && s.playerId === (player1?.id || ''));
@@ -384,6 +390,9 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         <View>
           <Text style={styles.holeNumber}>Hole {currentHole.number}</Text>
           <Text style={styles.parText}>Par {currentHole.par}</Text>
+          {gimmeLimitFeet != null && (
+            <Text style={styles.gimmeText}>Gimme inside {gimmeLimitFeet} ft</Text>
+          )}
         </View>
         <View style={styles.holeDetails}>
           <Text style={styles.holeDistance}>{currentHole.distance} yds</Text>
@@ -490,8 +499,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
             {playerAbsent && opponentAbsent
               ? 'Both players are absent — no scores recorded'
               : playerAbsent
-                ? `${players[0]?.name || 'Player'} is absent — ${players[1]?.name || 'Opponent'} receives 8 pts`
-                : `${players[1]?.name || 'Opponent'} is absent — ${players[0]?.name || 'Player'} receives 8 pts`}
+                ? `${players[0]?.name || 'Player'} is absent — ${players[1]?.name || 'Opponent'} receives ${absentPoints} pts`
+                : `${players[1]?.name || 'Opponent'} is absent — ${players[0]?.name || 'Player'} receives ${absentPoints} pts`}
           </Text>
         </View>
       )}
@@ -709,6 +718,13 @@ const makeStyles = (colors: any) => StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#FFFFFF',
+    marginTop: 2,
+  },
+  gimmeText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#FFFFFF',
+    opacity: 0.9,
     marginTop: 2,
   },
   pointsTotalContainer: {

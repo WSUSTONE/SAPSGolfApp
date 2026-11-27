@@ -1032,6 +1032,8 @@ const { data, error } = await supabase.rpc('get_player_leaderboard', {
 
 **Description:** Updates a single `player_matches` row with final scores and points. Uses SECURITY DEFINER to bypass RLS restrictions that prevent direct updates. Called from admin score entry after hole scores are saved.
 
+**Season scoring:** clients always send classic points (hole points + 3 for low net, 1.5 each on a tie). In `nine_and_nine` seasons the function removes that bonus (`nine_and_nine_hole_points`) and an absent opponent is worth `scoring.noShowMatchPoints` (5) instead of 8 (`match_absent_points`, also used by `mark_player_absent`). Clients must not strip the bonus themselves, or it comes off twice.
+
 **Usage (Supabase JS):**
 ```ts
 const { data, error } = await supabase.rpc('update_player_match_totals', {
