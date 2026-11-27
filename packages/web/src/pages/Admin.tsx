@@ -25,6 +25,7 @@ import {
   Casino as CasinoIcon,
   EventBusy as EventBusyIcon,
   CloudUpload as CloudUploadIcon,
+  Leaderboard as LeaderboardIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLeague } from '../contexts/LeagueContext';
@@ -53,6 +54,7 @@ import BannerManagement from './admin/BannerManagement';
 import DraftManagement from '../components/admin/modules/drafts/DraftManagement';
 import HandicapManagement from '../components/admin/modules/players/HandicapManagement';
 import AbsenceReport from '../components/admin/modules/players/AbsenceReport';
+import WeeklyResults from '../components/admin/modules/matches/WeeklyResults';
 import PotGamesManagement from '../components/admin/modules/players/PotGamesManagement';
 import NotificationManagement from '../components/admin/modules/notifications/NotificationManagement';
 import BoardMemberManagement from '../components/admin/modules/board/BoardMemberManagement';
@@ -190,6 +192,12 @@ const Admin = () => {
       icon: <AccessibilityIcon />,
       component: <HandicapManagement />,
       slug: 'handicaps',
+    },
+    {
+      label: 'Weekly Results',
+      icon: <LeaderboardIcon />,
+      component: <WeeklyResults />,
+      slug: 'weekly-results',
     },
     {
       label: 'Absences',
