@@ -964,6 +964,14 @@ Set by `20261126190000_db_security_advisors.sql`:
 
 ## Database Functions and RPCs
 
+### sync_nine_and_nine_week
+
+`sync_nine_and_nine_week(p_season_id uuid, p_week_number integer) returns integer` — admin only, `nine_and_nine` seasons only. Creates the season's divisions (1..`scoring.divisionCount`) if missing, then upserts one `player_round_entries` row per player from that week's regular-season `player_matches` (both sides):
+- Division = the match row's `position`.
+- Status: `forfeit` if the player was absent, `solo` if the opponent was absent, else `played`.
+- Gross, net, handicap, and tee from the match row (absent players' 0 scores become null); Game 1 `match_points` = the row's `points` for played matches.
+- Clears division points, weekly score, and `finalized_at`, so a re-synced week is finalized again. Returns the number of entries written.
+
 ### finalize_nine_and_nine_week
 
 `finalize_nine_and_nine_week(p_season_id uuid, p_week_number integer) returns integer` — admin only (`is_app_admin()`), and only for seasons with `scoring_version = 'nine_and_nine'`. For one week of `player_round_entries`:

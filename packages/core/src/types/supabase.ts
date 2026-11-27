@@ -10876,6 +10876,10 @@ export type Database = {
         Returns: undefined
       }
       submit_playing_group: { Args: { p_group_id: string }; Returns: Json }
+      sync_nine_and_nine_week: {
+        Args: { p_season_id: string; p_week_number: number }
+        Returns: number
+      }
       toggle_tournament_visibility: {
         Args: { p_is_hidden: boolean; p_tournament_id: string }
         Returns: undefined
