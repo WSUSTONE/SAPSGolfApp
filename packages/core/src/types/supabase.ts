@@ -665,6 +665,7 @@ export type Database = {
           latitude: number | null
           longitude: number | null
           name: string
+          opengolf_alias_ids: string[]
           opengolf_course_id: string | null
           state: string | null
           updated_at: string | null
@@ -677,6 +678,7 @@ export type Database = {
           latitude?: number | null
           longitude?: number | null
           name: string
+          opengolf_alias_ids?: string[]
           opengolf_course_id?: string | null
           state?: string | null
           updated_at?: string | null
@@ -689,6 +691,7 @@ export type Database = {
           latitude?: number | null
           longitude?: number | null
           name?: string
+          opengolf_alias_ids?: string[]
           opengolf_course_id?: string | null
           state?: string | null
           updated_at?: string | null
@@ -9127,6 +9130,7 @@ export type Database = {
           latitude: number | null
           longitude: number | null
           name: string
+          opengolf_alias_ids: string[]
           opengolf_course_id: string | null
           state: string | null
           updated_at: string | null
