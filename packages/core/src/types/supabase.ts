@@ -10530,6 +10530,8 @@ export type Database = {
         Args: { p_is_opponent?: boolean; p_player_match_id: string }
         Returns: Json
       }
+      match_absent_points: { Args: { p_match_id: string }; Returns: number }
+      match_is_nine_and_nine: { Args: { p_match_id: string }; Returns: boolean }
       merge_players: {
         Args: {
           p_dry_run?: boolean
@@ -10539,6 +10541,10 @@ export type Database = {
           p_target_player_id: string
         }
         Returns: Json
+      }
+      nine_and_nine_hole_points: {
+        Args: { p_other_net: number; p_own_net: number; p_points: number }
+        Returns: number
       }
       nine_and_nine_place_points: { Args: { p_place: number }; Returns: number }
       populate_individual_matches_for_week: {
