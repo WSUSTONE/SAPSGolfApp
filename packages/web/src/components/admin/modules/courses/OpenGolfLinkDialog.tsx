@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Box,
   Button,
+  Chip,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -25,6 +26,7 @@ interface LinkableCourse {
   latitude?: number | null;
   longitude?: number | null;
   opengolf_course_id?: string | null;
+  opengolf_alias_ids?: string[] | null;
 }
 
 interface OpenGolfCandidate {
@@ -92,6 +94,7 @@ const OpenGolfLinkDialog: React.FC<OpenGolfLinkDialogProps> = ({ open, course, o
 
   const [query, setQuery] = useState('');
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [aliases, setAliases] = useState<string[]>([]);
 
   const runSearch = (q: string) => {
     if (!course) return;
@@ -107,6 +110,7 @@ const OpenGolfLinkDialog: React.FC<OpenGolfLinkDialogProps> = ({ open, course, o
   useEffect(() => {
     if (!open || !course) return;
     setQuery(course.name);
+    setAliases(course.opengolf_alias_ids ?? []);
     runSearch(course.name);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, course]);
@@ -150,6 +154,33 @@ const OpenGolfLinkDialog: React.FC<OpenGolfLinkDialogProps> = ({ open, course, o
     onLinked(`Linked "${course.name}" to OpenGolf`);
   };
 
+  // Extra OpenGolf listings for the same course, so a GPS round started from
+  // any of them uses this course's greens.
+  const saveAliases = async (next: string[], message: string) => {
+    if (!course) return;
+    setSaving(true);
+    setError(null);
+    const { data: updated, error: updateError } = await supabase
+      .from('courses')
+      .update({ opengolf_alias_ids: next })
+      .eq('id', course.id)
+      .select('id');
+    setSaving(false);
+    if (updateError) {
+      setError(`Could not save listing: ${updateError.message}`);
+      return;
+    }
+    if (!updated || updated.length === 0) {
+      setError('Listing not saved: the database did not allow this update. Check admin permissions on courses.');
+      return;
+    }
+    setAliases(next);
+    onLinked(message);
+  };
+
+  const candidateName = (id: string) =>
+    candidates.find((c) => c.id === id)?.course_name ?? `OpenGolf ${id.slice(0, 8)}`;
+
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>Link OpenGolf course</DialogTitle>
@@ -161,6 +192,25 @@ const OpenGolfLinkDialog: React.FC<OpenGolfLinkDialogProps> = ({ open, course, o
             {course.state ? `, ${course.state}` : ''}
             {course.opengolf_course_id ? ' · currently linked' : ''}
           </Typography>
+        )}
+
+        {aliases.length > 0 && (
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
+              Also linked listings
+            </Typography>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+              {aliases.map((id) => (
+                <Chip
+                  key={id}
+                  size="small"
+                  label={candidateName(id)}
+                  disabled={saving}
+                  onDelete={() => saveAliases(aliases.filter((a) => a !== id), `Removed listing from "${course?.name}"`)}
+                />
+              ))}
+            </Box>
+          </Box>
         )}
 
         <Box component="form" sx={{ display: 'flex', gap: 1, mb: 2 }} onSubmit={(e: React.FormEvent) => { e.preventDefault(); runSearch(query); }}>
@@ -196,10 +246,13 @@ const OpenGolfLinkDialog: React.FC<OpenGolfLinkDialogProps> = ({ open, course, o
 
         {!loading && ranked.length > 0 && (
           <List dense disablePadding>
-            {ranked.map(({ candidate, km }) => (
+            {ranked.map(({ candidate, km }) => {
+              const isPrimary = course?.opengolf_course_id === candidate.id;
+              const isAlias = aliases.includes(candidate.id);
+              return (
+              <Box key={candidate.id} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <ListItemButton
-                key={candidate.id}
-                disabled={saving}
+                disabled={saving || isPrimary}
                 onClick={() => {
                   if (isSuspicious(candidate, km) && confirmId !== candidate.id) {
                     setConfirmId(candidate.id);
@@ -207,10 +260,10 @@ const OpenGolfLinkDialog: React.FC<OpenGolfLinkDialogProps> = ({ open, course, o
                   }
                   handleLink(candidate);
                 }}
-                sx={{ borderRadius: 1 }}
+                sx={{ borderRadius: 1, flex: 1 }}
               >
                 <ListItemText
-                  primary={candidate.course_name}
+                  primary={isPrimary ? `${candidate.course_name} (linked)` : isAlias ? `${candidate.course_name} (also linked)` : candidate.course_name}
                   secondary={
                     <>
                       {[
@@ -231,7 +284,18 @@ const OpenGolfLinkDialog: React.FC<OpenGolfLinkDialogProps> = ({ open, course, o
                   }
                 />
               </ListItemButton>
-            ))}
+              {course?.opengolf_course_id && !isPrimary && !isAlias && (
+                <Button
+                  size="small"
+                  disabled={saving}
+                  onClick={() => saveAliases([...aliases, candidate.id], `Added "${candidate.course_name}" to "${course.name}"`)}
+                >
+                  Also link
+                </Button>
+              )}
+              </Box>
+              );
+            })}
           </List>
         )}
       </DialogContent>

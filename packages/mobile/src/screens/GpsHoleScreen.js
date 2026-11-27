@@ -64,7 +64,9 @@ export default function GpsHoleScreen({ route, navigation }) {
     supabase
       .from('courses')
       .select('id')
-      .eq('opengolf_course_id', courseId)
+      // Primary link or one of the course's other OpenGolf listings.
+      .or(`opengolf_course_id.eq.${courseId},opengolf_alias_ids.cs.{${courseId}}`)
+      .limit(1)
       .maybeSingle()
       .then(({ data }) => { if (!cancelled) setSapsCourseId(data?.id ?? null); });
     return () => { cancelled = true; };

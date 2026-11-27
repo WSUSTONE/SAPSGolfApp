@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigation } from '@react-navigation/native';
 import { formatPlayerName } from '../utils/playerNameUtils';
 import { useTheme } from '../contexts/ThemeContext';
 import {
@@ -179,6 +180,7 @@ const fullHandicapStrokes = (hcp, strokeIndexes) => {
 const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const navigation = useNavigation();
   const { user, player, isAdmin, adminModeEnabled, isLinked } = useAuth();
   const [currentHoleIndex, setCurrentHoleIndex] = useState(0);
   const [scores, setScores] = useState([]);
@@ -1350,7 +1352,11 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       )}
 
       {!isLandscape && (
-        <HoleDistanceStrip courseId={matchInfo?.course_id} holeNumber={currentHole?.number} />
+        <HoleDistanceStrip
+          courseId={matchInfo?.course_id}
+          holeNumber={currentHole?.number}
+          onPress={() => navigation.navigate('HoleMap', { courseId: matchInfo?.course_id, holeNumber: currentHole?.number })}
+        />
       )}
 
       {/* ScorecardPhoto — zero-height mount; camera button in header triggers it */}
