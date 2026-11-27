@@ -114,10 +114,18 @@ export function buildHoleMapHtml({ outline, center, tee, gps, holeNumber, imager
   }
 
   var me = DATA.gps ? { lat: DATA.gps.latitude, lng: DATA.gps.longitude } : null;
-  if (me) {
-    L.circleMarker([me.lat, me.lng], { radius: 7, color: '#2563eb', fillColor: '#2563eb', fillOpacity: 1 })
-      .addTo(map).bindTooltip('You');
+  var meMarker = null;
+  var lastTap = null;
+  function placeMeMarker() {
+    if (!me) return;
+    if (meMarker) {
+      meMarker.setLatLng([me.lat, me.lng]);
+    } else {
+      meMarker = L.circleMarker([me.lat, me.lng], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 })
+        .addTo(map).bindTooltip('You');
+    }
   }
+  placeMeMarker();
 
   if (bounds.length > 1) {
     map.fitBounds(bounds, { padding: [24, 24], maxZoom: 20 });
@@ -167,15 +175,28 @@ export function buildHoleMapHtml({ outline, center, tee, gps, holeNumber, imager
     document.getElementById('hint').textContent = totalText + ' · tap to move';
   }
 
-  drawDirect();
   var bearingText = DATA.tee ? ' · hole bearing ' + Math.round(holeBearing) + '°' : '';
-  document.getElementById('hint').textContent = (me
-    ? 'You → green ' + yards(me, greenPt) + ' yds · tap anywhere to split the line'
-    : 'Tap anywhere to measure to the green') + bearingText;
+  function drawDefault() {
+    clearPick();
+    drawDirect();
+    document.getElementById('hint').textContent = (me
+      ? 'You → green ' + yards(me, greenPt) + ' yds · tap anywhere to split the line'
+      : 'Tap anywhere to measure to the green') + bearingText;
+  }
+  drawDefault();
 
   map.on('click', function (e) {
-    drawSplit({ lat: e.latlng.lat, lng: e.latlng.lng });
+    lastTap = { lat: e.latlng.lat, lng: e.latlng.lng };
+    drawSplit(lastTap);
   });
+
+  // Called by the app on every GPS fix; moves the dot and redraws the lines
+  // without reloading the page, so zoom and the tapped point are kept.
+  window.setMe = function (lat, lng) {
+    me = { lat: lat, lng: lng };
+    placeMeMarker();
+    if (lastTap) drawSplit(lastTap); else drawDefault();
+  };
 </script>
 </body>
 </html>`;

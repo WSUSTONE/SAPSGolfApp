@@ -49,10 +49,12 @@ export function useHoleDistance(courseId, holeNumber) {
         if (!cancelled) setStatus('no-permission');
         return;
       }
-      subscription = await Location.watchPositionAsync(
+      const sub = await Location.watchPositionAsync(
         { accuracy: Location.Accuracy.High, timeInterval: GPS_INTERVAL_MS, distanceInterval: 2 },
         (loc) => { if (!cancelled) setGps(loc.coords); }
       );
+      // Leaving the screen before the watch starts must not leave it running.
+      if (cancelled) sub.remove(); else subscription = sub;
     })();
     return () => {
       cancelled = true;

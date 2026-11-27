@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import WebView from 'react-native-webview';
 import * as Location from 'expo-location';
@@ -14,6 +14,8 @@ const DEBUG_BRIDGE = `
   true;
 `;
 
+const GPS_INTERVAL_MS = 3000;
+
 export default function HoleMapScreen({ route }) {
   const { courseId, holeNumber } = route.params;
   const { colors } = useTheme();
@@ -22,6 +24,8 @@ export default function HoleMapScreen({ route }) {
   const [green, setGreen] = useState(null);
   const [gps, setGps] = useState(null);
   const [status, setStatus] = useState('loading');
+  const webRef = useRef(null);
+  const pageLoaded = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,26 +48,52 @@ export default function HoleMapScreen({ route }) {
         tee: data.tee_lat != null && data.tee_lng != null ? { lat: data.tee_lat, lng: data.tee_lng } : null,
       });
       setStatus('ready');
-
-      const { status: permission } = await Location.requestForegroundPermissionsAsync();
-      if (permission !== 'granted' || cancelled) return;
-      const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      if (!cancelled) setGps(loc.coords);
     })();
     return () => { cancelled = true; };
   }, [courseId, holeNumber]);
 
+  // Follow the player for as long as the map is open.
+  useEffect(() => {
+    let subscription = null;
+    let cancelled = false;
+    (async () => {
+      const { status: permission } = await Location.requestForegroundPermissionsAsync();
+      if (permission !== 'granted' || cancelled) return;
+      const sub = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.BestForNavigation, timeInterval: GPS_INTERVAL_MS, distanceInterval: 1 },
+        (loc) => { if (!cancelled) setGps(loc.coords); }
+      );
+      if (cancelled) sub.remove(); else subscription = sub;
+    })();
+    return () => {
+      cancelled = true;
+      subscription?.remove();
+    };
+  }, []);
+
+  // The page is built once per hole; later fixes are pushed into it so the
+  // map keeps its zoom and any tapped point.
   const html = useMemo(() => {
     if (!green) return null;
+    pageLoaded.current = false;
     return buildHoleMapHtml({
       outline: green.outline,
       center: green.center,
       tee: green.tee,
-      gps: gps ? { latitude: gps.latitude, longitude: gps.longitude } : null,
+      gps: null,
       holeNumber,
       imageryKey: process.env.EXPO_PUBLIC_ARCGIS_API_KEY,
     });
-  }, [green, gps, holeNumber]);
+  }, [green, holeNumber]);
+
+  const pushPosition = (coords) => {
+    if (!coords || !pageLoaded.current || !webRef.current) return;
+    webRef.current.injectJavaScript(
+      `window.setMe && window.setMe(${Number(coords.latitude)}, ${Number(coords.longitude)}); true;`
+    );
+  };
+
+  useEffect(() => { pushPosition(gps); }, [gps]);
 
   if (status === 'loading') {
     return (
@@ -84,6 +114,8 @@ export default function HoleMapScreen({ route }) {
   return (
     <View style={styles.container}>
       <WebView
+        ref={webRef}
+        onLoadEnd={() => { pageLoaded.current = true; pushPosition(gps); }}
         originWhitelist={['*']}
         source={{ html }}
         style={styles.webview}
