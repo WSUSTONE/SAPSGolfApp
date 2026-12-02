@@ -25,6 +25,7 @@ import DraftCard from '../components/DraftCard';
 import TournamentDraftCard from '../components/TournamentDraftCard';
 import TournamentMatchCard from '../components/golf/TournamentMatchCard';
 import OpponentContactInline from '../components/golf/OpponentContactInline';
+import NineAndNineWeekCard from '../components/golf/NineAndNineWeekCard';
 import PlayerAvatar from '../components/ui/PlayerAvatar';
 import usePlayerPhotos from '../hooks/usePlayerPhotos';
 import { formatDateLocal, formatDateWithWeekday, formatTeeTime } from '../utils/dateUtils';
@@ -778,6 +779,9 @@ export default function DashboardScreen({ navigation }) {
             </>
           );
         })() : null}
+
+        {/* 2027 9 and 9: latest finalized week (hidden in classic seasons) */}
+        <NineAndNineWeekCard playerId={player?.id} />
 
         {/* My Tournaments Section — tee time + score entry for the next round.
             Shown alongside Tournament Matches (not instead of it): a player can
