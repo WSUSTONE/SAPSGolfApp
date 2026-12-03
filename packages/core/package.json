@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
-    "dotenv": "^17.2.3",
+    "dotenv": "^18.0.10",
     "uuid": "^14.0.3"
   },
   "devDependencies": {
