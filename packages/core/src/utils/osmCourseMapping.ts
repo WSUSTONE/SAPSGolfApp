@@ -328,3 +328,20 @@ export function pairHolesToGreens(holes: OsmHole[], greens: OsmGreen[], pins: Os
 
   return Array.from(byCourse.values());
 }
+
+// The green an admin clicked: the one containing the point, else the nearest green edge
+// (or center, for greens without an outline) within maxMeters.
+export function findGreenAt(point: LatLng, greens: OsmGreen[], maxMeters = 10): OsmGreen | null {
+  let best: OsmGreen | null = null;
+  let bestGap = Infinity;
+  for (const g of greens) {
+    const gap = g.outline && g.outline.length >= 3
+      ? (pointInPolygon(point, g.outline) ? 0 : distanceToPolygonMeters(point, g.outline))
+      : haversineMeters(point.lat, point.lng, g.lat, g.lng);
+    if (gap < bestGap) {
+      best = g;
+      bestGap = gap;
+    }
+  }
+  return best && bestGap <= maxMeters ? best : null;
+}

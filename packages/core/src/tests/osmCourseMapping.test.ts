@@ -2,6 +2,7 @@ import fixture from './fixtures/heronLakesOsm.json';
 import meadow from './fixtures/meadowLakesOsm.json';
 import orchard from './fixtures/orchardHillsOsm.json';
 import {
+  findGreenAt,
   normalizeCourseName,
   OsmCourseElement,
   OsmGreenElement,
@@ -201,5 +202,18 @@ describe('OpenStreetMap course mapping: Orchard Hills fixture (hole 12 has a fla
     expect(new Set(m.holes.map((h) => h.greenId)).size).toBe(18);
     expect(m.warnings.some((w) => w.startsWith('Hole 12: no green outline'))).toBe(true);
     expect(m.warnings.some((w) => w.includes('already claimed'))).toBe(false);
+  });
+});
+
+describe('findGreenAt', () => {
+  const greensParsed = parseOsmGreens(orchard.greens as OsmGreenElement[]);
+  const g = greensParsed.find((x) => x.outline && x.outline.length >= 3)!;
+
+  it('returns the green whose outline contains the click', () => {
+    expect(findGreenAt({ lat: g.lat, lng: g.lng }, greensParsed)?.id).toBe(g.id);
+  });
+
+  it('returns nothing when the click is far from every green', () => {
+    expect(findGreenAt({ lat: g.lat + 0.01, lng: g.lng }, greensParsed)).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import {
   CourseMapping,
+  OsmGreen,
   OsmCourseElement,
   OsmGreenElement,
   OsmHoleElement,
@@ -61,6 +62,25 @@ out geom;`;
     }
   }
   throw new Error(`OpenStreetMap request failed (${lastStatus}). The servers may be busy; try again.`);
+}
+
+export interface CourseMappingData {
+  mappings: CourseMapping[];
+  /** Every green near the course, paired or not, so admins can assign them by hand. */
+  greens: OsmGreen[];
+}
+
+export async function fetchCourseMappingData(
+  lat: number,
+  lng: number,
+  radiusMeters?: number
+): Promise<CourseMappingData> {
+  const { holes, greens, courses, pins } = await fetchOsmGolfElements(lat, lng, radiusMeters);
+  const parsedGreens = parseOsmGreens(greens);
+  return {
+    mappings: pairHolesToGreens(parseOsmHoles(holes, parseOsmCourses(courses)), parsedGreens, parseOsmPins(pins)),
+    greens: parsedGreens,
+  };
 }
 
 export async function buildCourseMapping(
