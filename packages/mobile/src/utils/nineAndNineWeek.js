@@ -65,4 +65,15 @@ function formatPoints(v) {
   return Number.isInteger(v) ? String(v) : v.toFixed(1);
 }
 
-module.exports = { buildWeekSummary, formatPoints };
+// Season standings: highest total first; equal totals share a place and the
+// next place skips (1, 2, 2, 4).
+function rankByTotal(rows) {
+  const sorted = [...(rows || [])].sort((a, b) => Number(b.total_score) - Number(a.total_score));
+  let rank = 0;
+  return sorted.map((r, i) => {
+    if (i === 0 || Number(r.total_score) !== Number(sorted[i - 1].total_score)) rank = i + 1;
+    return { ...r, rank };
+  });
+}
+
+module.exports = { buildWeekSummary, formatPoints, rankByTotal };

@@ -1,6 +1,6 @@
 'use strict';
 
-const { buildWeekSummary, formatPoints } = require('../utils/nineAndNineWeek');
+const { buildWeekSummary, formatPoints, rankByTotal } = require('../utils/nineAndNineWeek');
 
 const entry = (id, name, division, place, net, match, divPts, weekly, status = 'played') => ({
   player_id: id,
@@ -60,5 +60,17 @@ describe('formatPoints', () => {
     expect(formatPoints(14)).toBe('14');
     expect(formatPoints(11.5)).toBe('11.5');
     expect(formatPoints(null)).toBe('–');
+  });
+});
+
+describe('rankByTotal', () => {
+  it('orders by total and shares places on ties', () => {
+    const r = rankByTotal([
+      { id: 'a', total_score: '12.5' },
+      { id: 'b', total_score: 15 },
+      { id: 'c', total_score: '12.50' },
+      { id: 'd', total_score: 9 },
+    ]);
+    expect(r.map((x) => [x.id, x.rank])).toEqual([['b', 1], ['a', 2], ['c', 2], ['d', 4]]);
   });
 });

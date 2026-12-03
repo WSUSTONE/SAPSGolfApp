@@ -16,6 +16,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import LeaderboardPlayersTab from './leaderboard/LeaderboardPlayersTab';
 import LeaderboardTeamsTab from './leaderboard/LeaderboardTeamsTab';
 import LeaderboardGamesTab from './leaderboard/LeaderboardGamesTab';
+import NineAndNineStandingsTab from './leaderboard/NineAndNineStandingsTab';
 
 // Leaderboard Screen Component
 export default function LeaderboardScreen({ navigation }) {
@@ -30,6 +31,9 @@ export default function LeaderboardScreen({ navigation }) {
   const [selectedPosition, setSelectedPosition] = useState('All');
   const [seasons, setSeasons] = useState([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState('');
+  const [standingsRefreshKey, setStandingsRefreshKey] = useState(0);
+  // 2027 "9 and 9" seasons show weekly-score standings instead of the classic tabs.
+  const isNineAndNine = seasons.find(s => s.id === selectedSeasonId)?.scoring_version === 'nine_and_nine';
   const [currentSeason, setCurrentSeason] = useState(null);
   const [showSeasonModal, setShowSeasonModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -671,6 +675,7 @@ export default function LeaderboardScreen({ navigation }) {
               refreshing={refreshing}
               onRefresh={async () => {
                 setRefreshing(true);
+                setStandingsRefreshKey(k => k + 1);
                 await Promise.all([
                   loadLeaderboard(selectedSeasonId || null),
                   loadTeamLeaderboard(selectedSeasonId || null),
@@ -700,7 +705,14 @@ export default function LeaderboardScreen({ navigation }) {
             </View>
           )}
 
-          {activeTab === 'players' ? (
+          {isNineAndNine && activeTab !== 'games' ? (
+            <NineAndNineStandingsTab
+              seasonId={selectedSeasonId}
+              view={activeTab}
+              navigation={navigation}
+              refreshKey={standingsRefreshKey}
+            />
+          ) : activeTab === 'players' ? (
             <LeaderboardPlayersTab
               currentSeason={currentSeason}
               leaderboardData={leaderboardData}

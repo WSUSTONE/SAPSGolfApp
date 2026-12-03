@@ -48,7 +48,7 @@ interface TeamTotal {
 
 const STATUS_LABEL: Record<Entry['status'], string> = {
   played: 'Played',
-  solo: 'Solo (opponent absent)',
+  solo: 'Solo',
   forfeit: 'Forfeit',
 };
 
@@ -295,11 +295,11 @@ const WeeklyResults: React.FC = () => {
                       <TableCell>Place</TableCell>
                       <TableCell>Player</TableCell>
                       <TableCell>Status</TableCell>
-                      <TableCell>Opponent</TableCell>
-                      <TableCell align="right">Gross</TableCell>
+                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Opponent</TableCell>
+                      <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>Gross</TableCell>
                       <TableCell align="right">Net</TableCell>
-                      <TableCell align="right">Match pts</TableCell>
-                      <TableCell align="right">Division pts</TableCell>
+                      <TableCell align="right">Match</TableCell>
+                      <TableCell align="right">Division</TableCell>
                       <TableCell align="right">Weekly</TableCell>
                     </TableRow>
                   </TableHead>
@@ -309,8 +309,8 @@ const WeeklyResults: React.FC = () => {
                         <TableCell>{fmt(e.division_place)}</TableCell>
                         <TableCell>{playerName(e.player_id)}</TableCell>
                         <TableCell>{STATUS_LABEL[e.status]}</TableCell>
-                        <TableCell>{playerName(e.opponent_id) || '–'}</TableCell>
-                        <TableCell align="right">{fmt(e.gross_score)}</TableCell>
+                        <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{playerName(e.opponent_id) || '–'}</TableCell>
+                        <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>{fmt(e.gross_score)}</TableCell>
                         <TableCell align="right">{fmt(e.net_score)}</TableCell>
                         <TableCell align="right">{fmt(e.match_points)}</TableCell>
                         <TableCell align="right">{fmt(e.division_points)}</TableCell>

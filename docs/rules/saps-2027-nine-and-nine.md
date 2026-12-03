@@ -17,10 +17,11 @@ A player who skips the round gets **zero** for both games.
 ## 2. Teams and divisions
 
 - **Teams:** 6 players per team. The number of teams depends on how many players sign up.
-- **Divisions:** there are always **6 divisions**. Players are split into them as evenly as possible, so each division has roughly the same number of players (sizes may differ by one). The division size follows the signups.
-- Divisions are separate from teams. A player's team and division are stored separately.
+- **Divisions:** there are always **6 divisions**, one per team position. A player's division each week is their team position (1–6) in that week's match.
+- Positions can change from week to week, but once a week's matches are set the positions, and so the divisions, are locked for that week.
+- Division size follows the number of teams (one player per team in each division).
 
-**Open:** how players are placed into divisions (by index, random, or assigned by the admin).
+**Decided (O-1):** division = the player's locked team position for the week.
 
 ## 3. Game 1 — Match play (up to 9 points)
 
@@ -88,7 +89,7 @@ A player playing alone:
 
 ## 6. Handicap index
 
-- **Every played round counts toward the index**, including solo rounds.
+- **Every played round counts toward the index.** Whether solo rounds count is a per-season admin setting (Handicaps → "Count solo rounds", off by default).
 - The index uses the player's gross score for the round, as it does today.
 - The change from 3× round weighting to a different multiplier is **not part of this change**. It is a later feature.
 
@@ -97,6 +98,11 @@ A player playing alone:
 - Each team's weekly total is the **best 4 weekly scores** of its 6 players, summed.
 - This is the same best-4-of-6 approach as last year, but applied to **weekly scores** (Game 1 + Game 2) instead of match points.
 - A player who did not play has a weekly score of 0 and only counts if fewer than 4 players played.
+
+**Season standings:**
+- **Teams:** the season total of the weekly best-4 team totals. Teams with equal totals share a place.
+- **Players:** the season total of weekly scores, with match and division points shown separately. Equal totals share a place.
+- Only finalized weeks count. An admin finalizes each week from Admin → Weekly Results.
 
 ## 8. Season configuration
 
@@ -117,11 +123,11 @@ These values live in `leagues.config` (SAPS values shown). The board can change 
 
 ## 9. Open questions
 
-- **O-1 Division placement:** by index, random, or assigned by the admin each season?
+- **O-1 Division placement (decided):** the player's locked team position for the week.
 - **O-2 Opponent no-show:** what counts as "no show" (no arrival by tee time, or no score by a deadline)? Who decides?
 - **O-3 Gimme limit scope:** solo rounds only, or all rounds?
-- **O-4 Mixed weeks:** if one player in a match plays and the other doesn't, does the player who plays get 5 points and the no-show get 0 for Game 1?
-- **O-5 Team score ties:** how are teams with equal totals ranked?
+- **O-4 Mixed weeks (decided):** the player who plays gets 5 points for Game 1; the no-show gets 0 for both games.
+- **O-5 Team score ties:** how are teams with equal totals ranked? (For now they share a place.)
 - **O-7 Forfeit points (decided for now):** points for places taken by forfeits stay unpaid, so a division with forfeits pays less than its pool. Revisit after testing the 2026 replay, since shared payouts may not split fairly.
 - **O-6 Playoffs:** do the new rules apply to playoff weeks, or only the regular season?
 
