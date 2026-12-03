@@ -76,4 +76,28 @@ function rankByTotal(rows) {
   });
 }
 
-module.exports = { buildWeekSummary, formatPoints, rankByTotal };
+// Live division board: players with scores by net to par (more holes first
+// on a tie), then not started, then forfeits. Equal net to par shares a place.
+function rankDivisionBoard(rows) {
+  const group = (r) => (r.status === 'forfeit' ? 2 : r.thru > 0 ? 0 : 1);
+  const sorted = [...(rows || [])].sort((a, b) =>
+    group(a) - group(b)
+    || Number(a.net_to_par ?? 0) - Number(b.net_to_par ?? 0)
+    || b.thru - a.thru
+    || String(a.player_name).localeCompare(String(b.player_name)));
+  let pos = 0;
+  return sorted.map((r, i) => {
+    if (group(r) !== 0) return { ...r, pos: null };
+    if (i === 0 || Number(r.net_to_par) !== Number(sorted[i - 1].net_to_par)) pos = i + 1;
+    return { ...r, pos };
+  });
+}
+
+function formatToPar(v) {
+  if (v == null) return '–';
+  const n = Number(v);
+  if (n === 0) return 'E';
+  return n > 0 ? `+${n}` : String(n);
+}
+
+module.exports = { buildWeekSummary, formatPoints, rankByTotal, rankDivisionBoard, formatToPar };

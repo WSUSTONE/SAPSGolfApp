@@ -17,6 +17,7 @@ import LeaderboardPlayersTab from './leaderboard/LeaderboardPlayersTab';
 import LeaderboardTeamsTab from './leaderboard/LeaderboardTeamsTab';
 import LeaderboardGamesTab from './leaderboard/LeaderboardGamesTab';
 import NineAndNineStandingsTab from './leaderboard/NineAndNineStandingsTab';
+import DivisionBoardTab from './leaderboard/DivisionBoardTab';
 
 // Leaderboard Screen Component
 export default function LeaderboardScreen({ navigation }) {
@@ -34,6 +35,9 @@ export default function LeaderboardScreen({ navigation }) {
   const [standingsRefreshKey, setStandingsRefreshKey] = useState(0);
   // 2027 "9 and 9" seasons show weekly-score standings instead of the classic tabs.
   const isNineAndNine = seasons.find(s => s.id === selectedSeasonId)?.scoring_version === 'nine_and_nine';
+  useEffect(() => {
+    if (!isNineAndNine && activeTab === 'week') setActiveTab('players');
+  }, [isNineAndNine, activeTab]);
   const [currentSeason, setCurrentSeason] = useState(null);
   const [showSeasonModal, setShowSeasonModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -662,6 +666,14 @@ export default function LeaderboardScreen({ navigation }) {
         >
           <Text style={[styles.tabText, activeTab === 'games' && styles.activeTabText]}>Games</Text>
         </TouchableOpacity>
+        {isNineAndNine && (
+          <TouchableOpacity
+            style={[styles.tab, activeTab === 'week' && styles.activeTab]}
+            onPress={() => setActiveTab('week')}
+          >
+            <Text style={[styles.tabText, activeTab === 'week' && styles.activeTabText]}>This Week</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Loading or Content */}
@@ -705,7 +717,13 @@ export default function LeaderboardScreen({ navigation }) {
             </View>
           )}
 
-          {isNineAndNine && activeTab !== 'games' ? (
+          {isNineAndNine && activeTab === 'week' ? (
+            <DivisionBoardTab
+              seasonId={selectedSeasonId}
+              navigation={navigation}
+              refreshKey={standingsRefreshKey}
+            />
+          ) : isNineAndNine && activeTab !== 'games' ? (
             <NineAndNineStandingsTab
               seasonId={selectedSeasonId}
               view={activeTab}
