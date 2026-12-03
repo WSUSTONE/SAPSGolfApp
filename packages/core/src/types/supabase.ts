@@ -9528,6 +9528,26 @@ export type Database = {
           tee_time: string
         }[]
       }
+      get_nine_and_nine_division_board: {
+        Args: { p_season_id: string; p_week_number: number }
+        Returns: {
+          division: number
+          division_place: number
+          division_points: number
+          finalized: boolean
+          gross: number
+          handicap: number
+          net: number
+          net_to_par: number
+          par_thru: number
+          player_id: string
+          player_name: string
+          status: string
+          team_name: string
+          thru: number
+          weekly_score: number
+        }[]
+      }
       get_nine_hole_rating_data: {
         Args: { p_course_id: string; p_nine_played: string; p_tee_id: string }
         Returns: {
