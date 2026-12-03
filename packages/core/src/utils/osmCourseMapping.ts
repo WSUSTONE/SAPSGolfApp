@@ -13,6 +13,20 @@ export interface OsmGreenElement {
   geometry?: Array<{ lat: number; lon: number }>;
 }
 
+export interface OsmPinElement {
+  type: string;
+  id: number;
+  tags?: Record<string, string>;
+  lat?: number;
+  lon?: number;
+}
+
+export interface OsmPin {
+  id: number;
+  lat: number;
+  lng: number;
+}
+
 export interface OsmCourseElement {
   type: string;
   id: number;
@@ -57,6 +71,8 @@ export interface MappedHole {
   outline: LatLng[] | null;
   teeLat: number;
   teeLng: number;
+  /** 'pin' when OpenStreetMap has only the flag for this hole (no green outline). */
+  greenSource?: 'green' | 'pin';
 }
 
 export interface CourseMapping {
@@ -66,6 +82,8 @@ export interface CourseMapping {
 }
 
 const MAX_GAP_METERS = 50;
+// A flag this close to the end of a hole line is that hole's pin.
+const PIN_MAX_METERS = 15;
 const EARTH_RADIUS_METERS = 6371000;
 export const UNNAMED_COURSE = 'Unnamed course';
 
@@ -202,10 +220,18 @@ export function parseOsmGreens(elements: OsmGreenElement[]): OsmGreen[] {
   return greens;
 }
 
+export function parseOsmPins(elements: OsmPinElement[]): OsmPin[] {
+  return elements
+    .filter((el) => el.tags?.golf === 'pin' && el.lat != null && el.lon != null)
+    .map((el) => ({ id: el.id, lat: el.lat as number, lng: el.lon as number }));
+}
+
 // Each hole's green is the green its hole line ends in, or else the green whose edge is
 // closest to the end of the line. Greens are shared across courses, so a green claimed
-// twice is reported rather than silently reused.
-export function pairHolesToGreens(holes: OsmHole[], greens: OsmGreen[]): CourseMapping[] {
+// twice is reported rather than silently reused. When no usable green is mapped (none
+// near, or the nearest belongs to another hole) but a flag (golf=pin) sits at the end of
+// the hole line, the flag is used as the green's center, without an outline.
+export function pairHolesToGreens(holes: OsmHole[], greens: OsmGreen[], pins: OsmPin[] = []): CourseMapping[] {
   const byCourse = new Map<string, CourseMapping>();
   const claimedBy = new Map<number, string>();
 
@@ -227,13 +253,44 @@ export function pairHolesToGreens(holes: OsmHole[], greens: OsmGreen[]): CourseM
     const mapping = byCourse.get(hole.course) ?? { course: hole.course, holes: [], warnings: [] };
     byCourse.set(hole.course, mapping);
 
+    const holeKey = `${hole.course} ${hole.holeNumber}`;
+    const prior = best ? claimedBy.get(best.id) : undefined;
+
+    if (!best || prior || bestGap > MAX_GAP_METERS) {
+      let pin: OsmPin | null = null;
+      let pinGap = Infinity;
+      for (const p of pins) {
+        const gap = haversineMeters(hole.endLat, hole.endLng, p.lat, p.lng);
+        if (gap < pinGap) {
+          pin = p;
+          pinGap = gap;
+        }
+      }
+      if (pin && pinGap <= PIN_MAX_METERS) {
+        mapping.warnings.push(
+          `Hole ${hole.holeNumber}: no green outline in OpenStreetMap, using the flag (no front/back distances)`
+        );
+        mapping.holes.push({
+          holeNumber: hole.holeNumber,
+          par: hole.par,
+          greenId: pin.id,
+          greenLat: pin.lat,
+          greenLng: pin.lng,
+          gapMeters: Math.round(pinGap),
+          outline: null,
+          teeLat: hole.teeLat,
+          teeLng: hole.teeLng,
+          greenSource: 'pin',
+        });
+        continue;
+      }
+    }
+
     if (!best) {
       mapping.warnings.push(`Hole ${hole.holeNumber}: no green found`);
       continue;
     }
 
-    const holeKey = `${hole.course} ${hole.holeNumber}`;
-    const prior = claimedBy.get(best.id);
     if (prior) {
       mapping.warnings.push(`Hole ${hole.holeNumber}: green already claimed by ${prior}`);
       continue;
@@ -257,6 +314,7 @@ export function pairHolesToGreens(holes: OsmHole[], greens: OsmGreen[]): CourseM
       outline: best.outline,
       teeLat: hole.teeLat,
       teeLng: hole.teeLng,
+      greenSource: 'green',
     });
   }
 

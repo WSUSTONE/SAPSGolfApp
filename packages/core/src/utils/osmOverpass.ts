@@ -3,10 +3,12 @@ import {
   OsmCourseElement,
   OsmGreenElement,
   OsmHoleElement,
+  OsmPinElement,
   pairHolesToGreens,
   parseOsmCourses,
   parseOsmGreens,
   parseOsmHoles,
+  parseOsmPins,
 } from './osmCourseMapping';
 
 // Both allow browser (CORS) requests; the main server is often busy, so fall back to the mirror.
@@ -19,6 +21,7 @@ export interface OsmFetchResult {
   holes: OsmHoleElement[];
   greens: OsmGreenElement[];
   courses: OsmCourseElement[];
+  pins: OsmPinElement[];
 }
 
 export async function fetchOsmGolfElements(
@@ -29,7 +32,8 @@ export async function fetchOsmGolfElements(
   const query = `[out:json][timeout:60];
 (way["golf"="hole"](around:${radiusMeters},${lat},${lng});
  way["golf"="green"](around:${radiusMeters},${lat},${lng});
- way["leisure"="golf_course"](around:${radiusMeters},${lat},${lng}););
+ way["leisure"="golf_course"](around:${radiusMeters},${lat},${lng});
+ node["golf"="pin"](around:${radiusMeters},${lat},${lng}););
 out geom;`;
 
   let lastStatus: number | string = 'no response';
@@ -45,11 +49,12 @@ out geom;`;
         continue;
       }
       const data = await response.json();
-      const elements: Array<OsmHoleElement & OsmGreenElement & OsmCourseElement> = data.elements ?? [];
+      const elements: Array<OsmHoleElement & OsmGreenElement & OsmCourseElement & OsmPinElement> = data.elements ?? [];
       return {
         holes: elements.filter((e) => e.tags?.golf === 'hole'),
         greens: elements.filter((e) => e.tags?.golf === 'green'),
         courses: elements.filter((e) => e.tags?.leisure === 'golf_course'),
+        pins: elements.filter((e) => e.tags?.golf === 'pin'),
       };
     } catch (e) {
       lastStatus = e instanceof Error ? e.message : String(e);
@@ -63,6 +68,10 @@ export async function buildCourseMapping(
   lng: number,
   radiusMeters?: number
 ): Promise<CourseMapping[]> {
-  const { holes, greens, courses } = await fetchOsmGolfElements(lat, lng, radiusMeters);
-  return pairHolesToGreens(parseOsmHoles(holes, parseOsmCourses(courses)), parseOsmGreens(greens));
+  const { holes, greens, courses, pins } = await fetchOsmGolfElements(lat, lng, radiusMeters);
+  return pairHolesToGreens(
+    parseOsmHoles(holes, parseOsmCourses(courses)),
+    parseOsmGreens(greens),
+    parseOsmPins(pins)
+  );
 }

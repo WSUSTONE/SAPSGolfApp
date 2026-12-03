@@ -19,9 +19,12 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { buildCourseMapping, CourseMapping } from '@saps-golf/core';
+import { buildCourseMapping, CourseMapping, MappedHole } from '@saps-golf/core';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import GreenMapPreview from './GreenMapPreview';
+
+// A hole whose green was placed by hand on the map (center only, no outline).
+type EditableHole = MappedHole & { manual?: boolean };
 
 interface GreenCourse {
   id: string;
@@ -46,6 +49,9 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
   const [selectedCourse, setSelectedCourse] = useState<string>('');
   const [savedStatus, setSavedStatus] = useState<{ count: number; status: string } | null>(null);
   const [coords, setCoords] = useState<{ latitude: number | null; longitude: number | null } | null>(null);
+  const [editedHoles, setEditedHoles] = useState<EditableHole[] | null>(null);
+  const [placeHole, setPlaceHole] = useState<number | ''>('');
+  const [newPar, setNewPar] = useState(4);
 
   useEffect(() => {
     if (!open || !course) return;
@@ -73,6 +79,45 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
   }, [open, course, supabase]);
 
   const selected = mappings.find((m) => m.course === selectedCourse) ?? null;
+
+  // Manual edits belong to the course picked in OpenStreetMap; start over when it changes.
+  useEffect(() => {
+    setEditedHoles(null);
+    setPlaceHole('');
+  }, [selectedCourse, mappings]);
+
+  const holes: EditableHole[] = [...(editedHoles ?? selected?.holes ?? [])].sort((a, b) => a.holeNumber - b.holeNumber);
+  const holeCount = Math.max(18, ...holes.map((h) => h.holeNumber));
+  const manualHoles = new Set(holes.filter((h) => h.manual).map((h) => h.holeNumber));
+  // Warnings about a hole are settled once its green has been placed by hand.
+  const warnings = (selected?.warnings ?? []).filter((w) => {
+    const n = /^Hole (\d+):/.exec(w);
+    return !(n && manualHoles.has(Number(n[1])));
+  });
+  const placingExisting = placeHole !== '' && holes.some((h) => h.holeNumber === placeHole);
+
+  const handleMapClick = (lat: number, lng: number) => {
+    if (placeHole === '' || !selected) return;
+    setEditedHoles((prev) => {
+      const base: EditableHole[] = prev ?? selected.holes;
+      const existing = base.find((h) => h.holeNumber === placeHole);
+      const placed: EditableHole = existing
+        ? { ...existing, greenLat: lat, greenLng: lng, outline: null, gapMeters: 0, manual: true }
+        : {
+            holeNumber: placeHole,
+            par: newPar,
+            greenId: 0,
+            greenLat: lat,
+            greenLng: lng,
+            gapMeters: 0,
+            outline: null,
+            teeLat: null as unknown as number,
+            teeLng: null as unknown as number,
+            manual: true,
+          };
+      return [...base.filter((h) => h.holeNumber !== placeHole), placed];
+    });
+  };
 
   const handleFetch = async () => {
     if (!course || coords?.latitude == null || coords?.longitude == null) {
@@ -110,18 +155,18 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
       setError(`Could not replace existing greens: ${deleteError.message}`);
       return;
     }
-    const rows = selected.holes.map((h) => ({
+    const rows = holes.map((h) => ({
       course_id: course.id,
       hole_number: h.holeNumber,
       par: h.par,
       green_lat: h.greenLat,
       green_lng: h.greenLng,
       green_outline: h.outline ? h.outline.map((p) => ({ lat: p.lat, lng: p.lng })) : null,
-      tee_lat: h.teeLat,
-      tee_lng: h.teeLng,
+      tee_lat: h.teeLat ?? null,
+      tee_lng: h.teeLng ?? null,
       gap_meters: h.gapMeters,
-      source_green_id: h.greenId,
-      source: 'openstreetmap',
+      source_green_id: h.manual ? null : h.greenId,
+      source: h.manual ? 'manual' : 'openstreetmap',
       status: 'pending',
     }));
     const { error: insertError } = await supabase.from('course_greens').insert(rows);
@@ -197,14 +242,51 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
 
             {selected && (
               <>
-                {selected.warnings.length > 0 && (
+                {warnings.length > 0 && (
                   <Alert severity="warning" sx={{ mb: 2 }}>
-                    {selected.warnings.map((w) => (
+                    {warnings.map((w) => (
                       <div key={w}>{w}</div>
                     ))}
                   </Alert>
                 )}
-                <GreenMapPreview holes={selected.holes} />
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} sx={{ mb: 1 }}>
+                  <TextField
+                    select
+                    size="small"
+                    label="Place green for hole"
+                    value={placeHole}
+                    onChange={(e) => setPlaceHole(e.target.value === '' ? '' : Number(e.target.value))}
+                    sx={{ minWidth: 200 }}
+                  >
+                    <MenuItem value="">Off (view only)</MenuItem>
+                    {Array.from({ length: holeCount }, (_, i) => i + 1).map((n) => (
+                      <MenuItem key={n} value={n}>
+                        Hole {n}{holes.some((h) => h.holeNumber === n) ? '' : ' (missing)'}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  {placeHole !== '' && !placingExisting && (
+                    <TextField
+                      size="small"
+                      type="number"
+                      label="Par"
+                      value={newPar}
+                      onChange={(e) => setNewPar(Math.min(6, Math.max(3, Number(e.target.value) || 4)))}
+                      sx={{ width: 90 }}
+                    />
+                  )}
+                  <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+                    {placeHole === ''
+                      ? 'To fix a green, pick its hole and click the middle of the green on the map.'
+                      : `Click the middle of hole ${placeHole}'s green. Placed greens have no outline, so only middle distances show.`}
+                  </Typography>
+                  {editedHoles && (
+                    <Button size="small" onClick={() => setEditedHoles(null)}>
+                      Undo manual changes
+                    </Button>
+                  )}
+                </Stack>
+                <GreenMapPreview holes={holes} onMapClick={placeHole === '' ? undefined : handleMapClick} />
                 <Box sx={{ maxHeight: 360, overflow: 'auto' }}>
                   <Table size="small" stickyHeader>
                     <TableHead>
@@ -213,11 +295,12 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
                         <TableCell>Par</TableCell>
                         <TableCell>Green</TableCell>
                         <TableCell>Gap (m)</TableCell>
+                        <TableCell>Source</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {selected.holes.map((h) => (
-                        <TableRow key={h.holeNumber}>
+                      {holes.map((h) => (
+                        <TableRow key={h.holeNumber} selected={h.holeNumber === placeHole}>
                           <TableCell>{h.holeNumber}</TableCell>
                           <TableCell>{h.par}</TableCell>
                           <TableCell>
@@ -229,6 +312,15 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
                               label={h.gapMeters}
                               color={h.gapMeters > 25 ? 'warning' : 'default'}
                             />
+                          </TableCell>
+                          <TableCell>
+                            {h.manual ? (
+                              <Chip size="small" color="info" label="Placed by hand" />
+                            ) : h.greenSource === 'pin' ? (
+                              <Chip size="small" label="Flag only" />
+                            ) : (
+                              'Green outline'
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}
