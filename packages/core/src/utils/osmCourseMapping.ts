@@ -145,8 +145,9 @@ export function parseOsmCourses(elements: OsmCourseElement[]): OsmCourseArea[] {
   return courses;
 }
 
-// A hole belongs to the course named on the hole itself; unnamed holes (most OpenStreetMap
-// courses) belong to the smallest named golf course area that contains the hole's midpoint.
+// A hole belongs to the course named on the hole itself (golf:course:name, the OpenStreetMap
+// tag multi-course resorts use, or name); unnamed holes (most OpenStreetMap courses) belong
+// to the smallest named golf course area that contains the hole's midpoint.
 export function parseOsmHoles(elements: OsmHoleElement[], courses: OsmCourseArea[] = []): OsmHole[] {
   const holes: OsmHole[] = [];
   const byArea = [...courses].sort((a, b) => polygonArea(a.outline) - polygonArea(b.outline));
@@ -160,7 +161,8 @@ export function parseOsmHoles(elements: OsmHoleElement[], courses: OsmCourseArea
     const par = Number(tags.par);
     if (!Number.isInteger(holeNumber) || !Number.isInteger(par)) continue;
 
-    let course = tags.name ? normalizeCourseName(tags.name) : '';
+    const taggedName = tags['golf:course:name'] || tags.name;
+    let course = taggedName ? normalizeCourseName(taggedName) : '';
     if (!course) {
       const mid = geometry[Math.floor(geometry.length / 2)];
       const midPoint = { lat: mid.lat, lng: mid.lon };
