@@ -412,7 +412,8 @@ export function calculateHolePoints(player1NetScore: number, player2NetScore: nu
 export function calculateTotalPoints(
   holePoints: Array<{ player1Points: number, player2Points: number }>,
   player1TotalNet: number,
-  player2TotalNet: number
+  player2TotalNet: number,
+  lowNetBonus = true
 ): { player1Points: number, player2Points: number } {
   // Sum hole points
   const holePointsSum = holePoints.reduce(
@@ -425,7 +426,8 @@ export function calculateTotalPoints(
 
   // Add 3 points for overall low net
   // If both players haven't completed the round, don't award overall points
-  if (player1TotalNet === 0 || player2TotalNet === 0) {
+  // 9 and 9 seasons score hole points only (see matchPointRules).
+  if (!lowNetBonus || player1TotalNet === 0 || player2TotalNet === 0) {
     return holePointsSum;
   }
 

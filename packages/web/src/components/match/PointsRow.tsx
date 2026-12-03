@@ -13,6 +13,8 @@ interface PointsRowProps {
   isPlayerRow: boolean; // true for player, false for opponent
   /** For completed matches, show the authoritative stored total instead of recalculating. */
   storedTotal?: number | null;
+  /** Classic seasons add 3 for low net; 9 and 9 seasons score hole points only. */
+  lowNetBonus?: boolean;
 }
 
 export const PointsRow: React.FC<PointsRowProps> = ({
@@ -24,6 +26,7 @@ export const PointsRow: React.FC<PointsRowProps> = ({
   holes: _holes,
   isPlayerRow,
   storedTotal,
+  lowNetBonus = true,
 }) => {
   const getStrokeCount = (holeNumber: number, strokeHoles: number[] | Set<number>): number => {
     if (strokeHoles instanceof Set) {
@@ -67,8 +70,8 @@ export const PointsRow: React.FC<PointsRowProps> = ({
       }
     }
     
-    // Calculate total match points using the proper function (includes 3-point bonus)
-    const totalPoints = calculateTotalPoints(holePointsArray, playerNetTotal, opponentNetTotal);
+    // Total match points (with the 3-point low-net bonus in classic seasons)
+    const totalPoints = calculateTotalPoints(holePointsArray, playerNetTotal, opponentNetTotal, lowNetBonus);
     return isPlayerRow ? totalPoints.player1Points : totalPoints.player2Points;
   };
 
