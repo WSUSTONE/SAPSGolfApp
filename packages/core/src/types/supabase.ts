@@ -170,6 +170,20 @@ export type Database = {
             foreignKeyName: "best_ball_matchups_away_team_id_fkey"
             columns: ["away_team_id"]
             isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "best_ball_matchups_away_team_id_fkey"
+            columns: ["away_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "best_ball_matchups_away_team_id_fkey"
+            columns: ["away_team_id"]
+            isOneToOne: false
             referencedRelation: "nine_and_nine_team_week_totals"
             referencedColumns: ["team_id"]
           },
@@ -227,6 +241,20 @@ export type Database = {
             columns: ["away_team_id"]
             isOneToOne: false
             referencedRelation: "teams_with_players_view"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "best_ball_matchups_home_team_id_fkey"
+            columns: ["home_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "best_ball_matchups_home_team_id_fkey"
+            columns: ["home_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
             referencedColumns: ["team_id"]
           },
           {
@@ -802,6 +830,20 @@ export type Database = {
             foreignKeyName: "draft_picks_team_id_fkey"
             columns: ["team_id"]
             isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "draft_picks_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "draft_picks_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
             referencedRelation: "nine_and_nine_team_week_totals"
             referencedColumns: ["team_id"]
           },
@@ -957,6 +999,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "unlinked_players"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "draft_queue_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "draft_queue_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
           },
           {
             foreignKeyName: "draft_queue_team_id_fkey"
@@ -1796,6 +1852,20 @@ export type Database = {
             foreignKeyName: "matches_away_team_id_fkey"
             columns: ["away_team_id"]
             isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_away_team_id_fkey"
+            columns: ["away_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_away_team_id_fkey"
+            columns: ["away_team_id"]
+            isOneToOne: false
             referencedRelation: "nine_and_nine_team_week_totals"
             referencedColumns: ["team_id"]
           },
@@ -1861,6 +1931,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "courses"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_home_team_id_fkey"
+            columns: ["home_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_home_team_id_fkey"
+            columns: ["home_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
           },
           {
             foreignKeyName: "matches_home_team_id_fkey"
@@ -2851,6 +2935,20 @@ export type Database = {
             foreignKeyName: "player_season_recap_team_id_fkey"
             columns: ["team_id"]
             isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "player_season_recap_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "player_season_recap_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
             referencedRelation: "nine_and_nine_team_week_totals"
             referencedColumns: ["team_id"]
           },
@@ -3009,6 +3107,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "team_standings"
             referencedColumns: ["season_id"]
+          },
+          {
+            foreignKeyName: "player_season_statistics_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "player_season_statistics_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
           },
           {
             foreignKeyName: "player_season_statistics_team_id_fkey"
@@ -3413,6 +3525,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "team_standings"
             referencedColumns: ["season_id"]
+          },
+          {
+            foreignKeyName: "playoff_seed_overrides_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "playoff_seed_overrides_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
           },
           {
             foreignKeyName: "playoff_seed_overrides_team_id_fkey"
@@ -4080,6 +4206,20 @@ export type Database = {
             foreignKeyName: "team_players_team_id_fkey"
             columns: ["team_id"]
             isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "team_players_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "team_players_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
             referencedRelation: "nine_and_nine_team_week_totals"
             referencedColumns: ["team_id"]
           },
@@ -4225,6 +4365,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "team_standings"
             referencedColumns: ["season_id"]
+          },
+          {
+            foreignKeyName: "team_season_recap_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "team_season_recap_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
           },
           {
             foreignKeyName: "team_season_recap_team_id_fkey"
@@ -6894,6 +7048,20 @@ export type Database = {
             foreignKeyName: "matches_away_team_id_fkey"
             columns: ["away_team_id"]
             isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_away_team_id_fkey"
+            columns: ["away_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_away_team_id_fkey"
+            columns: ["away_team_id"]
+            isOneToOne: false
             referencedRelation: "nine_and_nine_team_week_totals"
             referencedColumns: ["team_id"]
           },
@@ -6959,6 +7127,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "courses"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_home_team_id_fkey"
+            columns: ["home_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_home_team_id_fkey"
+            columns: ["home_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
           },
           {
             foreignKeyName: "matches_home_team_id_fkey"
@@ -7113,6 +7295,97 @@ export type Database = {
           player_name: string | null
         }
         Relationships: []
+      }
+      nine_and_nine_player_season_standings: {
+        Row: {
+          avg_weekly_score: number | null
+          best_weekly_score: number | null
+          division_points: number | null
+          division_wins: number | null
+          forfeits: number | null
+          match_points: number | null
+          player_id: string | null
+          player_name: string | null
+          position: number | null
+          rounds_played: number | null
+          season_id: string | null
+          team_id: string | null
+          team_name: string | null
+          total_score: number | null
+          weeks: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_round_entries_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "player_round_entries_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_round_entries_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "player_round_entries_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "unlinked_players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_round_entries_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "seasons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_round_entries_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "team_standings"
+            referencedColumns: ["season_id"]
+          },
+        ]
+      }
+      nine_and_nine_team_season_standings: {
+        Row: {
+          avg_weekly_total: number | null
+          best_weekly_total: number | null
+          season_id: string | null
+          team_id: string | null
+          team_name: string | null
+          total_score: number | null
+          week_wins: number | null
+          weeks: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teams_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "seasons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teams_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "team_standings"
+            referencedColumns: ["season_id"]
+          },
+        ]
       }
       nine_and_nine_team_week_totals: {
         Row: {

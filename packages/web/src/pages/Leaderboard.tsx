@@ -4,6 +4,7 @@ import { useSupabase } from '../contexts/SupabaseContext';
 import { useServiceFactory } from '../hooks/useServiceFactory';
 import { PlayerLink } from '../components/PlayerLink';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import NineAndNineStandings from '../components/leaderboard/NineAndNineStandings';
 import { LeaderboardService } from '@saps-golf/core';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { Season, PlayerLeaderboardEntry, TeamLeaderboardEntry, PlayerPotGameEntry, PlayerPotGameWeekEntry } from '@saps-golf/core';
@@ -104,6 +105,8 @@ const Leaderboard: React.FC = () => {
   const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
   const [allSeasons, setAllSeasons] = useState<Season[]>([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState<string>('');
+  // 2027 "9 and 9" seasons show weekly-score standings instead of the classic tables.
+  const isNineAndNine = allSeasons.find(s => s.id === selectedSeasonId)?.scoring_version === 'nine_and_nine';
   const logLeaderboard = useDebugLogger('teams', 'LeaderboardPage');
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -601,6 +604,9 @@ const Leaderboard: React.FC = () => {
       {currentSeason?.season_type === 'individual' && tabValue === 2 && (() => { setTabValue(0); return null; })()}
 
       <TabPanel value={tabValue} index={0}>
+      {isNineAndNine && selectedSeasonId ? (
+        <NineAndNineStandings seasonId={selectedSeasonId} view="players" />
+      ) : (<>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: { xs: 1, sm: 2 } }}>
           <TextField label="Search Players" variant="outlined" size="small" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} sx={{ flexGrow: 1, minWidth: { xs: '100%', sm: '200px' } }} />
           {currentSeason?.season_type !== 'individual' && (
@@ -703,6 +709,7 @@ const Leaderboard: React.FC = () => {
             </TableBody>
           </Table>
         </TableContainer>
+      </>)}
       </TabPanel>
 
       <TabPanel value={tabValue} index={1}>
@@ -859,6 +866,9 @@ const Leaderboard: React.FC = () => {
 
       {currentSeason?.season_type !== 'individual' && (
         <TabPanel value={tabValue} index={2}>
+        {isNineAndNine && selectedSeasonId ? (
+          <NineAndNineStandings seasonId={selectedSeasonId} view="teams" />
+        ) : (<>
         {/* Split Season Banner — minimal one-liner */}
         {currentSeason?.split_week_number && (() => {
           const split = currentSeason.split_week_number;
@@ -969,6 +979,7 @@ const Leaderboard: React.FC = () => {
             </TableBody>
           </Table>
         </TableContainer>
+        </>)}
       </TabPanel>
       )}
     </Box>
