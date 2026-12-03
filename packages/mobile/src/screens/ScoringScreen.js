@@ -24,7 +24,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import { useAuth } from '../contexts/AuthContext';
 import ScorecardPhoto from '../components/golf/ScorecardPhoto';
-const { computeMatchResult, buildFinishTotals } = require('../utils/scoringUtils');
+const { computeMatchResult, buildFinishTotals, holeAdvanceAction, HOLE_ADVANCE_DELAY_MS } = require('../utils/scoringUtils');
 import { useSeasonScoring } from '../hooks/useSeasonScoring';
 
 const makeStyles = (colors) => StyleSheet.create({
@@ -215,6 +215,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   // editing hole 3 then hole 5 within 400ms doesn't silently drop hole 3.
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const saveTimersRef = React.useRef(new Map());   // holeKey → timer id
+  const advanceTimerRef = React.useRef(null);       // pending auto-advance: { timer, holeIndex }
   const pendingSavesRef = React.useRef(new Map()); // holeKey → {holeNumber,playerId,strokes,isPlayer}
   // Offline queue state
   const [isOnline, setIsOnline] = useState(true);
@@ -853,13 +854,26 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
 
   const handleScoreChange = async (holeNumber, playerId, strokes) => {
     try {
-      const completesHole =
-        strokes > 0 &&
-        holeNumber === currentHole?.number &&
-        !isHoleComplete(holeNumber) &&
-        isHoleComplete(holeNumber, { playerId, strokes });
-      if (completesHole && currentHoleIndex < holes.length - 1) {
-        setCurrentHoleIndex(currentHoleIndex + 1);
+      // Move to the next hole once the current hole is complete and the
+      // scorer has stopped adjusting it for a moment.
+      if (holeNumber === currentHole?.number && currentHoleIndex < holes.length - 1) {
+        const pending = advanceTimerRef.current?.holeIndex === currentHoleIndex;
+        const action = holeAdvanceAction({
+          wasComplete: isHoleComplete(holeNumber),
+          isComplete: isHoleComplete(holeNumber, { playerId, strokes }),
+          pending,
+        });
+        if (action !== 'none') cancelPendingAdvance();
+        if (action === 'schedule') {
+          const holeIndex = currentHoleIndex;
+          advanceTimerRef.current = {
+            holeIndex,
+            timer: setTimeout(() => {
+              advanceTimerRef.current = null;
+              setCurrentHoleIndex(i => (i === holeIndex ? i + 1 : i));
+            }, HOLE_ADVANCE_DELAY_MS),
+          };
+        }
       }
 
       // Update local state immediately for responsive UI
@@ -929,13 +943,25 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     } catch {}
   };
 
+  const cancelPendingAdvance = () => {
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current.timer);
+      advanceTimerRef.current = null;
+    }
+  };
+
+  // Don't leave an advance timer running after the screen closes.
+  useEffect(() => () => cancelPendingAdvance(), []);
+
   const handleNextHole = () => {
+    cancelPendingAdvance();
     if (currentHoleIndex < holes.length - 1) {
       setCurrentHoleIndex(currentHoleIndex + 1);
     }
   };
 
   const handlePreviousHole = () => {
+    cancelPendingAdvance();
     if (currentHoleIndex > 0) {
       setCurrentHoleIndex(currentHoleIndex - 1);
     }
