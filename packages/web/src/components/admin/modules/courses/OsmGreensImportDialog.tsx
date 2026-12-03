@@ -19,11 +19,12 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { buildCourseMapping, CourseMapping, MappedHole } from '@saps-golf/core';
+import { fetchCourseMappingData, findGreenAt, CourseMapping, MappedHole, OsmGreen } from '@saps-golf/core';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import GreenMapPreview from './GreenMapPreview';
 
-// A hole whose green was placed by hand on the map (center only, no outline).
+// A hole whose green was assigned by hand: an OpenStreetMap green clicked on the map
+// (outline kept), or a point placed where no green is drawn (center only).
 type EditableHole = MappedHole & { manual?: boolean };
 
 interface GreenCourse {
@@ -52,12 +53,29 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
   const [editedHoles, setEditedHoles] = useState<EditableHole[] | null>(null);
   const [placeHole, setPlaceHole] = useState<number | ''>('');
   const [newPar, setNewPar] = useState(4);
+  const [osmGreens, setOsmGreens] = useState<OsmGreen[]>([]);
+  const [coursePars, setCoursePars] = useState<Record<number, number>>({});
+  const [greensOnly, setGreensOnly] = useState(false);
 
   useEffect(() => {
     if (!open || !course) return;
     setMappings([]);
     setSelectedCourse('');
     setError(null);
+    setOsmGreens([]);
+    setGreensOnly(false);
+    // Pars from the course's tee data, for holes OpenStreetMap doesn't number.
+    supabase
+      .from('course_data')
+      .select('hole_number, par')
+      .eq('course_id', course.id)
+      .then(({ data }) => {
+        const pars: Record<number, number> = {};
+        ((data ?? []) as { hole_number: number; par: number | null }[]).forEach((r) => {
+          if (r.par != null && pars[r.hole_number] == null) pars[r.hole_number] = r.par;
+        });
+        setCoursePars(pars);
+      });
     supabase
       .from('courses')
       .select('latitude, longitude')
@@ -83,8 +101,9 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
   // Manual edits belong to the course picked in OpenStreetMap; start over when it changes.
   useEffect(() => {
     setEditedHoles(null);
-    setPlaceHole('');
-  }, [selectedCourse, mappings]);
+    // A greens-only course starts assigning at hole 1.
+    setPlaceHole(greensOnly ? 1 : '');
+  }, [selectedCourse, mappings, greensOnly]);
 
   const holes: EditableHole[] = [...(editedHoles ?? selected?.holes ?? [])].sort((a, b) => a.holeNumber - b.holeNumber);
   const holeCount = Math.max(18, ...holes.map((h) => h.holeNumber));
@@ -95,28 +114,38 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
     return !(n && manualHoles.has(Number(n[1])));
   });
   const placingExisting = placeHole !== '' && holes.some((h) => h.holeNumber === placeHole);
+  const usedGreenIds = new Set(holes.filter((h) => h.outline).map((h) => h.greenId));
+  const otherGreens = osmGreens.filter((g) => !usedGreenIds.has(g.id));
 
+  // Clicking a drawn green assigns it to the picked hole (outline kept; a green can
+  // only belong to one hole). Clicking elsewhere places a center point. Then the
+  // picker moves on to the next hole, so a course can be assigned in order.
   const handleMapClick = (lat: number, lng: number) => {
     if (placeHole === '' || !selected) return;
+    const green = findGreenAt({ lat, lng }, osmGreens);
     setEditedHoles((prev) => {
       const base: EditableHole[] = prev ?? selected.holes;
       const existing = base.find((h) => h.holeNumber === placeHole);
+      const spot = green
+        ? { greenId: green.id, greenLat: green.lat, greenLng: green.lng, outline: green.outline }
+        : { greenId: 0, greenLat: lat, greenLng: lng, outline: null };
       const placed: EditableHole = existing
-        ? { ...existing, greenLat: lat, greenLng: lng, outline: null, gapMeters: 0, manual: true }
+        ? { ...existing, ...spot, gapMeters: 0, manual: true }
         : {
             holeNumber: placeHole,
-            par: newPar,
-            greenId: 0,
-            greenLat: lat,
-            greenLng: lng,
+            par: coursePars[placeHole] ?? newPar,
+            ...spot,
             gapMeters: 0,
-            outline: null,
             teeLat: null as unknown as number,
             teeLng: null as unknown as number,
             manual: true,
           };
-      return [...base.filter((h) => h.holeNumber !== placeHole), placed];
+      return [
+        ...base.filter((h) => h.holeNumber !== placeHole && !(green && h.outline && h.greenId === green.id)),
+        placed,
+      ];
     });
+    setPlaceHole((n) => (n !== '' && n < holeCount ? n + 1 : ''));
   };
 
   const handleFetch = async () => {
@@ -127,7 +156,12 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
     setLoading(true);
     setError(null);
     try {
-      const result = await buildCourseMapping(coords.latitude, coords.longitude);
+      const data = await fetchCourseMappingData(coords.latitude, coords.longitude);
+      setOsmGreens(data.greens);
+      // Greens drawn but no numbered holes: start an empty card to assign greens to.
+      const noHoles = data.mappings.length === 0 && data.greens.length > 0;
+      setGreensOnly(noHoles);
+      const result = noHoles ? [{ course: course.name, holes: [], warnings: [] }] : data.mappings;
       setMappings(result);
       const simplify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
       const best =
@@ -137,7 +171,7 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
           return ours.includes(theirs) || theirs.includes(ours);
         }) ?? result[0];
       setSelectedCourse(best?.course ?? '');
-      if (result.length === 0) setError('No golf holes found near this course in OpenStreetMap.');
+      if (result.length === 0) setError('No golf holes or greens found near this course in OpenStreetMap.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'OpenStreetMap request failed.');
     } finally {
@@ -165,7 +199,7 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
       tee_lat: h.teeLat ?? null,
       tee_lng: h.teeLng ?? null,
       gap_meters: h.gapMeters,
-      source_green_id: h.manual ? null : h.greenId,
+      source_green_id: h.greenId || null,
       source: h.manual ? 'manual' : 'openstreetmap',
       status: 'pending',
     }));
@@ -242,6 +276,12 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
 
             {selected && (
               <>
+                {greensOnly && (
+                  <Alert severity="info" sx={{ mb: 2 }}>
+                    OpenStreetMap has {osmGreens.length} greens here but no numbered holes. Starting at hole 1,
+                    click each hole&apos;s green on the map; the picker moves to the next hole after each click.
+                  </Alert>
+                )}
                 {warnings.length > 0 && (
                   <Alert severity="warning" sx={{ mb: 2 }}>
                     {warnings.map((w) => (
@@ -265,7 +305,7 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
                       </MenuItem>
                     ))}
                   </TextField>
-                  {placeHole !== '' && !placingExisting && (
+                  {placeHole !== '' && !placingExisting && coursePars[placeHole] == null && (
                     <TextField
                       size="small"
                       type="number"
@@ -277,8 +317,8 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
                   )}
                   <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
                     {placeHole === ''
-                      ? 'To fix a green, pick its hole and click the middle of the green on the map.'
-                      : `Click the middle of hole ${placeHole}'s green. Placed greens have no outline, so only middle distances show.`}
+                      ? 'To fix or add a green, pick its hole, then click its green on the map.'
+                      : `Click hole ${placeHole}'s green. Clicking a drawn green keeps its outline; clicking anywhere else places a point (middle distance only).`}
                   </Typography>
                   {editedHoles && (
                     <Button size="small" onClick={() => setEditedHoles(null)}>
@@ -286,7 +326,12 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
                     </Button>
                   )}
                 </Stack>
-                <GreenMapPreview holes={holes} onMapClick={placeHole === '' ? undefined : handleMapClick} />
+                <GreenMapPreview
+                  holes={holes}
+                  otherGreens={otherGreens}
+                  fitKey={selectedCourse}
+                  onMapClick={placeHole === '' ? undefined : handleMapClick}
+                />
                 <Box sx={{ maxHeight: 360, overflow: 'auto' }}>
                   <Table size="small" stickyHeader>
                     <TableHead>
@@ -315,7 +360,7 @@ const OsmGreensImportDialog: React.FC<OsmGreensImportDialogProps> = ({ open, cou
                           </TableCell>
                           <TableCell>
                             {h.manual ? (
-                              <Chip size="small" color="info" label="Placed by hand" />
+                              <Chip size="small" color="info" label={h.outline ? 'Assigned by hand' : 'Placed by hand'} />
                             ) : h.greenSource === 'pin' ? (
                               <Chip size="small" label="Flag only" />
                             ) : (
