@@ -39,6 +39,7 @@ import Alert from '@mui/material/Alert';
 import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
+import { useMatchPointRules } from '../hooks/useMatchPointRules';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import TeeBadge from '../components/match/TeeBadge';
 import PositionBadge from '../components/match/PositionBadge';
@@ -93,6 +94,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
 }) => {
   const [absentConfirm, setAbsentConfirm] = useState<AbsentConfirm | null>(null);
   const [absentProcessing, setAbsentProcessing] = useState(false);
+  const pointRules = useMatchPointRules({ seasonId: match?.season_id ?? null, matchId: match?.id ?? null });
   const [absentError, setAbsentError] = useState<string | null>(null);
   const navigate = useNavigate();
   const logMatches = useDebugLogger('matches', 'HeadToHeadTable');
@@ -503,7 +505,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
           ) : (
             <>
               Mark <strong>{absentConfirm?.name}</strong> as absent for this match?
-              Their opponent will receive <strong>8 points</strong> immediately.
+              Their opponent will receive <strong>{pointRules.absentPoints} points</strong> immediately.
               The match will remain open so the present player can enter their score.
             </>
           )}

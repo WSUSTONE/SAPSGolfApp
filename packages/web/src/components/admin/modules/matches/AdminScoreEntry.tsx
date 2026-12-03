@@ -53,6 +53,8 @@ import AdminHero from '../../common/AdminHero';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import { useMatchPointRules } from '../../../../hooks/useMatchPointRules';
+import { CLASSIC_MATCH_POINT_RULES, MatchPointRules } from '@saps-golf/core';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { RookieChip } from '../../../../components/RookieChip';
 
@@ -79,9 +81,11 @@ interface AuditIssue {
   severity: 'error' | 'warning';
 }
 
-const isValidPoints = (v: number) => v >= 0 && v <= 12 && (v * 2) % 1 === 0; // 0–12 in 0.5 increments
+const isValidPoints = (v: number, max: number) => v >= 0 && v <= max && (v * 2) % 1 === 0; // 0–max in 0.5 increments
 
-function auditRows(rows: any[], nameMap: Map<string, string>): AuditIssue[] {
+// Point checks follow the season's rules: classic 12 per match (8 for an absent
+// opponent), 9 and 9 is 9 per match (5 for an absent opponent).
+function auditRows(rows: any[], nameMap: Map<string, string>, rules: MatchPointRules = CLASSIC_MATCH_POINT_RULES): AuditIssue[] {
   const issues: AuditIssue[] = [];
 
   const name = (id: string) => nameMap.get(id) ?? id?.slice(0, 8) ?? '?';
@@ -101,13 +105,13 @@ function auditRows(rows: any[], nameMap: Map<string, string>): AuditIssue[] {
       const pPts = Number(r.points ?? 0);
       const oPts = Number(r.opponent_points ?? 0);
 
-      if (!isValidPoints(pPts))
-        add(`${pName} has invalid points value: ${pPts} (must be 0–12 in 0.5 increments)`, 'error');
-      if (!isValidPoints(oPts))
-        add(`${oName} has invalid points value: ${oPts} (must be 0–12 in 0.5 increments)`, 'error');
+      if (!isValidPoints(pPts, rules.maxPoints))
+        add(`${pName} has invalid points value: ${pPts} (must be 0–${rules.maxPoints} in 0.5 increments)`, 'error');
+      if (!isValidPoints(oPts, rules.maxPoints))
+        add(`${oName} has invalid points value: ${oPts} (must be 0–${rules.maxPoints} in 0.5 increments)`, 'error');
 
-      // ── Points-sum check (rule: both present=12, one absent=8, both absent=0) ──
-      const expectedSum = (pAbsent && oAbsent) ? 0 : (pAbsent || oAbsent) ? 8 : 12;
+      // ── Points-sum check (both present = playedTotal, one absent = absentPoints, both absent = 0) ──
+      const expectedSum = (pAbsent && oAbsent) ? 0 : (pAbsent || oAbsent) ? rules.absentPoints : rules.playedTotal;
       const actualSum = Math.round((pPts + oPts) * 2) / 2; // round to nearest 0.5
       if (Math.abs(actualSum - expectedSum) > 0.01)
         add(`Points don't sum to ${expectedSum} (${pPts} + ${oPts} = ${actualSum})`, 'error');
@@ -130,16 +134,16 @@ function auditRows(rows: any[], nameMap: Map<string, string>): AuditIssue[] {
           add(`${pName} is absent but has a non-zero gross score (${r.gross_score})`, 'error');
         if (pPts !== 0)
           add(`${pName} is absent but has ${pPts} points (expected 0)`, 'error');
-        if (oPts !== 8)
-          add(`${oName} should have 8 points for ${pName}'s absence, has ${oPts}`, 'error');
+        if (oPts !== rules.absentPoints)
+          add(`${oName} should have ${rules.absentPoints} points for ${pName}'s absence, has ${oPts}`, 'error');
       }
       if (oAbsent && !pAbsent) {
         if (Number(r.opponent_gross_score ?? 0) !== 0)
           add(`${oName} is absent but has a non-zero gross score (${r.opponent_gross_score})`, 'error');
         if (oPts !== 0)
           add(`${oName} is absent but has ${oPts} points (expected 0)`, 'error');
-        if (pPts !== 8)
-          add(`${pName} should have 8 points for ${oName}'s absence, has ${pPts}`, 'error');
+        if (pPts !== rules.absentPoints)
+          add(`${pName} should have ${rules.absentPoints} points for ${oName}'s absence, has ${pPts}`, 'error');
       }
       if (pAbsent && oAbsent) {
         if (pPts !== 0 || oPts !== 0)
@@ -279,6 +283,7 @@ const AdminScoreEntry: React.FC = () => {
   const location = useLocation();
 
   const [selectedSeason, setSelectedSeason] = useState<string>('');
+  const pointRules = useMatchPointRules({ seasonId: selectedSeason || null });
   // Initialised to 1 then updated to the current week of the active season
   // once seasons load (unless we're returning from a scorecard with location state).
   const [selectedWeek, setSelectedWeek] = useState<number>(
@@ -470,7 +475,7 @@ const AdminScoreEntry: React.FC = () => {
         if (r.opponent_id) nameMap.set(r.opponent_id, r.opponent_name);
       }
 
-      const issues = auditRows(merged, nameMap);
+      const issues = auditRows(merged, nameMap, pointRules);
       setAuditIssues(issues);
       setAuditExpanded(true); // auto-expand to show results
     } catch (err: any) {
@@ -777,7 +782,7 @@ const AdminScoreEntry: React.FC = () => {
         ) : (
           <DialogContentText>
             Mark <strong>{absentConfirm?.name}</strong> as absent?
-            Their opponent will receive 8 points and this match will be completed.
+            Their opponent will receive {pointRules.absentPoints} points and this match will be completed.
           </DialogContentText>
         )}
         {!absentConfirm?.isUnmark && absentConfirm?.isCompleted && (

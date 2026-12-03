@@ -58,3 +58,33 @@ export function readNineAndNineConfig(leagueConfig: unknown): NineAndNineConfig 
     gimmeLimitFeet: num(s.gimmeLimitFeet, d.gimmeLimitFeet),
   };
 }
+
+/** Match-play numbers that differ between classic SAPS seasons and 9 and 9. */
+export interface MatchPointRules {
+  /** Classic adds 3 to the lower net total (1.5 each on a tie); 9 and 9 does not. */
+  lowNetBonus: boolean;
+  /** Points for the player whose opponent is absent. */
+  absentPoints: number;
+  /** Points the two players share when both play (holes, plus the bonus in classic). */
+  playedTotal: number;
+  /** Most points one player can earn in a match. */
+  maxPoints: number;
+}
+
+export const CLASSIC_MATCH_POINT_RULES: MatchPointRules = {
+  lowNetBonus: true,
+  absentPoints: 8,
+  playedTotal: 12,
+  maxPoints: 12,
+};
+
+export function matchPointRules(scoringVersion?: string | null, leagueConfig?: unknown): MatchPointRules {
+  if (scoringVersion !== 'nine_and_nine') return CLASSIC_MATCH_POINT_RULES;
+  const c = readNineAndNineConfig(leagueConfig);
+  return {
+    lowNetBonus: false,
+    absentPoints: c.noShowMatchPoints,
+    playedTotal: c.gameMaxPoints,
+    maxPoints: c.gameMaxPoints,
+  };
+}

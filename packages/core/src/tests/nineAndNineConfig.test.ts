@@ -44,3 +44,28 @@ describe('readNineAndNineConfig', () => {
     expect(readNineAndNineConfig({ scoring: seedScoring })).toEqual(seedScoring);
   });
 });
+
+describe('matchPointRules', () => {
+  const { matchPointRules, CLASSIC_MATCH_POINT_RULES } = require('../utils/nineAndNine/config');
+
+  it('keeps classic numbers for classic or unknown seasons', () => {
+    expect(matchPointRules('classic')).toEqual(CLASSIC_MATCH_POINT_RULES);
+    expect(matchPointRules(undefined)).toEqual({ lowNetBonus: true, absentPoints: 8, playedTotal: 12, maxPoints: 12 });
+  });
+
+  it('uses the league scoring config for 9 and 9', () => {
+    expect(matchPointRules('nine_and_nine', { scoring: { noShowMatchPoints: 5, gameMaxPoints: 9 } }))
+      .toEqual({ lowNetBonus: false, absentPoints: 5, playedTotal: 9, maxPoints: 9 });
+    expect(matchPointRules('nine_and_nine', null)).toEqual({ lowNetBonus: false, absentPoints: 5, playedTotal: 9, maxPoints: 9 });
+  });
+});
+
+describe('calculateTotalPoints without the low-net bonus', () => {
+  const { calculateTotalPoints } = require('../utils/scoreCalculations');
+  const holes = [{ player1Points: 1, player2Points: 0 }, { player1Points: 0.5, player2Points: 0.5 }];
+
+  it('adds the bonus by default and leaves it out when asked', () => {
+    expect(calculateTotalPoints(holes, 35, 38)).toEqual({ player1Points: 4.5, player2Points: 0.5 });
+    expect(calculateTotalPoints(holes, 35, 38, false)).toEqual({ player1Points: 1.5, player2Points: 0.5 });
+  });
+});

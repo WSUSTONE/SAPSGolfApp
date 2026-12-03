@@ -31,6 +31,7 @@ import { ScoreRow } from './ScoreRow';
 import { PointsRow } from './PointsRow';
 import { ScorecardUpload } from './ScorecardUpload';
 import { usePlayerMatchData } from './hooks/usePlayerMatchData';
+import { useMatchPointRules } from '../../hooks/useMatchPointRules';
 import { useScoreManagement } from './hooks/useScoreManagement';
 
 const MatchScorecard: React.FC = (): React.ReactElement | null => {
@@ -41,6 +42,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   
   // Data fetching hook
   const { playerMatch, playerScores, opponentScores, holes, loading, error, refetch, patchPlayerMatch } = usePlayerMatchData(playerMatchId);
+  const pointRules = useMatchPointRules({ matchId: playerMatch?.match_id ?? null });
 
   // Scorecard image state — initialize from DB, then track local changes
   const [scorecardImageUrl, setScorecardImageUrl] = useState<string | null>(
@@ -366,6 +368,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                     holes={normalizedHoles}
                     isPlayerRow={true}
                     storedTotal={isMatchCompleted ? (playerMatch.points ?? null) : null}
+                    lowNetBonus={pointRules.lowNetBonus}
                   />
 
                   {/* Opponent Score Row */}
@@ -402,6 +405,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                         holes={normalizedHoles}
                         isPlayerRow={false}
                         storedTotal={isMatchCompleted ? (playerMatch.opponent_points ?? null) : null}
+                        lowNetBonus={pointRules.lowNetBonus}
                       />
                     </>
                   )}
@@ -434,7 +438,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           }
         >
           {alreadyMarkedAbsent
-            ? 'You have been marked absent for this match. Your opponent has been awarded 8 points.'
+            ? `You have been marked absent for this match. Your opponent has been awarded ${pointRules.absentPoints} points.`
             : 'Not going to make it? Let your opponent know so they can receive their points.'}
         </Alert>
       )}
@@ -505,7 +509,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         <DialogContent>
           <DialogContentText>
             This will record you as absent for this match. Your opponent will automatically receive
-            <strong> 8 points</strong> and the match will be marked as complete. No round data will
+            <strong> {pointRules.absentPoints} points</strong> and the match will be marked as complete. No round data will
             be recorded for your handicap. This action cannot be undone by you.
           </DialogContentText>
         </DialogContent>
