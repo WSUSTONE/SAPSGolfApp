@@ -151,3 +151,28 @@ describe('pairHolesToGreens edge cases', () => {
     expect(result[0].warnings.some((w) => w.includes('away'))).toBe(true);
   });
 });
+
+describe('parseOsmHoles: golf:course:name (multi-course resorts like Paiute)', () => {
+  const line = (lat: number) => [{ lat, lon: -115.3 }, { lat: lat + 0.001, lon: -115.3 }];
+  const hole = (id: number, course: string, ref: string) => ({
+    type: 'way', id, tags: { golf: 'hole', 'golf:course:name': course, ref, par: '4' }, geometry: line(36.35 + id * 0.002),
+  });
+  // One unnamed area around the whole resort, as Paiute has in OpenStreetMap.
+  const resort = [{
+    type: 'way', id: 1,
+    tags: { leisure: 'golf_course', name: 'Las Vegas Paiute Golf Resort' },
+    geometry: [
+      { lat: 36.3, lon: -115.4 }, { lat: 36.3, lon: -115.2 }, { lat: 36.5, lon: -115.2 }, { lat: 36.5, lon: -115.4 }, { lat: 36.3, lon: -115.4 },
+    ],
+  }] as OsmCourseElement[];
+
+  it('splits holes by golf:course:name instead of lumping them into the resort area', () => {
+    const parsed = parseOsmHoles(
+      [hole(1, 'Wolf', '1'), hole(2, 'Sun Mountain', '1'), hole(3, 'Snow Mountain', '1')] as OsmHoleElement[],
+      parseOsmCourses(resort)
+    );
+    expect(parsed.map((h) => [h.course, h.holeNumber])).toEqual([
+      ['Wolf', 1], ['Sun Mountain', 1], ['Snow Mountain', 1],
+    ]);
+  });
+});
