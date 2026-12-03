@@ -15,7 +15,8 @@ export function useMatchPointRules({ seasonId, matchId }: { seasonId?: string | 
       return undefined;
     }
     let cancelled = false;
-    (async () => {
+    // If the lookup fails, keep classic rules rather than break the screen.
+    const load = async () => {
       let sid = seasonId ?? null;
       if (!sid && matchId) {
         const { data } = await (supabase as any).from('matches').select('season_id').eq('id', matchId).maybeSingle();
@@ -37,7 +38,10 @@ export function useMatchPointRules({ seasonId, matchId }: { seasonId?: string | 
         .limit(1)
         .maybeSingle();
       if (!cancelled) setRules(matchPointRules('nine_and_nine', league?.config));
-    })();
+    };
+    load().catch(() => {
+      if (!cancelled) setRules(CLASSIC_MATCH_POINT_RULES);
+    });
     return () => { cancelled = true; };
   }, [seasonId, matchId, supabase]);
 
