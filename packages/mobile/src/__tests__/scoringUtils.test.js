@@ -460,3 +460,24 @@ describe('buildFinishTotals', () => {
     });
   });
 });
+
+describe('holeAdvanceAction', () => {
+  const { holeAdvanceAction } = require('../utils/scoringUtils');
+
+  it('starts the timer when an edit completes the hole', () => {
+    expect(holeAdvanceAction({ wasComplete: false, isComplete: true, pending: false })).toBe('schedule');
+  });
+
+  it('restarts the timer while the scorer keeps adjusting a just-completed hole', () => {
+    expect(holeAdvanceAction({ wasComplete: true, isComplete: true, pending: true })).toBe('schedule');
+  });
+
+  it('does not advance when editing a hole that was already complete', () => {
+    expect(holeAdvanceAction({ wasComplete: true, isComplete: true, pending: false })).toBe('none');
+  });
+
+  it('cancels a pending advance when a score is cleared', () => {
+    expect(holeAdvanceAction({ wasComplete: true, isComplete: false, pending: true })).toBe('cancel');
+    expect(holeAdvanceAction({ wasComplete: false, isComplete: false, pending: false })).toBe('none');
+  });
+});

@@ -209,4 +209,15 @@ function buildFinishTotals({
   };
 }
 
-module.exports = { calcStrokeCounts, computeMatchResult, buildFinishTotals };
+// Auto-advance to the next hole only once scoring on the hole settles, so
+// +/- taps on the last player's score don't land on the next hole.
+// Returns 'schedule' (start or restart the advance timer), 'cancel', or 'none'.
+function holeAdvanceAction({ wasComplete, isComplete, pending }) {
+  if (!isComplete) return pending ? 'cancel' : 'none';
+  if (!wasComplete || pending) return 'schedule';
+  return 'none';
+}
+
+const HOLE_ADVANCE_DELAY_MS = 2000;
+
+module.exports = { calcStrokeCounts, computeMatchResult, buildFinishTotals, holeAdvanceAction, HOLE_ADVANCE_DELAY_MS };
