@@ -1,6 +1,6 @@
 'use strict';
 
-const { buildWeekSummary, formatPoints, rankByTotal } = require('../utils/nineAndNineWeek');
+const { buildWeekSummary, formatPoints, rankByTotal, rankDivisionBoard, formatToPar } = require('../utils/nineAndNineWeek');
 
 const entry = (id, name, division, place, net, match, divPts, weekly, status = 'played') => ({
   player_id: id,
@@ -72,5 +72,27 @@ describe('rankByTotal', () => {
       { id: 'd', total_score: 9 },
     ]);
     expect(r.map((x) => [x.id, x.rank])).toEqual([['b', 1], ['a', 2], ['c', 2], ['d', 4]]);
+  });
+});
+
+describe('rankDivisionBoard', () => {
+  it('ranks scored players by net to par, then not started, then forfeits', () => {
+    const r = rankDivisionBoard([
+      { player_name: 'Forfeit', status: 'forfeit', thru: 0, net_to_par: null },
+      { player_name: 'Waiting', status: 'not_started', thru: 0, net_to_par: null },
+      { player_name: 'Thru5', status: 'playing', thru: 5, net_to_par: -1 },
+      { player_name: 'Done', status: 'finished', thru: 9, net_to_par: -1 },
+      { player_name: 'Over', status: 'finished', thru: 9, net_to_par: 2 },
+    ]);
+    expect(r.map((x) => [x.player_name, x.pos])).toEqual([
+      ['Done', 1], ['Thru5', 1], ['Over', 3], ['Waiting', null], ['Forfeit', null],
+    ]);
+  });
+
+  it('formats net to par', () => {
+    expect(formatToPar(0)).toBe('E');
+    expect(formatToPar('-3')).toBe('-3');
+    expect(formatToPar(2)).toBe('+2');
+    expect(formatToPar(null)).toBe('–');
   });
 });

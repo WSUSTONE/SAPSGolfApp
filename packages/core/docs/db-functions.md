@@ -1469,3 +1469,11 @@ $$;
 3. **Performance**: Functions are optimized for the specific use cases in the SAPS Golf App
 4. **Security**: All functions respect Row Level Security policies and user permissions
 5. **Draft System**: Draft operations require admin privileges and use SECURITY DEFINER functions
+
+### `get_nine_and_nine_division_board(p_season_id, p_week_number)`
+
+**Security:** SECURITY DEFINER (hole scores are behind RLS); executable by `authenticated`.
+
+**Returns:** one row per player in the week's non-playoff matches: `division` (match position), `player_id`, `player_name`, `team_name`, `status` (`not_started`, `playing`, `finished`, `solo`, `forfeit`), `thru`, `gross`, `handicap`, `net` (gross minus the player's own handicap strokes on the holes played), `par_thru`, `net_to_par`, and, once the week is finalized, `division_place`, `division_points`, `weekly_score`, `finalized`.
+
+**Description:** Live 9 and 9 division board. Strokes follow the app's order for the player's own handicap (front nine: odd SIs first, back nine: even first; above 9, one per hole plus the lowest SIs). After 9 holes `net` equals the stored net score. Clients rank each division by `net_to_par`. Used by the leaderboard "This Week" tab (web and mobile).

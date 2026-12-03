@@ -5,6 +5,7 @@ import { useServiceFactory } from '../hooks/useServiceFactory';
 import { PlayerLink } from '../components/PlayerLink';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import NineAndNineStandings from '../components/leaderboard/NineAndNineStandings';
+import DivisionBoard from '../components/leaderboard/DivisionBoard';
 import { LeaderboardService } from '@saps-golf/core';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { Season, PlayerLeaderboardEntry, TeamLeaderboardEntry, PlayerPotGameEntry, PlayerPotGameWeekEntry } from '@saps-golf/core';
@@ -35,6 +36,7 @@ import {
 } from '@mui/material';
 import PersonIcon from '@mui/icons-material/Person';
 import GroupIcon from '@mui/icons-material/Group';
+import LeaderboardIcon from '@mui/icons-material/Leaderboard';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import PaidIcon from '@mui/icons-material/Paid';
 import GolfCourseIcon from '@mui/icons-material/GolfCourse';
@@ -598,10 +600,19 @@ const Leaderboard: React.FC = () => {
           <Tab icon={<PersonIcon />} label="Players" />
           <Tab icon={<PaidIcon />} label="Pot Games" />
           {currentSeason?.season_type !== 'individual' && <Tab icon={<GroupIcon />} label="Teams" />}
+          {isNineAndNine && <Tab icon={<LeaderboardIcon />} label="This Week" value={3} />}
         </Tabs>
       </Paper>
       {/* Reset tab to Players if Teams tab disappears (individual season) */}
       {currentSeason?.season_type === 'individual' && tabValue === 2 && (() => { setTabValue(0); return null; })()}
+      {/* Reset tab if the This Week tab disappears (classic season selected) */}
+      {!isNineAndNine && tabValue === 3 && (() => { setTabValue(0); return null; })()}
+
+      {isNineAndNine && selectedSeasonId && (
+        <TabPanel value={tabValue} index={3}>
+          <DivisionBoard seasonId={selectedSeasonId} />
+        </TabPanel>
+      )}
 
       <TabPanel value={tabValue} index={0}>
       {isNineAndNine && selectedSeasonId ? (
