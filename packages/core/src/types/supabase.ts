@@ -11027,6 +11027,7 @@ export type Database = {
             Args: { p_ghost_buckets?: string[]; p_tournament_id: string }
             Returns: Json
           }
+      season_close_date: { Args: { p_season_id: string }; Returns: string }
       send_draft_start_reminders: { Args: never; Returns: undefined }
       set_active_players: { Args: { p_player_ids: string[] }; Returns: Json }
       set_kp_winners: {
@@ -11154,6 +11155,10 @@ export type Database = {
       sign_up_for_tournament: {
         Args: { p_tournament_id: string }
         Returns: Json
+      }
+      snapshot_season_end_indexes: {
+        Args: { p_season_id: string }
+        Returns: number
       }
       start_tournament_draft: { Args: { p_draft_id: string }; Returns: Json }
       start_week: {
