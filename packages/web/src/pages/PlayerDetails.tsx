@@ -307,6 +307,8 @@ const PlayerDetails: React.FC = () => {
             ? supabase
                 .from('player_index_history')
                 .select('week_number, index_value')
+                // Weekly trend only; the fixed season-end snapshot is a separate row.
+                .or('source.is.null,source.neq.season_end')
                 .eq('player_id', playerId)
                 .eq('season_id', activeSeasonRes.data.id)
                 .order('week_number', { ascending: true })
