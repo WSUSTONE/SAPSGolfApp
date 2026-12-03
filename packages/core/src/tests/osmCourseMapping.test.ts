@@ -1,14 +1,17 @@
 import fixture from './fixtures/heronLakesOsm.json';
 import meadow from './fixtures/meadowLakesOsm.json';
+import orchard from './fixtures/orchardHillsOsm.json';
 import {
   normalizeCourseName,
   OsmCourseElement,
   OsmGreenElement,
   OsmHoleElement,
+  OsmPinElement,
   pairHolesToGreens,
   parseOsmCourses,
   parseOsmGreens,
   parseOsmHoles,
+  parseOsmPins,
   UNNAMED_COURSE,
 } from '../utils/osmCourseMapping';
 
@@ -174,5 +177,29 @@ describe('parseOsmHoles: golf:course:name (multi-course resorts like Paiute)', (
     expect(parsed.map((h) => [h.course, h.holeNumber])).toEqual([
       ['Wolf', 1], ['Sun Mountain', 1], ['Snow Mountain', 1],
     ]);
+  });
+});
+
+describe('OpenStreetMap course mapping: Orchard Hills fixture (hole 12 has a flag but no green outline)', () => {
+  const courses = parseOsmCourses(orchard.courses as OsmCourseElement[]);
+  const holesParsed = parseOsmHoles(orchard.holes as OsmHoleElement[], courses);
+  const greensParsed = parseOsmGreens(orchard.greens as OsmGreenElement[]);
+
+  it('without flags, hole 12 is dropped because the nearest green is hole 11s', () => {
+    const [m] = pairHolesToGreens(holesParsed, greensParsed);
+    expect(m.holes).toHaveLength(17);
+    expect(m.warnings.some((w) => w.startsWith('Hole 12: green already claimed'))).toBe(true);
+  });
+
+  it('with flags, hole 12 uses its flag and all 18 holes map', () => {
+    const [m] = pairHolesToGreens(holesParsed, greensParsed, parseOsmPins(orchard.pins as OsmPinElement[]));
+    expect(m.holes.map((h) => h.holeNumber)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
+    const h12 = m.holes.find((h) => h.holeNumber === 12)!;
+    expect(h12.greenSource).toBe('pin');
+    expect(h12.outline).toBeNull();
+    expect(h12.gapMeters).toBeLessThanOrEqual(15);
+    expect(new Set(m.holes.map((h) => h.greenId)).size).toBe(18);
+    expect(m.warnings.some((w) => w.startsWith('Hole 12: no green outline'))).toBe(true);
+    expect(m.warnings.some((w) => w.includes('already claimed'))).toBe(false);
   });
 });
