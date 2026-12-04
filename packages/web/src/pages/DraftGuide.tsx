@@ -46,6 +46,8 @@ interface PlayerRecap {
   points_per_match: number | null;
   starting_index: number | null;
   ending_index: number | null;
+  /** Live players.index (the recap's ending_index is fixed at season end). */
+  current_index: number | null;
   avg_gross: number | null;
   avg_net: number | null;
   forfeits: number;
@@ -144,7 +146,16 @@ const DraftGuide: React.FC = () => {
         .eq('season_id', selectedSeasonId)
         .order('total_points', { ascending: false });
       if (err) throw err;
-      setPlayers((data as unknown as PlayerRecap[]) || []);
+      const recaps = (data as unknown as PlayerRecap[]) || [];
+      // "Curr Idx" is the live index, not the recap's season-end value.
+      const ids = recaps.map(r => r.player_id).filter(Boolean);
+      const live = new Map<string, number | null>();
+      if (ids.length > 0) {
+        const { data: rows, error: idxErr } = await supabase.from('players').select('id, index').in('id', ids);
+        if (idxErr) throw idxErr;
+        (rows || []).forEach((r: any) => live.set(r.id, r.index ?? null));
+      }
+      setPlayers(recaps.map(r => ({ ...r, current_index: live.has(r.player_id) ? live.get(r.player_id)! : r.ending_index })));
     } catch (e: any) {
       setError(e.message || 'Failed to load draft guide data');
     } finally {
@@ -380,7 +391,7 @@ const DraftGuide: React.FC = () => {
         `${bucketSlot?.bucket ? `[${BUCKET_LABEL[bucketSlot.bucket]}] ` : ''}${p.player_name || ''}`,
         p.position != null ? String(p.position) : '-',
         numFmt(p.starting_index),
-        numFmt(p.ending_index),
+        numFmt(p.current_index),
         String(p.matches_played),
         String(p.wins),
         String(p.losses),
@@ -482,7 +493,7 @@ const DraftGuide: React.FC = () => {
     { key: 'player_name', label: 'Player' },
     { key: 'position', label: 'Pos', align: 'center' },
     { key: 'starting_index', label: 'Start Idx', align: 'right' },
-    { key: 'ending_index', label: 'Curr Idx', align: 'right' },
+    { key: 'current_index', label: 'Curr Idx', align: 'right' },
     { key: 'matches_played', label: 'Matches', align: 'center' },
     { key: 'wins', label: 'W', align: 'center' },
     { key: 'losses', label: 'L', align: 'center' },
@@ -628,7 +639,7 @@ const DraftGuide: React.FC = () => {
                   </TableCell>
                   <TableCell align="center">{p.position ?? '-'}</TableCell>
                   <TableCell align="right">{numFmt(p.starting_index)}</TableCell>
-                  <TableCell align="right">{numFmt(p.ending_index)}</TableCell>
+                  <TableCell align="right">{numFmt(p.current_index)}</TableCell>
                   <TableCell align="center">{p.matches_played}</TableCell>
                   <TableCell align="center">{p.wins}</TableCell>
                   <TableCell align="center">{p.losses}</TableCell>

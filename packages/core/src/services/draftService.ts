@@ -1,6 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
 import { Draft, DraftPick, DraftState, SeasonPlayer, AvailableDraftPlayer } from '../types/draft';
+import { draftingOrder, teamOnClock, sortByDraftOrder } from '../utils/draftOrder';
 
 export class DraftService {
   private supabase: SupabaseClient<Database>;
@@ -239,36 +240,24 @@ export class DraftService {
           .filter((teamId: string | null) => Boolean(teamId))
       );
 
-      const teamsForDraft = (teams || []).filter((team: any) => participatingTeamIds.has(team.id));
+      // Pick order from the database: the order make_draft_pick enforces
+      // (champion team excluded).
+      const draftOrder = await this.getDraftOrder(draftId, Number(draftData.team_count));
 
-      // Organize assigned picks by team
+      // Teams in pick order; the champion team (outside the order) last.
+      const teamsForDraft = sortByDraftOrder(
+        (teams || []).filter((team: any) => participatingTeamIds.has(team.id)),
+        draftOrder
+      );
+
       const teamsWithPicks = teamsForDraft.map(team => ({
         id: team.id,
         name: team.name,
         picks: assignedPicks.filter((pick: any) => pick.team_id === team.id) as unknown as DraftPick[]
       }));
 
-      // Determine current team based on snake direction
-      let currentTeam;
-      if (draftData.status === 'in_progress' && teamsForDraft.length > 0) {
-        const sortedTeams = [...teamsForDraft].sort((a: any, b: any) => 
-          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-        );
-
-        // team_count is the number of drafting teams; in champion mode this excludes
-        // the pre-filled champion team which is intentionally created last.
-        const draftOrderTeams = sortedTeams.slice(0, Number(draftData.team_count) || sortedTeams.length);
-
-        if (draftOrderTeams.length === 0) {
-          return { success: false, error: 'No draft-order teams found for current draft' };
-        }
-
-        if (draftData.snake_direction === 'forward') {
-          currentTeam = draftOrderTeams[draftData.current_pick_index];
-        } else {
-          currentTeam = [...draftOrderTeams].reverse()[draftData.current_pick_index];
-        }
-      }
+      const currentTeamId = teamOnClock(draftOrder, draftData);
+      const currentTeam = currentTeamId ? teamsForDraft.find((team: any) => team.id === currentTeamId) : undefined;
 
       // Build available players from pool picks
       // Optionally filter by team needs if filterByTeamId is provided
@@ -299,6 +288,7 @@ export class DraftService {
 
       const draftState: DraftState = {
         draft: draftData as unknown as Draft,
+        draft_order: draftOrder,
         teams: teamsWithPicks,
         available_players: availablePlayers,
         current_team: currentTeam ? {
@@ -315,6 +305,15 @@ export class DraftService {
   }
 
   /**
+   * Drafting teams in pick order (round 1), from the database.
+   */
+  async getDraftOrder(draftId: string, teamCount: number): Promise<string[]> {
+    const { data, error } = await this.supabase.rpc('draft_order_team_ids' as any, { p_draft_id: draftId });
+    if (error) throw error;
+    return draftingOrder(data as string[] | null, teamCount);
+  }
+
+  /**
    * Make a draft pick
    */
   async makeDraftPick(
@@ -322,7 +321,7 @@ export class DraftService {
     teamId: string,
     playerId: string,
     pickedBy: string
-  ): Promise<{ success: boolean; draft_completed?: boolean; error?: string }> {
+  ): Promise<{ success: boolean; draft_completed?: boolean; pick_number?: number; position_bucket?: number; error?: string }> {
     try {
       const { data, error } = await this.supabase.rpc('make_draft_pick' as any, {
         p_draft_id: draftId,
@@ -333,7 +332,7 @@ export class DraftService {
 
       if (error) throw error;
 
-      const result = data as { success: boolean; draft_completed?: boolean; error?: string };
+      const result = data as { success: boolean; draft_completed?: boolean; pick_number?: number; position_bucket?: number; error?: string };
       return result;
     } catch (error: any) {
       console.error('Error making draft pick:', error);
@@ -508,28 +507,8 @@ export class DraftService {
         playerPositionBucket = teamInfo.position_bucket ?? undefined;
 
         if (draft.status === 'in_progress') {
-          // Check if it's this team's turn (handle snake draft direction)
-          const { data: teams } = await this.supabase
-            .from('teams')
-            .select('id, name, created_at')
-            .eq('season_id', activeSeason.id)
-            .order('created_at'); // Use creation order like draft board
-
-          if (teams) {
-            // Determine current team based on snake direction (same logic as draft board)
-            let currentTeam;
-            const sortedTeams = [...teams].sort((a, b) => 
-              new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
-            );
-
-            if (draft.snake_direction === 'forward') {
-              currentTeam = sortedTeams[draft.current_pick_index];
-            } else {
-              currentTeam = sortedTeams.reverse()[draft.current_pick_index];
-            }
-
-            isPlayersTurn = currentTeam?.id === teamInfo.team_id;
-          }
+          const draftOrder = await this.getDraftOrder(draft.id, Number((draft as any).team_count));
+          isPlayersTurn = teamOnClock(draftOrder, draft as any) === teamInfo.team_id;
         }
       }
 
@@ -555,14 +534,11 @@ export class DraftService {
    */
   async cancelDraft(draftId: string): Promise<{ success: boolean; error?: string }> {
     try {
-      const { error } = await this.supabase
-        .from('drafts' as any)
-        .update({ status: 'cancelled' } as any)
-        .eq('id', draftId);
-
+      // Removes the draft and the teams it created, so the season can be scheduled again.
+      const { data, error } = await this.supabase.rpc('cancel_draft' as any, { p_draft_id: draftId });
       if (error) throw error;
-
-      return { success: true };
+      const result = data as { success: boolean; error?: string };
+      return result.success ? { success: true } : { success: false, error: result.error || 'Failed to cancel draft' };
     } catch (error: any) {
       console.error('Error cancelling draft:', error);
       return { success: false, error: error.message };
@@ -596,114 +572,16 @@ export class DraftService {
    * Undo the last pick in a draft
    * Removes the most recently picked player from their team and returns them to the pool
    */
-  async undoLastPick(draftId: string): Promise<{ 
-    success: boolean; 
+  async undoLastPick(draftId: string): Promise<{
+    success: boolean;
     error?: string;
     undone_pick?: { player_name: string; team_name: string };
   }> {
     try {
-      // Get current draft state
-      const { data: draftArray, error: draftError } = await this.supabase
-        .from('drafts' as any)
-        .select('*')
-        .eq('id', draftId)
-        .limit(1);
-
-      if (draftError) throw draftError;
-      const draft = draftArray && draftArray.length > 0 ? draftArray[0] : null;
-      if (!draft) throw new Error('Draft not found');
-
-      const draftData = draft as any;
-
-      // Can only undo during in_progress drafts
-      if (draftData.status !== 'in_progress') {
-        return { success: false, error: 'Can only undo picks during an in-progress draft' };
-      }
-
-      // Find the most recently picked player
-      const { data: recentPicks, error: picksError } = await this.supabase
-        .from('draft_picks' as any)
-        .select(`
-          *,
-          players (name),
-          teams (name)
-        `)
-        .eq('draft_id', draftId)
-        .not('team_id', 'is', null)
-        .not('picked_at', 'is', null)
-        .order('picked_at', { ascending: false })
-        .limit(1);
-
-      if (picksError) throw picksError;
-      if (!recentPicks || recentPicks.length === 0) {
-        return { success: false, error: 'No picks to undo' };
-      }
-
-      const lastPick = recentPicks[0] as any;
-
-      // Return player to pool (set team_id to null, clear picked_at)
-      const { error: updatePickError } = await this.supabase
-        .from('draft_picks' as any)
-        .update({
-          team_id: null,
-          picked_at: null,
-          picked_by: null,
-        } as any)
-        .eq('id', lastPick.id);
-
-      if (updatePickError) throw updatePickError;
-
-      // Calculate new draft state (reverse the pick)
-      let newRound = draftData.current_round;
-      let newPickIndex = draftData.current_pick_index;
-      let newDirection = draftData.snake_direction;
-
-      // Move back one pick
-      if (newDirection === 'forward') {
-        if (newPickIndex > 0) {
-          newPickIndex--;
-        } else {
-          // We're at the start of a round - go back to previous round
-          if (newRound > 1) {
-            newRound--;
-            newPickIndex = draftData.team_count - 1;
-            newDirection = 'reverse'; // Previous round ended in reverse
-          }
-        }
-      } else {
-        // reverse direction
-        if (newPickIndex > 0) {
-          newPickIndex--;
-        } else {
-          // We're at the start of a reverse round - go back to previous round
-          if (newRound > 1) {
-            newRound--;
-            newPickIndex = draftData.team_count - 1;
-            newDirection = 'forward'; // Previous round ended in forward
-          }
-        }
-      }
-
-      // Update draft state
-      const { error: updateDraftError } = await this.supabase
-        .from('drafts' as any)
-        .update({
-          current_round: newRound,
-          current_pick_index: newPickIndex,
-          snake_direction: newDirection,
-          status: 'in_progress', // Ensure it's not marked as completed
-        } as any)
-        .eq('id', draftId);
-
-      if (updateDraftError) throw updateDraftError;
-
-      return {
-        success: true,
-        undone_pick: {
-          player_name: lastPick.players?.name || 'Unknown',
-          team_name: lastPick.teams?.name || 'Unknown',
-        },
-      };
+      const { data, error } = await this.supabase.rpc('undo_last_pick' as any, { p_draft_id: draftId });
+      if (error) throw error;
+      const result = data as { success: boolean; error?: string; undone_pick?: { player_name: string; team_name: string } };
+      return result.success ? result : { success: false, error: result.error || 'Failed to undo pick' };
     } catch (error: any) {
       console.error('Error undoing last pick:', error);
       return { success: false, error: error.message };

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
+import { draftingOrder, teamOnClock, sortByDraftOrder } from '../utils/draftOrder';
 
 // Supabase configuration with correct fallback values
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://sqqpnlotyyootgdjzqkz.supabase.co';
@@ -1475,27 +1476,10 @@ export const serviceFactory = {
                 playerPositionBucket = playerDraftAssignments[0].position_bucket ?? null;
 
                 if (draft.status === 'in_progress') {
-                  const teamInfo = playerDraftAssignments[0];
-                  const { data: teams } = await supabase
-                    .from('teams')
-                    .select('id, created_at')
-                    .eq('season_id', activeSeason.id)
-                    .order('created_at', { ascending: true });
-
-                  if (teams && teams.length > 0) {
-                    const sortedTeams = [...teams].sort((a, b) =>
-                      new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
-                    );
-
-                    let currentTeam;
-                    if (draft.snake_direction === 'forward') {
-                      currentTeam = sortedTeams[draft.current_pick_index];
-                    } else {
-                      currentTeam = [...sortedTeams].reverse()[draft.current_pick_index];
-                    }
-
-                    isPlayersTurn = currentTeam?.id === teamInfo.team_id;
-                  }
+                  // Same pick order the database enforces (champion team excluded).
+                  const { data: orderIds } = await supabase.rpc('draft_order_team_ids', { p_draft_id: draft.id });
+                  const order = draftingOrder(orderIds, Number(draft.team_count));
+                  isPlayersTurn = teamOnClock(order, draft) === playerDraftAssignments[0].team_id;
                 }
               }
             }
@@ -1573,37 +1557,27 @@ export const serviceFactory = {
               .filter((teamId) => Boolean(teamId))
           );
 
-          const teamsForDraft = (teams || []).filter((team) => participatingTeamIds.has(team.id));
-          
-          // Organize assigned picks by team
+          // Pick order from the database: the order make_draft_pick enforces
+          // (champion team excluded).
+          const { data: orderIds, error: orderError } = await supabase.rpc('draft_order_team_ids', { p_draft_id: draftId });
+          if (orderError) throw orderError;
+          const draftOrder = draftingOrder(orderIds, Number(draft.team_count));
+
+          // Teams in pick order; the champion team (outside the order) last.
+          const teamsForDraft = sortByDraftOrder(
+            (teams || []).filter((team) => participatingTeamIds.has(team.id)),
+            draftOrder
+          );
+
           const teamsWithPicks = teamsForDraft.map(team => ({
             id: team.id,
             name: team.name,
             picks: assignedPicks.filter(pick => pick.team_id === team.id)
           }));
-          
-          // Determine current team based on snake direction
-          let currentTeam;
-          if (draft.status === 'in_progress' && teamsForDraft.length > 0) {
-            const sortedTeams = [...teamsForDraft].sort((a, b) => 
-              new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-            );
 
-            // team_count is the number of drafting teams; in champion mode this excludes
-            // the pre-filled champion team which is intentionally created last.
-            const draftOrderTeams = sortedTeams.slice(0, Number(draft.team_count) || sortedTeams.length);
+          const currentTeamId = teamOnClock(draftOrder, draft);
+          const currentTeam = currentTeamId ? teamsForDraft.find(team => team.id === currentTeamId) : undefined;
 
-            if (draftOrderTeams.length === 0) {
-              return { success: false, error: 'No draft-order teams found for current draft' };
-            }
-    
-            if (draft.snake_direction === 'forward') {
-              currentTeam = draftOrderTeams[draft.current_pick_index];
-            } else {
-              currentTeam = [...draftOrderTeams].reverse()[draft.current_pick_index];
-            }
-          }
-          
           // Build available players from pool picks
           let availablePlayers = poolPicks.map(pick => ({
             player_id: pick.player_id,
@@ -1631,6 +1605,7 @@ export const serviceFactory = {
           
           const draftState = {
             draft,
+            draft_order: draftOrder,
             teams: teamsWithPicks,
             available_players: availablePlayers,
             current_team: currentTeam ? {
