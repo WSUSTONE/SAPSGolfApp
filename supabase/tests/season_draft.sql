@@ -1,5 +1,6 @@
 -- Season draft: scheduling, permissions, turn order, undo, completion, cancel and
--- Defending Champions mode (20261204205410_season_draft_fixes). Rolled back.
+-- Defending Champions mode, full and with an open position
+-- (20261204205410_season_draft_fixes, 20261204230326_draft_champion_open_slots). Rolled back.
 -- Captains log in with an auth id that differs from their player id, as most
 -- real accounts do.
 BEGIN;
@@ -56,6 +57,7 @@ DECLARE
   v_season   uuid := gen_random_uuid();
   v_season2  uuid := gen_random_uuid();
   v_season3  uuid := gen_random_uuid();
+  v_season4  uuid := gen_random_uuid();
   v_admin    uuid;
   v_member   uuid;
   v_p        uuid[] := ARRAY[]::uuid[];
@@ -85,7 +87,8 @@ BEGIN
   INSERT INTO public.seasons (id, name, start_date, end_date, is_active) VALUES
     (v_season,  'Draft Test',  '2031-04-01', '2031-08-01', false),
     (v_season2, 'Draft Test 2', '2032-04-01', '2032-08-01', false),
-    (v_season3, 'Draft Test 3', '2033-04-01', '2033-08-01', false);
+    (v_season3, 'Draft Test 3', '2033-04-01', '2033-08-01', false),
+    (v_season4, 'Draft Test 4', '2035-04-01', '2035-08-01', false);
 
   -- Scheduling is admin only.
   PERFORM pg_temp.sign_in(v_member);
@@ -219,7 +222,9 @@ BEGIN
   -- Shuffle several times: the champion team is never in the pick order.
   FOR i IN 1..5 LOOP
     PERFORM pg_temp.ok(public.randomize_team_order(v_season2), 'champion shuffle');
-    IF v_team = ANY (public.draft_order_team_ids(v_draft)) THEN RAISE EXCEPTION 'FAIL: champion team in pick order'; END IF;
+    IF EXISTS (SELECT 1 FROM public.draft_pick_sequence(v_draft) WHERE team_id = v_team) THEN
+      RAISE EXCEPTION 'FAIL: full champion team has picks';
+    END IF;
     IF (SELECT name FROM public.teams WHERE id = v_team) <> 'Defending Champions' THEN RAISE EXCEPTION 'FAIL: champion team renamed'; END IF;
   END LOOP;
 
@@ -251,6 +256,48 @@ BEGIN
     RAISE EXCEPTION 'FAIL: cancel left the draft or teams';
   END IF;
   PERFORM pg_temp.ok(public.schedule_draft(v_season3, 3, now()), 'reschedule after cancel');
+
+  -- Champion team with an open position: position 1 is required.
+  PERFORM pg_temp.refused(public.schedule_draft_with_champion(v_season4, 4, now(),
+    (SELECT jsonb_agg(jsonb_build_object('player_id', v_champs[k], 'position_bucket', k)) FROM generate_series(2, 6) k)),
+    'champion team without position 1');
+  -- Champ 3 left: the team keeps positions 1, 2, 4, 5, 6 and drafts a position 3
+  -- player in round 1 only. Champ 3 is back in the pool as an active player.
+  v_res := public.schedule_draft_with_champion(v_season4, 4, now(),
+    (SELECT jsonb_agg(jsonb_build_object('player_id', v_champs[k], 'position_bucket', k)) FROM unnest(ARRAY[1, 2, 4, 5, 6]) k));
+  PERFORM pg_temp.ok(v_res, 'champion schedule with an open position');
+  v_draft := (v_res->>'draft_id')::uuid;
+  v_team := (v_res->>'champion_team_id')::uuid;
+  SELECT count(*) INTO v_n FROM public.draft_picks WHERE draft_id = v_draft AND team_id IS NULL AND position_bucket = 3;
+  IF v_n <> 4 THEN RAISE EXCEPTION 'FAIL: position 3 pool has %, expected 4', v_n; END IF;
+  IF (SELECT count(*) FROM public.draft_pick_sequence(v_draft)) <> 16 THEN RAISE EXCEPTION 'FAIL: open-slot sequence length'; END IF;
+  IF (SELECT array_agg(round) FROM public.draft_pick_sequence(v_draft) WHERE team_id = v_team) <> ARRAY[1] THEN
+    RAISE EXCEPTION 'FAIL: champion team should pick in round 1 only';
+  END IF;
+  PERFORM pg_temp.ok(public.randomize_team_order(v_season4), 'open-slot shuffle');
+  IF (SELECT name FROM public.teams WHERE id = v_team) <> 'Defending Champions' THEN RAISE EXCEPTION 'FAIL: champion team renamed'; END IF;
+  PERFORM pg_temp.ok(public.initialize_draft(v_season4, 4), 'open-slot start');
+  v_n := 0;
+  WHILE (SELECT status FROM public.drafts WHERE id = v_draft) = 'in_progress' AND v_n < 30 LOOP
+    v_res := public.get_draft_clock(v_draft);
+    IF (v_res->>'on_clock_team_id')::uuid = v_team AND (v_res->>'round')::integer <> 1 THEN
+      RAISE EXCEPTION 'FAIL: champion team on the clock in round %', v_res->>'round';
+    END IF;
+    IF (v_res->>'on_clock_team_id')::uuid = v_team THEN
+      -- Its captain (position 1 champion) can make the pick.
+      PERFORM pg_temp.sign_in(v_champs[1]);
+    END IF;
+    PERFORM pg_temp.ok(public.make_draft_pick(v_draft, public.draft_current_team(v_draft), pg_temp.next_player(v_draft), NULL), 'open-slot finishing');
+    PERFORM pg_temp.sign_in(v_admin);
+    v_n := v_n + 1;
+  END LOOP;
+  IF v_n <> 16 THEN RAISE EXCEPTION 'FAIL: open-slot draft took % picks, expected 16', v_n; END IF;
+  IF (SELECT array_agg(position ORDER BY position) FROM public.team_players WHERE team_id = v_team) <> ARRAY[1, 2, 3, 4, 5, 6] THEN
+    RAISE EXCEPTION 'FAIL: champion roster not completed';
+  END IF;
+  -- Undo of the last pick reopens the draft.
+  PERFORM pg_temp.ok(public.undo_last_pick(v_draft), 'undo after completion');
+  IF (SELECT status FROM public.drafts WHERE id = v_draft) <> 'in_progress' THEN RAISE EXCEPTION 'FAIL: undo did not reopen'; END IF;
 
   -- Not enough active players: refused, nothing left behind.
   UPDATE public.players SET is_active = false WHERE id = ANY (v_p[1:5]);

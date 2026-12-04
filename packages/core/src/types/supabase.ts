@@ -9199,6 +9199,7 @@ export type Database = {
         Args: {
           p_draft_id: string
           p_exclude: string[]
+          p_open_buckets: number[]
           p_season_id: string
           p_team_count: number
         }
@@ -9206,6 +9207,16 @@ export type Database = {
       }
       draft_current_team: { Args: { p_draft_id: string }; Returns: string }
       draft_order_team_ids: { Args: { p_draft_id: string }; Returns: string[] }
+      draft_pick_sequence: {
+        Args: { p_draft_id: string }
+        Returns: {
+          pick_in_round: number
+          pick_no: number
+          round: number
+          team_id: string
+        }[]
+      }
+      draft_picks_made: { Args: { p_draft_id: string }; Returns: number }
       draft_sync_position: {
         Args: { p_draft_id: string }
         Returns: {
@@ -9543,6 +9554,7 @@ export type Database = {
           start_date: string
         }[]
       }
+      get_draft_clock: { Args: { p_draft_id: string }; Returns: Json }
       get_draft_state: { Args: { p_draft_id: string }; Returns: Json }
       get_kp_winners: {
         Args: { p_season_id: string; p_week_number: number }
