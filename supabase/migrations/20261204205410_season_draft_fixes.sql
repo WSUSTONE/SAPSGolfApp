@@ -902,3 +902,47 @@ REVOKE ALL ON FUNCTION public.initialize_draft(uuid, integer) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.close_draft(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.randomize_team_order(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.set_active_players(uuid[]) FROM PUBLIC, anon;
+
+-- ---------------------------------------------------------------------------
+-- Draft Guide "Refresh Data" keeps season-end indexes
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.refresh_player_season_recap(p_season_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+BEGIN
+  -- Refuse to rebuild an IMPORTED season: no completed matches to rebuild from,
+  -- but recap rows already exist (the tell-tale of a CSV-imported historical
+  -- season). Rebuilding here would zero out the imported data.
+  IF NOT EXISTS (
+        SELECT 1 FROM public.matches m
+         WHERE m.season_id = p_season_id
+           AND m.status = 'completed'
+      )
+     AND EXISTS (
+        SELECT 1 FROM public.player_season_recap r
+         WHERE r.season_id = p_season_id
+      )
+  THEN
+    RAISE EXCEPTION
+      'This season has no completed matches — its recap was imported and refreshing would overwrite it. Re-import the season''s CSV instead.'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- Live / new seasons: delegate to the original implementation (which still
+  -- enforces its own admin-only check).
+  PERFORM public.refresh_player_season_recap_impl(p_season_id);
+
+  -- A finalized season keeps its fixed season-end index (#191) as the recap's
+  -- ending index; the rebuild above would otherwise put today's index there.
+  UPDATE public.player_season_recap r
+     SET ending_index = h.index_value
+    FROM public.player_index_history h
+   WHERE r.season_id = p_season_id
+     AND h.season_id = p_season_id
+     AND h.player_id = r.player_id
+     AND h.source = 'season_end';
+END;
+$function$;
