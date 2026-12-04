@@ -1,38 +1,30 @@
 'use strict';
 
-const { draftingOrder, teamOnClock, picksUntilTurn, sortByDraftOrder } = require('../utils/draftOrder');
+const { picksUntilTurn, sortByDraftOrder } = require('../utils/draftOrder');
 
-const order = ['A', 'B', 'C'];
-const clock = (over) => ({
-  status: 'in_progress', snake_direction: 'forward', current_pick_index: 0, team_count: 3, ...over,
+// Round 1: A, B, CHAMP, C; round 2 (snake, CHAMP done): C, B, A.
+const clock = (over = {}) => ({
+  status: 'in_progress', picks_made: 0, total_picks: 7, round: 1, pick_in_round: 1, picks_in_round: 4,
+  on_clock_team_id: 'A', upcoming_team_ids: ['A', 'B', 'CHAMP', 'C', 'C', 'B', 'A'], ...over,
 });
 
 describe('draftOrder', () => {
-  it('trims the order to the drafting team count', () => {
-    expect(draftingOrder(['A', 'B', 'C', 'CHAMP'], 3)).toEqual(['A', 'B', 'C']);
-    expect(draftingOrder(null, 3)).toEqual([]);
-  });
-
-  it('finds the team on the clock in both directions', () => {
-    expect(teamOnClock(order, clock({ current_pick_index: 0 }))).toBe('A');
-    expect(teamOnClock(order, clock({ current_pick_index: 2 }))).toBe('C');
-    expect(teamOnClock(order, clock({ snake_direction: 'reverse', current_pick_index: 0 }))).toBe('C');
-    expect(teamOnClock(order, clock({ snake_direction: 'reverse', current_pick_index: 2 }))).toBe('A');
-    expect(teamOnClock(order, clock({ status: 'scheduled' }))).toBeNull();
-  });
-
   it('counts picks until a team is on the clock', () => {
-    expect(picksUntilTurn(order, clock({ current_pick_index: 0 }), 'A')).toBe(0);
-    expect(picksUntilTurn(order, clock({ current_pick_index: 0 }), 'C')).toBe(2);
-    expect(picksUntilTurn(order, clock({ current_pick_index: 1 }), 'A')).toBeNull();
-    expect(picksUntilTurn(order, clock({ snake_direction: 'reverse', current_pick_index: 0 }), 'C')).toBe(0);
-    expect(picksUntilTurn(order, clock({ snake_direction: 'reverse', current_pick_index: 0 }), 'A')).toBe(2);
-    // The champion team is never in the order.
-    expect(picksUntilTurn(order, clock({}), 'CHAMP')).toBeNull();
+    expect(picksUntilTurn(clock(), 'A')).toBe(0);
+    expect(picksUntilTurn(clock(), 'CHAMP')).toBe(2);
+    expect(picksUntilTurn(clock(), 'C')).toBe(3);
   });
 
-  it('sorts teams by pick order with outsiders last', () => {
-    const teams = [{ id: 'CHAMP' }, { id: 'C' }, { id: 'A' }, { id: 'B' }];
-    expect(sortByDraftOrder(teams, order).map(t => t.id)).toEqual(['A', 'B', 'C', 'CHAMP']);
+  it('returns null when the team has no picks left or the draft is not running', () => {
+    const later = clock({ picks_made: 3, on_clock_team_id: 'C', upcoming_team_ids: ['C', 'C', 'B', 'A'] });
+    expect(picksUntilTurn(later, 'CHAMP')).toBeNull();
+    expect(picksUntilTurn(later, 'A')).toBe(3);
+    expect(picksUntilTurn(clock({ status: 'scheduled' }), 'A')).toBeNull();
+    expect(picksUntilTurn(null, 'A')).toBeNull();
+  });
+
+  it('sorts teams by draw order with outsiders last', () => {
+    const teams = [{ id: 'X' }, { id: 'C' }, { id: 'A' }, { id: 'B' }];
+    expect(sortByDraftOrder(teams, ['A', 'B', 'C']).map(t => t.id)).toEqual(['A', 'B', 'C', 'X']);
   });
 });

@@ -270,7 +270,7 @@ export default function DraftStatusScreen({ route, navigation }) {
   const calculatePicksUntilMyTurn = () => {
     if (!myTeam || !isTeamCaptain || !draftState || draftState.draft.status === 'completed') return null;
     // Same pick order the database enforces; the champion team is never in it.
-    return picksUntilTurn(draftState.draft_order || [], draftState.draft, myTeam.id);
+    return picksUntilTurn(draftState.clock, myTeam.id);
   };
 
   const picksUntilMyTurn = calculatePicksUntilMyTurn();
@@ -883,7 +883,7 @@ export default function DraftStatusScreen({ route, navigation }) {
               <View style={styles.bannerMetaRow}>
                 <Text style={styles.bannerLabel}>CURRENT PICK</Text>
                 <Text style={styles.bannerMeta}>
-                  Round {draftState.draft.current_round} · Pick {draftState.draft.current_pick_index + 1} / {draftState.draft.team_count}
+                  Round {draftState.draft.current_round} · Pick {draftState.clock?.pick_in_round ?? draftState.draft.current_pick_index + 1} / {draftState.clock?.picks_in_round ?? draftState.draft.team_count}
                 </Text>
               </View>
               <Text style={styles.bannerTeam}>{draftState.current_team.name}</Text>

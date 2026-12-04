@@ -1,7 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
 import { Draft, DraftPick, DraftState, SeasonPlayer, AvailableDraftPlayer } from '../types/draft';
-import { draftingOrder, teamOnClock, sortByDraftOrder } from '../utils/draftOrder';
+import { sortByDraftOrder, DraftClock } from '../utils/draftOrder';
 
 export class DraftService {
   private supabase: SupabaseClient<Database>;
@@ -240,11 +240,14 @@ export class DraftService {
           .filter((teamId: string | null) => Boolean(teamId))
       );
 
-      // Pick order from the database: the order make_draft_pick enforces
-      // (champion team excluded).
-      const draftOrder = await this.getDraftOrder(draftId, Number(draftData.team_count));
+      // Draw order and the pick clock come from the database: the order
+      // make_draft_pick enforces.
+      const [draftOrder, clock] = await Promise.all([
+        this.getDraftOrder(draftId),
+        this.getDraftClock(draftId),
+      ]);
 
-      // Teams in pick order; the champion team (outside the order) last.
+      // Teams in draw order.
       const teamsForDraft = sortByDraftOrder(
         (teams || []).filter((team: any) => participatingTeamIds.has(team.id)),
         draftOrder
@@ -256,7 +259,7 @@ export class DraftService {
         picks: assignedPicks.filter((pick: any) => pick.team_id === team.id) as unknown as DraftPick[]
       }));
 
-      const currentTeamId = teamOnClock(draftOrder, draftData);
+      const currentTeamId = clock?.on_clock_team_id ?? null;
       const currentTeam = currentTeamId ? teamsForDraft.find((team: any) => team.id === currentTeamId) : undefined;
 
       // Build available players from pool picks
@@ -289,6 +292,7 @@ export class DraftService {
       const draftState: DraftState = {
         draft: draftData as unknown as Draft,
         draft_order: draftOrder,
+        clock,
         teams: teamsWithPicks,
         available_players: availablePlayers,
         current_team: currentTeam ? {
@@ -307,10 +311,19 @@ export class DraftService {
   /**
    * Drafting teams in pick order (round 1), from the database.
    */
-  async getDraftOrder(draftId: string, teamCount: number): Promise<string[]> {
+  async getDraftOrder(draftId: string): Promise<string[]> {
     const { data, error } = await this.supabase.rpc('draft_order_team_ids' as any, { p_draft_id: draftId });
     if (error) throw error;
-    return draftingOrder(data as string[] | null, teamCount);
+    return (data as string[] | null) || [];
+  }
+
+  /**
+   * The team on the clock and every pick still to come, from the database.
+   */
+  async getDraftClock(draftId: string): Promise<DraftClock | null> {
+    const { data, error } = await this.supabase.rpc('get_draft_clock' as any, { p_draft_id: draftId });
+    if (error) throw error;
+    return (data as DraftClock | null) ?? null;
   }
 
   /**
@@ -507,8 +520,8 @@ export class DraftService {
         playerPositionBucket = teamInfo.position_bucket ?? undefined;
 
         if (draft.status === 'in_progress') {
-          const draftOrder = await this.getDraftOrder(draft.id, Number((draft as any).team_count));
-          isPlayersTurn = teamOnClock(draftOrder, draft as any) === teamInfo.team_id;
+          const clock = await this.getDraftClock(draft.id);
+          isPlayersTurn = clock?.on_clock_team_id === teamInfo.team_id;
         }
       }
 

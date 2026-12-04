@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
-import { draftingOrder, teamOnClock, sortByDraftOrder } from '../utils/draftOrder';
+import { sortByDraftOrder } from '../utils/draftOrder';
 
 // Supabase configuration with correct fallback values
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://sqqpnlotyyootgdjzqkz.supabase.co';
@@ -1476,10 +1476,9 @@ export const serviceFactory = {
                 playerPositionBucket = playerDraftAssignments[0].position_bucket ?? null;
 
                 if (draft.status === 'in_progress') {
-                  // Same pick order the database enforces (champion team excluded).
-                  const { data: orderIds } = await supabase.rpc('draft_order_team_ids', { p_draft_id: draft.id });
-                  const order = draftingOrder(orderIds, Number(draft.team_count));
-                  isPlayersTurn = teamOnClock(order, draft) === playerDraftAssignments[0].team_id;
+                  // The database's pick clock (the order make_draft_pick enforces).
+                  const { data: clock } = await supabase.rpc('get_draft_clock', { p_draft_id: draft.id });
+                  isPlayersTurn = clock?.on_clock_team_id === playerDraftAssignments[0].team_id;
                 }
               }
             }
@@ -1557,13 +1556,17 @@ export const serviceFactory = {
               .filter((teamId) => Boolean(teamId))
           );
 
-          // Pick order from the database: the order make_draft_pick enforces
-          // (champion team excluded).
-          const { data: orderIds, error: orderError } = await supabase.rpc('draft_order_team_ids', { p_draft_id: draftId });
+          // Draw order and the pick clock from the database: the order
+          // make_draft_pick enforces.
+          const [{ data: orderIds, error: orderError }, { data: clock, error: clockError }] = await Promise.all([
+            supabase.rpc('draft_order_team_ids', { p_draft_id: draftId }),
+            supabase.rpc('get_draft_clock', { p_draft_id: draftId }),
+          ]);
           if (orderError) throw orderError;
-          const draftOrder = draftingOrder(orderIds, Number(draft.team_count));
+          if (clockError) throw clockError;
+          const draftOrder = orderIds || [];
 
-          // Teams in pick order; the champion team (outside the order) last.
+          // Teams in draw order.
           const teamsForDraft = sortByDraftOrder(
             (teams || []).filter((team) => participatingTeamIds.has(team.id)),
             draftOrder
@@ -1575,7 +1578,7 @@ export const serviceFactory = {
             picks: assignedPicks.filter(pick => pick.team_id === team.id)
           }));
 
-          const currentTeamId = teamOnClock(draftOrder, draft);
+          const currentTeamId = clock?.on_clock_team_id ?? null;
           const currentTeam = currentTeamId ? teamsForDraft.find(team => team.id === currentTeamId) : undefined;
 
           // Build available players from pool picks
@@ -1606,6 +1609,7 @@ export const serviceFactory = {
           const draftState = {
             draft,
             draft_order: draftOrder,
+            clock: clock || null,
             teams: teamsWithPicks,
             available_players: availablePlayers,
             current_team: currentTeam ? {

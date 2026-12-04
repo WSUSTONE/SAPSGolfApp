@@ -49,8 +49,10 @@ export interface AvailableDraftPlayer {
 
 export interface DraftState {
   draft: Draft;
-  /** Drafting team ids in round-1 pick order (champion team excluded). */
+  /** Team ids in draw order (round 1). */
   draft_order: string[];
+  /** Team on the clock and the picks still to come (get_draft_clock). */
+  clock: import('../utils/draftOrder').DraftClock | null;
   teams: Array<{
     id: string;
     name: string;

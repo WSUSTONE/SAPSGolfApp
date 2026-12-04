@@ -33,7 +33,7 @@ import {
   Clear as ClearIcon,
   Undo as UndoIcon
 } from '@mui/icons-material';
-import { DraftService, DiscordService, picksUntilTurn, type AvailableDraftPlayer } from '@saps-golf/core';
+import { DraftService, DiscordService, picksUntilTurn, type AvailableDraftPlayer, type DraftClock } from '@saps-golf/core';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAuth } from '../../contexts/AuthContext';
 import PositionBadge from '../match/PositionBadge';
@@ -58,6 +58,7 @@ interface TeamWithPicks {
 interface DraftStateData {
   draft: any;
   draft_order: string[];
+  clock: DraftClock | null;
   teams: TeamWithPicks[];
   available_players: AvailableDraftPlayer[];
   current_team?: {
@@ -456,7 +457,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   // the champion team is never in it).
   const calculatePicksUntilMyTurn = () => {
     if (!myTeam || !isTeamCaptain || isCompleted) return null;
-    return picksUntilTurn(draftState.draft_order, draft, myTeam.id);
+    return picksUntilTurn(draftState.clock, myTeam.id);
   };
 
   const picksUntilMyTurn = calculatePicksUntilMyTurn();
@@ -543,7 +544,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                 {isAdmin && !myTeam ? 'ADMIN MODE' : (isMyTurn ? 'YOUR TURN!' : 'Your Next Pick')}
               </Typography>
               <Typography variant="h4" fontWeight="bold">
-                {isAdmin && !myTeam ? 'ANY' : (isMyTurn ? 'NOW' : picksUntilMyTurn === null ? 'Next Round' : `${picksUntilMyTurn} pick${picksUntilMyTurn !== 1 ? 's' : ''}`)}
+                {isAdmin && !myTeam ? 'ANY' : (isMyTurn ? 'NOW' : picksUntilMyTurn === null ? 'Done' : `${picksUntilMyTurn} pick${picksUntilMyTurn !== 1 ? 's' : ''}`)}
               </Typography>
               <Typography variant="caption" sx={{ opacity: 0.9 }}>
                 {isAdmin && !myTeam ? 'Can make picks for any team' : `Round ${draft.current_round} of 6`}
@@ -666,7 +667,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
             Current Pick: {current_team.name}
           </Typography>
           <Typography variant="body2">
-            Round {draft.current_round} • Pick {draft.current_pick_index + 1} of {draft.team_count}
+            Round {draft.current_round} • Pick {draftState.clock?.pick_in_round ?? draft.current_pick_index + 1} of {draftState.clock?.picks_in_round ?? draft.team_count}
           </Typography>
         </Alert>
       )}

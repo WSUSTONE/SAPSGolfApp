@@ -1,33 +1,15 @@
 // Season draft pick order. Copy of @saps-golf/core utils/draftOrder.ts (mobile
-// doesn't link core). The order comes from the database (draft_order_team_ids:
-// drafting teams only, champion team excluded), the order make_draft_pick enforces.
+// doesn't link core). The database owns the order (get_draft_clock): teams in
+// draw order, snaking over rounds 1-5, each team only while it still has picks.
 
-/** Drafting teams in round-1 order, trimmed to the draft's team count. */
-function draftingOrder(orderIds, teamCount) {
-  const ids = orderIds || [];
-  return teamCount > 0 ? ids.slice(0, teamCount) : ids;
+/** Picks before this team is on the clock: 0 = on the clock now, null = no picks left. */
+function picksUntilTurn(clock, teamId) {
+  if (!clock || !teamId || clock.status !== 'in_progress') return null;
+  const index = (clock.upcoming_team_ids || []).indexOf(teamId);
+  return index < 0 ? null : index;
 }
 
-/** The team on the clock, or null when the draft isn't in progress. */
-function teamOnClock(order, draft) {
-  if (!draft || draft.status !== 'in_progress' || order.length === 0) return null;
-  const slot = draft.snake_direction === 'forward'
-    ? draft.current_pick_index
-    : order.length - 1 - draft.current_pick_index;
-  return order[slot] ?? null;
-}
-
-/** Picks before this team is on the clock this round: 0 = now, null = not this round / not drafting. */
-function picksUntilTurn(order, draft, teamId) {
-  if (!teamId || !draft || draft.status !== 'in_progress') return null;
-  const index = order.indexOf(teamId);
-  if (index < 0) return null;
-  const slot = draft.snake_direction === 'forward' ? index : order.length - 1 - index;
-  const diff = slot - draft.current_pick_index;
-  return diff >= 0 ? diff : null;
-}
-
-/** Teams sorted by pick order; teams outside it (the champion team) go last. */
+/** Teams sorted by draw order; teams outside it go last. */
 function sortByDraftOrder(teams, order) {
   const rank = (id) => {
     const i = order.indexOf(id);
@@ -36,4 +18,4 @@ function sortByDraftOrder(teams, order) {
   return [...teams].sort((a, b) => rank(a.id) - rank(b.id));
 }
 
-module.exports = { draftingOrder, teamOnClock, picksUntilTurn, sortByDraftOrder };
+module.exports = { picksUntilTurn, sortByDraftOrder };
