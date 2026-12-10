@@ -97,43 +97,31 @@ export class CourseRepository {
    * Save a course (create or update)
    */
   async saveCourse(course: Course): Promise<Course | null> {
-    if (course.id) {
-      // Update existing course
-      const { data, error } = await this.supabase
-        .from('courses')
-        .update({
-          name: course.name,
-          location: course.location,
-          contact: course.contact
-        })
-        .eq('id', course.id)
-        .select();
-
-      if (error) {
-        console.error('Error updating course:', error);
-        return null;
-      }
-
-      return data?.[0] as Course;
-    } else {
-      // Create new course
-      const { data, error } = await this.supabase
-        .from('courses')
-        .insert([{
-          name: course.name,
-          location: course.location,
-          contact: course.contact
-        }])
-        .select();
-
-      if (error) {
-        console.error('Error creating course:', error);
-        return null;
-      }
-
-      return data?.[0] as Course;
+    // Only real columns of public.courses. Coordinates are written only when
+    // given, so an edit without them keeps the stored location.
+    const row: Record<string, unknown> = {
+      name: course.name,
+      city: course.city ?? null,
+      state: course.state ?? null,
+      country: course.country ?? null,
+    };
+    if (course.latitude != null && course.longitude != null) {
+      row.latitude = course.latitude;
+      row.longitude = course.longitude;
     }
+
+    const query = course.id
+      ? this.supabase.from('courses').update({ ...row, updated_at: new Date().toISOString() } as any).eq('id', course.id)
+      : this.supabase.from('courses').insert([row as any]);
+    const { data, error } = await query.select();
+
+    if (error) {
+      console.error(course.id ? 'Error updating course:' : 'Error creating course:', error);
+      return null;
+    }
+    return data?.[0] as unknown as Course;
   }
+
 
   /**
    * Save course hole information

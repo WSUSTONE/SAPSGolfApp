@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,8 +12,23 @@ import {
 import * as Location from 'expo-location';
 import { useTheme } from '../contexts/ThemeContext';
 import { Colors, Spacing, Typography, BorderRadius } from '../styles/CommonStyles';
+import { supabase } from '../config/supabase';
+import { toListItems, mergeCourses } from '../utils/gpsCourses';
 
 const OPENGOLF_BASE = 'https://api.opengolfapi.org/api/v1';
+
+// Our courses with approved greens but no OpenGolfAPI listing (OpenGolfAPI is
+// missing some, e.g. Pacific Dunes). Linked courses already come back from the API.
+async function fetchOurGpsCourses() {
+  const { data, error } = await supabase
+    .from('courses')
+    .select('id, name, city, state, latitude, longitude, course_greens!inner(hole_number)')
+    .is('opengolf_course_id', null)
+    .not('latitude', 'is', null)
+    .eq('course_greens.status', 'approved');
+  if (error) return [];
+  return data || [];
+}
 
 export default function GpsRoundScreen({ navigation }) {
   const { colors } = useTheme();
@@ -26,6 +41,12 @@ export default function GpsRoundScreen({ navigation }) {
   const [locationGranted, setLocationGranted] = useState(null);
   const [userLocation, setUserLocation] = useState(null);
   const [nearbyError, setNearbyError] = useState(null);
+  const ourCoursesRef = useRef(null);
+
+  const ourCourses = useCallback(async () => {
+    if (!ourCoursesRef.current) ourCoursesRef.current = await fetchOurGpsCourses();
+    return ourCoursesRef.current;
+  }, []);
 
   // Ask for location permission on mount and load nearby courses
   useEffect(() => {
@@ -48,39 +69,48 @@ export default function GpsRoundScreen({ navigation }) {
       setUserLocation(loc.coords);
       const { latitude: lat, longitude: lng } = loc.coords;
       const url = `${OPENGOLF_BASE}/courses/search?lat=${lat}&lng=${lng}&limit=10`;
-      const res = await fetch(url);
-      const data = await res.json();
-      setResults(data.courses || []);
+      const [data, ours] = await Promise.all([
+        fetch(url).then((res) => res.json()).catch(() => ({ courses: [] })),
+        ourCourses(),
+      ]);
+      const here = { lat, lng };
+      setResults(mergeCourses(data.courses || [], toListItems(ours, here), { here }));
     } catch (err) {
       setNearbyError('Could not load nearby courses.');
     } finally {
       setNearbyLoading(false);
     }
-  }, []);
+  }, [ourCourses]);
 
   const searchCourses = useCallback(async (q) => {
     if (!q.trim()) {
       // If location available, reload nearby
       if (userLocation) {
         const { latitude: lat, longitude: lng } = userLocation;
-        const res = await fetch(`${OPENGOLF_BASE}/courses/search?lat=${lat}&lng=${lng}&limit=10`);
-        const data = await res.json();
-        setResults(data.courses || []);
+        const [data, ours] = await Promise.all([
+          fetch(`${OPENGOLF_BASE}/courses/search?lat=${lat}&lng=${lng}&limit=10`).then((res) => res.json()).catch(() => ({ courses: [] })),
+          ourCourses(),
+        ]);
+        const here = { lat, lng };
+        setResults(mergeCourses(data.courses || [], toListItems(ours, here), { here }));
       }
       return;
     }
     setLoading(true);
     try {
       const url = `${OPENGOLF_BASE}/courses/search?q=${encodeURIComponent(q)}${userLocation ? `&lat=${userLocation.latitude}&lng=${userLocation.longitude}` : ''}&limit=15`;
-      const res = await fetch(url);
-      const data = await res.json();
-      setResults(data.courses || []);
+      const [data, ours] = await Promise.all([
+        fetch(url).then((res) => res.json()).catch(() => ({ courses: [] })),
+        ourCourses(),
+      ]);
+      const here = userLocation ? { lat: userLocation.latitude, lng: userLocation.longitude } : null;
+      setResults(mergeCourses(data.courses || [], toListItems(ours, here), { query: q, here }));
     } catch {
       Alert.alert('Error', 'Failed to search courses.');
     } finally {
       setLoading(false);
     }
-  }, [userLocation]);
+  }, [userLocation, ourCourses]);
 
   // Debounce search
   useEffect(() => {
@@ -90,7 +120,9 @@ export default function GpsRoundScreen({ navigation }) {
 
   const pickCourse = (course) => {
     navigation.navigate('GpsHole', {
-      courseId: course.id,
+      // Our own course (no OpenGolfAPI listing): the round runs on our data.
+      courseId: course.saps_course_id ? null : course.id,
+      sapsCourseId: course.saps_course_id || null,
       courseName: course.course_name,
       courseLocation: { lat: course.lat, lng: course.lng },
     });
@@ -106,7 +138,7 @@ export default function GpsRoundScreen({ navigation }) {
         </View>
         <View style={styles.cardRight}>
           {dist && <Text style={styles.distText}>{dist}</Text>}
-          <Text style={styles.parText}>{item.holes}H · Par {item.par}</Text>
+          <Text style={styles.parText}>{[item.holes ? `${item.holes}H` : null, item.par ? `Par ${item.par}` : null].filter(Boolean).join(' · ')}</Text>
           <Text style={styles.chevron}>›</Text>
         </View>
       </TouchableOpacity>
