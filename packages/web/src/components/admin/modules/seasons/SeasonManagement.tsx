@@ -529,12 +529,13 @@ const SeasonManagement: React.FC = () => {
 
     // Validate champion slots if enabled
     if (useChampion) {
-      const unfilled = championSlots.filter(s => !s.player_id);
-      if (unfilled.length > 0) {
-        showNotification('Please select a player for every champion position.', 'error');
+      // Empty slots 2-6 are drafted by the champion team; position 1 is required
+      // (position 1 players are captains and never in the pool).
+      if (!championSlots.find(s => s.position_bucket === 1)?.player_id) {
+        showNotification('The champion team needs its position 1 player.', 'error');
         return;
       }
-      const ids = championSlots.map(s => s.player_id);
+      const ids = championSlots.map(s => s.player_id).filter(Boolean);
       if (new Set(ids).size !== ids.length) {
         showNotification('Each champion position must have a different player.', 'error');
         return;
@@ -560,15 +561,20 @@ const SeasonManagement: React.FC = () => {
           selectedSeasonForDraft.id,
           teamCount,
           scheduledDate,
-          championSlots.map(s => ({ position_bucket: s.position_bucket, player_id: s.player_id }))
+          championSlots
+            .filter(s => s.player_id)
+            .map(s => ({ position_bucket: s.position_bucket, player_id: s.player_id }))
         );
 
         if (!result.success) {
           throw new Error(result.error || 'Failed to schedule draft with champion');
         }
 
+        const open = championSlots.filter(s => !s.player_id).length;
         showNotification(
-          `Draft scheduled with Defending Champions team! ${teamCount - 1} teams will draft.`,
+          open > 0
+            ? `Draft scheduled. Defending Champions will draft ${open} open position${open === 1 ? '' : 's'} (in the random draw, round 1${open > 1 ? ` to ${open}` : ''}).`
+            : `Draft scheduled with Defending Champions team! ${teamCount - 1} teams will draft.`,
           'success'
         );
 
@@ -1193,7 +1199,9 @@ const SeasonManagement: React.FC = () => {
                   Defending Champions — Assign Players
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Assign one active player to each of the 6 position slots.
+                  Assign one active player to each position slot. If a champion has left,
+                  leave that slot empty (positions 2-6 only): the champion team joins the
+                  random draw and drafts that position in round 1, then sits out.
                   Positions can be freely assigned regardless of handicap — place players
                   in whichever slot fits this season's team balance.
                   Once confirmed, these 6 players are removed from the regular pool and
@@ -1248,12 +1256,14 @@ const SeasonManagement: React.FC = () => {
 
                 {(() => {
                   const filled = championSlots.filter(s => s.player_id).length;
-                  const allFilled = filled === 6;
+                  const hasCaptain = Boolean(championSlots.find(s => s.position_bucket === 1)?.player_id);
                   return (
-                    <Box sx={{ p: 1.5, bgcolor: allFilled ? 'success.light' : 'action.hover', borderRadius: 1 }}>
+                    <Box sx={{ p: 1.5, bgcolor: hasCaptain ? 'success.light' : 'action.hover', borderRadius: 1 }}>
                       <Typography variant="body2">
                         {filled} / 6 positions filled
-                        {allFilled && ' ✓ Ready to schedule'}
+                        {!hasCaptain && ' · position 1 is required'}
+                        {hasCaptain && filled === 6 && ' ✓ Ready to schedule'}
+                        {hasCaptain && filled < 6 && ` ✓ Ready: the champions will draft ${6 - filled} position${6 - filled === 1 ? '' : 's'}`}
                       </Typography>
                     </Box>
                   );
@@ -1283,7 +1293,7 @@ const SeasonManagement: React.FC = () => {
               color="primary"
               disabled={
                 activePlayers < teamCount * 6 ||
-                (draftStep === 2 && championSlots.some(s => !s.player_id))
+                (draftStep === 2 && !championSlots.find(s => s.position_bucket === 1)?.player_id)
               }
             >
               {draftDate ? 'Schedule Draft' : 'Schedule Draft Now'}

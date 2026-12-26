@@ -9,7 +9,7 @@ select cron.schedule('send-draft-reminders', '*/15 * * * *', $cron$
     SELECT 1 FROM drafts d
     JOIN seasons s ON s.id = d.season_id
     WHERE s.is_active = true
-      AND d.status = 'setup'
+      AND d.status IN ('setup', 'scheduled')
       AND d.draft_date IS NOT NULL
       AND d.draft_date >= NOW()
       AND d.draft_date <= NOW() + INTERVAL '2 hours'

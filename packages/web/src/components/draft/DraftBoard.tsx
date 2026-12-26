@@ -33,7 +33,7 @@ import {
   Clear as ClearIcon,
   Undo as UndoIcon
 } from '@mui/icons-material';
-import { DraftService, DiscordService, type AvailableDraftPlayer } from '@saps-golf/core';
+import { DraftService, DiscordService, picksUntilTurn, type AvailableDraftPlayer, type DraftClock } from '@saps-golf/core';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAuth } from '../../contexts/AuthContext';
 import PositionBadge from '../match/PositionBadge';
@@ -57,6 +57,8 @@ interface TeamWithPicks {
 
 interface DraftStateData {
   draft: any;
+  draft_order: string[];
+  clock: DraftClock | null;
   teams: TeamWithPicks[];
   available_players: AvailableDraftPlayer[];
   current_team?: {
@@ -295,8 +297,6 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
       const pickedPlayer = draftState.available_players?.find(p => p.player_id === selectedPlayer);
       const pickTeamName = draftState.current_team.name;
       const pickRound = draftState.draft.current_round;
-      const fillingPosition = pickRound + 1; // round 1 fills Pos 2, round 2 fills Pos 3, etc.
-      const pickNumber = teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1;
 
       // If discord_handle is missing from the join (PostgREST schema cache), fetch it directly
       let discordHandle = pickedPlayer?.discord_handle || null;
@@ -327,8 +327,8 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
             teamName: pickTeamName,
             playerName: pickedPlayer?.player_name || 'Unknown',
             round: pickRound,
-            pickNumber,
-            positionLabel: `Pos ${fillingPosition}`,
+            pickNumber: result.pick_number ?? 0,
+            positionLabel: `Pos ${result.position_bucket ?? pickedPlayer?.position_bucket ?? '?'}`,
             discordHandle,
           });
         } catch (discordErr) {
@@ -453,29 +453,11 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const myPick = myTeam?.picks.find(pick => pick.player_id === playerId);
   const isTeamCaptain = myPick?.position_bucket === 1;
 
-  // Calculate picks until player's turn
+  // Picks until the player's team is on the clock (same order the database enforces;
+  // the champion team is never in it).
   const calculatePicksUntilMyTurn = () => {
     if (!myTeam || !isTeamCaptain || isCompleted) return null;
-    
-    const myTeamIndex = teams.findIndex(t => t.id === myTeam.id);
-    const currentPickIndex = draft.current_pick_index;
-    
-    // In snake draft, the order reverses each round
-    let myPositionThisRound: number;
-    if (draft.snake_direction === 'forward') {
-      myPositionThisRound = myTeamIndex;
-    } else {
-      myPositionThisRound = teams.length - 1 - myTeamIndex;
-    }
-    
-    // Calculate picks until my turn
-    if (myPositionThisRound > currentPickIndex) {
-      return myPositionThisRound - currentPickIndex;
-    } else if (myPositionThisRound === currentPickIndex) {
-      return 0; // It's my turn!
-    } else {
-      return null; // My turn has passed this round
-    }
+    return picksUntilTurn(draftState.clock, myTeam.id);
   };
 
   const picksUntilMyTurn = calculatePicksUntilMyTurn();
@@ -562,7 +544,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                 {isAdmin && !myTeam ? 'ADMIN MODE' : (isMyTurn ? 'YOUR TURN!' : 'Your Next Pick')}
               </Typography>
               <Typography variant="h4" fontWeight="bold">
-                {isAdmin && !myTeam ? 'ANY' : (isMyTurn ? 'NOW' : picksUntilMyTurn === null ? 'Next Round' : `${picksUntilMyTurn} pick${picksUntilMyTurn !== 1 ? 's' : ''}`)}
+                {isAdmin && !myTeam ? 'ANY' : (isMyTurn ? 'NOW' : picksUntilMyTurn === null ? 'Done' : `${picksUntilMyTurn} pick${picksUntilMyTurn !== 1 ? 's' : ''}`)}
               </Typography>
               <Typography variant="caption" sx={{ opacity: 0.9 }}>
                 {isAdmin && !myTeam ? 'Can make picks for any team' : `Round ${draft.current_round} of 6`}
@@ -685,7 +667,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
             Current Pick: {current_team.name}
           </Typography>
           <Typography variant="body2">
-            Round {draft.current_round} • Pick {draft.current_pick_index + 1} of {teams.length}
+            Round {draft.current_round} • Pick {draftState.clock?.pick_in_round ?? draft.current_pick_index + 1} of {draftState.clock?.picks_in_round ?? draft.team_count}
           </Typography>
         </Alert>
       )}

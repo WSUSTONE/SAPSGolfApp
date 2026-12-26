@@ -111,9 +111,8 @@ export default function DraftPickerScreen({ navigation, route }) {
                 // Notify Discord about the pick (non-blocking, inline call to stay decoupled from shared)
                 try {
                   const { supabase } = await import('../config/supabase');
-                  const teams = draftState.teams || [];
-                  const fillingPosition = draftState.draft.current_round + 1;
-                  const pickNumber = teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1;
+                  const pickNumber = result.data?.pick_number ?? '?';
+                  const fillingPosition = result.data?.position_bucket ?? selectedPlayer.position_bucket;
                   const handle = selectedPlayer.discord_handle
                     ? (selectedPlayer.discord_handle.startsWith('@') ? selectedPlayer.discord_handle : `@${selectedPlayer.discord_handle}`)
                     : null;

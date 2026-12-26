@@ -20,6 +20,7 @@ import StatusBadge from '../components/ui/StatusBadge';
 import PositionBadge from '../components/golf/PositionBadge';
 import { serviceFactory, supabase } from '../config/supabase';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
+import { picksUntilTurn } from '../utils/draftOrder';
 
 export default function DraftStatusScreen({ route, navigation }) {
   const { colors } = useTheme();
@@ -268,24 +269,8 @@ export default function DraftStatusScreen({ route, navigation }) {
 
   const calculatePicksUntilMyTurn = () => {
     if (!myTeam || !isTeamCaptain || !draftState || draftState.draft.status === 'completed') return null;
-
-    const myTeamIndex = draftState.teams.findIndex(t => t.id === myTeam.id);
-    const currentPickIndex = draftState.draft.current_pick_index;
-
-    let myPositionThisRound;
-    if (draftState.draft.snake_direction === 'forward') {
-      myPositionThisRound = myTeamIndex;
-    } else {
-      myPositionThisRound = draftState.teams.length - 1 - myTeamIndex;
-    }
-
-    if (myPositionThisRound > currentPickIndex) {
-      return myPositionThisRound - currentPickIndex;
-    } else if (myPositionThisRound === currentPickIndex) {
-      return 0;
-    } else {
-      return null;
-    }
+    // Same pick order the database enforces; the champion team is never in it.
+    return picksUntilTurn(draftState.clock, myTeam.id);
   };
 
   const picksUntilMyTurn = calculatePicksUntilMyTurn();
@@ -378,9 +363,8 @@ export default function DraftStatusScreen({ route, navigation }) {
 
         // Notify Discord about the pick via Edge Function (non-blocking)
         try {
-          const teams = draftState.teams || [];
-          const fillingPosition = draftState.draft.current_round + 1;
-          const pickNumber = teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1;
+          const pickNumber = result.data?.pick_number ?? '?';
+          const fillingPosition = result.data?.position_bucket ?? selectedPlayer.position_bucket;
           const discordHandle = selectedPlayer.discord_handle || null;
           const handleDisplay = discordHandle
             ? (discordHandle.startsWith('@') ? discordHandle : `@${discordHandle}`)
@@ -899,7 +883,7 @@ export default function DraftStatusScreen({ route, navigation }) {
               <View style={styles.bannerMetaRow}>
                 <Text style={styles.bannerLabel}>CURRENT PICK</Text>
                 <Text style={styles.bannerMeta}>
-                  Round {draftState.draft.current_round} · Pick {draftState.draft.current_pick_index + 1} / {draftState.teams.length}
+                  Round {draftState.draft.current_round} · Pick {draftState.clock?.pick_in_round ?? draftState.draft.current_pick_index + 1} / {draftState.clock?.picks_in_round ?? draftState.draft.team_count}
                 </Text>
               </View>
               <Text style={styles.bannerTeam}>{draftState.current_team.name}</Text>

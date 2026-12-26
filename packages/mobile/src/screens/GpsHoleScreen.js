@@ -43,7 +43,9 @@ import { supabase } from '../config/supabase';
 import { useHoleDistance } from '../hooks/useHoleDistance';
 
 export default function GpsHoleScreen({ route, navigation }) {
-  const { courseId, courseName } = route.params;
+  // courseId: OpenGolfAPI listing. sapsCourseId (param): our own course with no
+  // listing; distances and pars then come from our data only.
+  const { courseId, courseName, sapsCourseId: ownCourseId = null } = route.params;
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
@@ -57,9 +59,10 @@ export default function GpsHoleScreen({ route, navigation }) {
   const [gpsPos, setGpsPos] = useState(null);
   const [distance, setDistance] = useState(null);
   const [bearing, setBearing] = useState(null);
-  const [sapsCourseId, setSapsCourseId] = useState(undefined);
+  const [sapsCourseId, setSapsCourseId] = useState(ownCourseId ?? undefined);
 
   useEffect(() => {
+    if (ownCourseId || !courseId) return undefined;
     let cancelled = false;
     supabase
       .from('courses')
@@ -116,6 +119,26 @@ export default function GpsHoleScreen({ route, navigation }) {
     (async () => {
       setLoadingFeatures(true);
       setFeaturesError(null);
+      if (ownCourseId) {
+        // Our course: hole count and pars from course_data (one tee is enough).
+        try {
+          const { data, error } = await supabase
+            .from('course_data')
+            .select('hole_number, par')
+            .eq('course_id', ownCourseId);
+          if (error) throw error;
+          const pars = {};
+          (data || []).forEach(({ hole_number: h, par }) => { if (par && pars[h] == null) pars[h] = par; });
+          const holes = Object.keys(pars).map(Number);
+          setHoleCount(holes.length ? Math.max(...holes) : 18);
+          setHolePars(pars);
+        } catch {
+          setFeaturesError('Failed to load course data.');
+        } finally {
+          setLoadingFeatures(false);
+        }
+        return;
+      }
       try {
         const [featRes, courseRes] = await Promise.all([
           fetch(`${OPENGOLF_BASE}/features?course=${courseId}`),
@@ -156,7 +179,7 @@ export default function GpsHoleScreen({ route, navigation }) {
         setLoadingFeatures(false);
       }
     })();
-  }, [courseId]);
+  }, [courseId, ownCourseId]);
 
   // ── GPS subscription ────────────────────────────────────────────────────────
   useEffect(() => {

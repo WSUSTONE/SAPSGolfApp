@@ -7,7 +7,8 @@
       "Bash(grep -n \"useAuth\\\\|const { user\\\\|playerData\\\\|player,\" /c/Users/justo/Code/SAPSGolfApp/packages/mobile/src/screens/PlayingGroupScorecardScreen.js)",
       "Bash(xargs cat *)",
       "PowerShell($jh = [Environment]::GetEnvironmentVariable\\('JAVA_HOME','User'\\); Write-Output \"Effective JAVA_HOME for new shells: $jh\"; Write-Output \"--- java from JAVA_HOME ---\"; & \"$jh\\\\bin\\\\java.exe\" -version; Write-Output \"--- keytool present? ---\"; Test-Path \"$jh\\\\bin\\\\keytool.exe\")",
-      "Bash(npx eslint *)"
+      "Bash(npx eslint *)",
+      "Bash(curl -s \"https://api.github.com/repos/wsustone/SAPSGolfApp/pulls/7\")"
     ]
   }
 }

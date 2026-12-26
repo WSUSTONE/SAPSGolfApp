@@ -18,6 +18,10 @@ export interface Course {
   /** Country where the course is located */
   country: string | null;
 
+  /** Course location (used by the greens import and the GPS course list) */
+  latitude?: number | null;
+  longitude?: number | null;
+
   /** Timestamp when the record was created */
   created_at: string | null;
 

@@ -1477,3 +1477,9 @@ $$;
 **Returns:** one row per player in the week's non-playoff matches: `division` (match position), `player_id`, `player_name`, `team_name`, `status` (`not_started`, `playing`, `finished`, `solo`, `forfeit`), `thru`, `gross`, `handicap`, `net` (gross minus the player's own handicap strokes on the holes played), `par_thru`, `net_to_par`, and, once the week is finalized, `division_place`, `division_points`, `weekly_score`, `finalized`.
 
 **Description:** Live 9 and 9 division board. Strokes follow the app's order for the player's own handicap (front nine: odd SIs first, back nine: even first; above 9, one per hole plus the lowest SIs). After 9 holes `net` equals the stored net score. Clients rank each division by `net_to_par`. Used by the leaderboard "This Week" tab (web and mobile).
+
+### `snapshot_season_end_indexes(p_season_id)` / `season_close_date(p_season_id)`
+
+**Security:** SECURITY DEFINER, admin only (`snapshot_…`); executable by `authenticated`.
+
+**Description:** Season-end index snapshots (#191). `season_close_date` is the later of `seasons.end_date` and the season's last tournament `end_date`. `snapshot_season_end_indexes` writes one `player_index_history` row per player in `player_season_recap` with `source = 'season_end'`, `week_number = 0`, `recorded_at` = the close date and the index from `compute_player_combined_index_as_of` at that date (current index if the player has no counted rounds). Existing season-end rows are never changed; a re-run skips them and returns the number written. `finalize_season_complete` calls it after the recap and sets `player_season_recap.ending_index` to the snapshot. Index trend charts exclude `season_end` rows.

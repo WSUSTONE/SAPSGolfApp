@@ -1081,6 +1081,7 @@ export type Database = {
       }
       drafts: {
         Row: {
+          champion_team_id: string | null
           created_at: string | null
           current_pick_index: number | null
           current_round: number | null
@@ -1093,6 +1094,7 @@ export type Database = {
           updated_at: string | null
         }
         Insert: {
+          champion_team_id?: string | null
           created_at?: string | null
           current_pick_index?: number | null
           current_round?: number | null
@@ -1105,6 +1107,7 @@ export type Database = {
           updated_at?: string | null
         }
         Update: {
+          champion_team_id?: string | null
           created_at?: string | null
           current_pick_index?: number | null
           current_round?: number | null
@@ -1117,6 +1120,83 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "drafts_champion_team_id_fkey"
+            columns: ["champion_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_player_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "drafts_champion_team_id_fkey"
+            columns: ["champion_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_season_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "drafts_champion_team_id_fkey"
+            columns: ["champion_team_id"]
+            isOneToOne: false
+            referencedRelation: "nine_and_nine_team_week_totals"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "drafts_champion_team_id_fkey"
+            columns: ["champion_team_id"]
+            isOneToOne: false
+            referencedRelation: "player_matches_extended"
+            referencedColumns: ["opponent_actual_team_id"]
+          },
+          {
+            foreignKeyName: "drafts_champion_team_id_fkey"
+            columns: ["champion_team_id"]
+            isOneToOne: false
+            referencedRelation: "player_matches_extended"
+            referencedColumns: ["opponent_team_id"]
+          },
+          {
+            foreignKeyName: "drafts_champion_team_id_fkey"
+            columns: ["champion_team_id"]
+            isOneToOne: false
+            referencedRelation: "player_matches_extended"
+            referencedColumns: ["player_team_id"]
+          },
+          {
+            foreignKeyName: "drafts_champion_team_id_fkey"
+            columns: ["champion_team_id"]
+            isOneToOne: false
+            referencedRelation: "player_matches_extended"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "drafts_champion_team_id_fkey"
+            columns: ["champion_team_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "drafts_champion_team_id_fkey"
+            columns: ["champion_team_id"]
+            isOneToOne: false
+            referencedRelation: "team_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "drafts_champion_team_id_fkey"
+            columns: ["champion_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "drafts_champion_team_id_fkey"
+            columns: ["champion_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams_with_players_view"
+            referencedColumns: ["team_id"]
+          },
           {
             foreignKeyName: "drafts_season_id_fkey"
             columns: ["season_id"]
@@ -8650,6 +8730,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      cancel_draft: { Args: { p_draft_id: string }; Returns: Json }
       cancel_match_absence: {
         Args: { p_player_match_id: string }
         Returns: Json
@@ -9110,6 +9191,54 @@ export type Database = {
         Returns: undefined
       }
       delete_tournament_team: { Args: { p_team_id: string }; Returns: string }
+      draft_assert_season_ready: {
+        Args: { p_season_id: string }
+        Returns: undefined
+      }
+      draft_build_teams_and_pool: {
+        Args: {
+          p_draft_id: string
+          p_exclude: string[]
+          p_open_buckets: number[]
+          p_season_id: string
+          p_team_count: number
+        }
+        Returns: undefined
+      }
+      draft_current_team: { Args: { p_draft_id: string }; Returns: string }
+      draft_order_team_ids: { Args: { p_draft_id: string }; Returns: string[] }
+      draft_pick_sequence: {
+        Args: { p_draft_id: string }
+        Returns: {
+          pick_in_round: number
+          pick_no: number
+          round: number
+          team_id: string
+        }[]
+      }
+      draft_picks_made: { Args: { p_draft_id: string }; Returns: number }
+      draft_sync_position: {
+        Args: { p_draft_id: string }
+        Returns: {
+          champion_team_id: string | null
+          created_at: string | null
+          current_pick_index: number | null
+          current_round: number | null
+          draft_date: string | null
+          id: string
+          season_id: string
+          snake_direction: string | null
+          status: string
+          team_count: number
+          updated_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "drafts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       finalize_best_ball_match: { Args: { p_match_id: string }; Returns: Json }
       finalize_nine_and_nine_week: {
         Args: { p_season_id: string; p_week_number: number }
@@ -9425,6 +9554,7 @@ export type Database = {
           start_date: string
         }[]
       }
+      get_draft_clock: { Args: { p_draft_id: string }; Returns: Json }
       get_draft_state: { Args: { p_draft_id: string }; Returns: Json }
       get_kp_winners: {
         Args: { p_season_id: string; p_week_number: number }
@@ -11027,6 +11157,7 @@ export type Database = {
             Args: { p_ghost_buckets?: string[]; p_tournament_id: string }
             Returns: Json
           }
+      season_close_date: { Args: { p_season_id: string }; Returns: string }
       send_draft_start_reminders: { Args: never; Returns: undefined }
       set_active_players: { Args: { p_player_ids: string[] }; Returns: Json }
       set_kp_winners: {
@@ -11155,6 +11286,10 @@ export type Database = {
         Args: { p_tournament_id: string }
         Returns: Json
       }
+      snapshot_season_end_indexes: {
+        Args: { p_season_id: string }
+        Returns: number
+      }
       start_tournament_draft: { Args: { p_draft_id: string }; Returns: Json }
       start_week: {
         Args: { p_season_id?: string; p_week_number: number }
@@ -11188,6 +11323,7 @@ export type Database = {
         Returns: undefined
       }
       undecline_tournament: { Args: { p_tournament_id: string }; Returns: Json }
+      undo_last_pick: { Args: { p_draft_id: string }; Returns: Json }
       unlink_player_from_auth:
         | {
             Args: {

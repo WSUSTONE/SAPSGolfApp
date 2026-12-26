@@ -223,7 +223,9 @@ const CourseForm = () => {
         name: course.course_name || course.club_name,
         city: course.location?.city || '',
         state: course.location?.state || '',
-        country: course.location?.country || 'USA'
+        country: course.location?.country || 'USA',
+        latitude: course.location?.latitude ?? course.latitude ?? null,
+        longitude: course.location?.longitude ?? course.longitude ?? null,
       };
       
       // Save the course using the repository

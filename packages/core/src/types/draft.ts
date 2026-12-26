@@ -13,12 +13,14 @@ export interface SeasonPlayer {
 export interface Draft {
   id: string;
   season_id: string;
-  team_count: 8 | 12 | 16;
+  team_count: number;
   status: 'setup' | 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
   current_round: number;
   current_pick_index: number;
   snake_direction: 'forward' | 'reverse';
   draft_date?: string | null;
+  /** Defending Champions team: pre-filled, never on the clock. */
+  champion_team_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -47,6 +49,10 @@ export interface AvailableDraftPlayer {
 
 export interface DraftState {
   draft: Draft;
+  /** Team ids in draw order (round 1). */
+  draft_order: string[];
+  /** Team on the clock and the picks still to come (get_draft_clock). */
+  clock: import('../utils/draftOrder').DraftClock | null;
   teams: Array<{
     id: string;
     name: string;
