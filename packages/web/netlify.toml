@@ -29,10 +29,10 @@
 # Non-production: PR deploy previews and branch deploys use SAPS - INT
 # (qdgiarpkpjpxrfbevdfa), which holds only reference and TEST data. The anon key
 # is public by design (it ships in every web bundle); RLS protects the data.
-[context.deploy-preview.environment]
-  VITE_SUPABASE_URL = "https://qdgiarpkpjpxrfbevdfa.supabase.co"
-  VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFkZ2lhcnBrcGpweHJmYmV2ZGZhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MjI3NTQsImV4cCI6MjA5ODk5ODc1NH0.gDK03vR0D7Vx3zBaTxviAAMiYAOO8_MPgmmAiyEX8R4"
+# Set on the build command: variables set in the Netlify UI take priority over
+# [context.*.environment] here, and a command-line value beats both.
+[context.deploy-preview]
+  command = "VITE_SUPABASE_URL=https://qdgiarpkpjpxrfbevdfa.supabase.co VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFkZ2lhcnBrcGpweHJmYmV2ZGZhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MjI3NTQsImV4cCI6MjA5ODk5ODc1NH0.gDK03vR0D7Vx3zBaTxviAAMiYAOO8_MPgmmAiyEX8R4 npm run build"
 
-[context.branch-deploy.environment]
-  VITE_SUPABASE_URL = "https://qdgiarpkpjpxrfbevdfa.supabase.co"
-  VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFkZ2lhcnBrcGpweHJmYmV2ZGZhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MjI3NTQsImV4cCI6MjA5ODk5ODc1NH0.gDK03vR0D7Vx3zBaTxviAAMiYAOO8_MPgmmAiyEX8R4"
+[context.branch-deploy]
+  command = "VITE_SUPABASE_URL=https://qdgiarpkpjpxrfbevdfa.supabase.co VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFkZ2lhcnBrcGpweHJmYmV2ZGZhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MjI3NTQsImV4cCI6MjA5ODk5ODc1NH0.gDK03vR0D7Vx3zBaTxviAAMiYAOO8_MPgmmAiyEX8R4 npm run build"
