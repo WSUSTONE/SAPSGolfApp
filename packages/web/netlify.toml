@@ -25,3 +25,14 @@
 [context.production.environment]
   VITE_SUPABASE_URL = "https://sqqpnlotyyootgdjzqkz.supabase.co"
   VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcXBubG90eXlvb3RnZGp6cWt6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDYyMTY3MzcsImV4cCI6MjA2MTc5MjczN30.4g4gbBqK_s4X5SwAMbhw4XAXsW5_eWFDQ7Gp7dgfshI"
+
+# Non-production: PR deploy previews and branch deploys use SAPS - INT
+# (qdgiarpkpjpxrfbevdfa), which holds only reference and TEST data. The anon key
+# is public by design (it ships in every web bundle); RLS protects the data.
+[context.deploy-preview.environment]
+  VITE_SUPABASE_URL = "https://qdgiarpkpjpxrfbevdfa.supabase.co"
+  VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFkZ2lhcnBrcGpweHJmYmV2ZGZhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MjI3NTQsImV4cCI6MjA5ODk5ODc1NH0.gDK03vR0D7Vx3zBaTxviAAMiYAOO8_MPgmmAiyEX8R4"
+
+[context.branch-deploy.environment]
+  VITE_SUPABASE_URL = "https://qdgiarpkpjpxrfbevdfa.supabase.co"
+  VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFkZ2lhcnBrcGpweHJmYmV2ZGZhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MjI3NTQsImV4cCI6MjA5ODk5ODc1NH0.gDK03vR0D7Vx3zBaTxviAAMiYAOO8_MPgmmAiyEX8R4"

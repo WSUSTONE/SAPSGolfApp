@@ -21,7 +21,13 @@ DECLARE
   v_season  uuid;
   v_course  uuid := '938abb24-8b03-4104-956f-47f5958d4ecf';  -- Heron Lakes - Great Blue (2026)
   v_tee     uuid := 'b98bc871-2617-4f45-82ba-19ac3442326c';  -- BURGUNDY, as played in 2026
-  v_admin   uuid := '11da65b4-c968-4aca-9f03-612a00956c51';  -- admin auth user (Juston Morgan)
+  -- Admin login the matches are completed as: production's original admin, or
+  -- on another environment (SAPS - INT) the first admin with a login.
+  v_admin   uuid := COALESCE(
+    (SELECT auth_user_id FROM public.player_auth_mappings WHERE auth_user_id = '11da65b4-c968-4aca-9f03-612a00956c51'),
+    (SELECT pam.auth_user_id FROM public.admins a
+       JOIN public.player_auth_mappings pam ON pam.player_id = a.player_id
+      ORDER BY a.created_at LIMIT 1));
   v_team    uuid[] := ARRAY[]::uuid[];
   v_names   text[] := ARRAY['TEST Eagles', 'TEST Birdies', 'TEST Aces', 'TEST Bogeys'];
   v_players uuid[] := ARRAY[]::uuid[];   -- 24: team t position p at (t-1)*6 + p
