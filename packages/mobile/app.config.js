@@ -191,6 +191,12 @@ export default {
         {
           ios: {
             useFrameworks: "dynamic"
+          },
+          // R8 code + resource shrinking for smaller, faster release builds
+          // (Play Console: "Resource shrinking isn't enabled"). Release builds only.
+          android: {
+            enableMinifyInReleaseBuilds: true,
+            enableShrinkResourcesInReleaseBuilds: true
           }
         }
       ],
