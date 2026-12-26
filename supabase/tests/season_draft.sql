@@ -109,6 +109,9 @@ BEGIN
   IF v_n <> 3 THEN RAISE EXCEPTION 'FAIL: captains on rosters: %', v_n; END IF;
   SELECT count(*) INTO v_n FROM public.draft_picks WHERE draft_id = v_draft AND team_id IS NULL;
   IF v_n <> 15 THEN RAISE EXCEPTION 'FAIL: pool has %, expected 15', v_n; END IF;
+  -- The boards list pool rows with picked_at NULL.
+  SELECT count(*) INTO v_n FROM public.draft_picks WHERE draft_id = v_draft AND team_id IS NULL AND picked_at IS NULL;
+  IF v_n <> 15 THEN RAISE EXCEPTION 'FAIL: % pool players look unpicked to the boards, expected 15', v_n; END IF;
   IF (SELECT array_agg(position_bucket ORDER BY player_id) FROM public.draft_picks
        WHERE draft_id = v_draft AND player_id IN (v_p[4], v_p[7], v_p[10], v_p[13], v_p[16]))
      IS NULL THEN RAISE EXCEPTION 'FAIL: pool missing players'; END IF;

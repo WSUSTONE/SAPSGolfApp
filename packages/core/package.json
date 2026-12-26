@@ -16,7 +16,8 @@
     "lint": "eslint 'src/**/*.{js,jsx,ts,tsx}'",
     "type-check": "tsc --noEmit",
     "test": "jest",
-    "db:types": "supabase gen types typescript --project-id %SUPABASE_PROJECT_ID% --schema public > src/types/supabase.ts"
+    "db:types": "supabase gen types typescript --project-id %SUPABASE_PROJECT_ID% --schema public > src/types/supabase.ts",
+    "test:integration": "jest -c jest.integration.config.js --runInBand"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
