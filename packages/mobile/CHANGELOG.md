@@ -1,3 +1,39 @@
+## v1.6.6 — December 26, 2026
+
+_Changes since v1.6.5_
+
+### Features
+- Android R8 shrinking; Expo SDK 58.1.5 patches (for 1.6.6) (#247)
+- Champion team can draft open positions
+- Assign OpenStreetMap greens to holes by clicking them
+- Greens import uses flags when no green is drawn, and allows placing greens by hand
+- Live 9 and 9 division board ("This Week")
+- 9 and 9 season standings on the leaderboards (#172)
+- 9 and 9 weekly results card on the dashboard (#179)
+- Show 9 and 9 points and gimme limit on the scoring screen (#178)
+- 9 and 9 season switch and Weekly Results admin tab (#180)
+
+### Bug Fixes
+- GPS list includes our own courses; course save uses real columns
+- Season draft uses the database pick order and new RPCs
+- Web scorecards and admin checks follow 9 and 9 point rules
+- Split multi-course resorts by golf:course:name in the OSM import
+- Wait for scoring to settle before moving to the next hole
+- Live location on the hole map, OpenGolf duplicate listings
+
+### Maintenance
+- Regenerate types
+- Regenerate types
+- Regenerate types; add 9 and 9 TEST week 3 edge-case script
+- Regenerate types for the division board function
+- Regenerate types for 9 and 9 standings views
+- 9 and 9 test data and cleanup scripts for the 2027 season
+- Regenerate types for 9 and 9 points helpers
+- Regenerate types for sync_nine_and_nine_week
+- Regenerate types for opengolf_alias_ids
+
+---
+
 ## v1.6.5 — November 26, 2026
 
 _Changes since v1.6.4_
