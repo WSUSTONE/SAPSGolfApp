@@ -1,0 +1,54 @@
+name: Integration
+
+# Season simulation against a throwaway local Supabase: every migration, the
+# SAPS seed, then packages/core/integration (draft, schedule, scoring, standings,
+# 9 and 9 weekly finalize, season finalize, permissions) as real signed-in users.
+# Runs on every PR and push to master, nightly, and on demand.
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  schedule:
+    - cron: '0 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    name: integration (season simulation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      # Same pinned CLI as the Migrations workflow.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.84.2
+      - name: Configure local Supabase
+        run: |
+          supabase init --force
+          sed -i 's#^sql_paths = .*#sql_paths = ["./seed/saps/*.sql"]#' supabase/config.toml
+      # Auth, REST and the gateway are needed: the suite signs users in.
+      - name: Start Supabase (migrations + seed)
+        run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,realtime,postgres-meta,supavisor
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/core/package-lock.json
+      - run: npm ci
+        working-directory: packages/core
+      - name: Season simulation
+        working-directory: packages/core
+        run: |
+          eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=')"
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" \
+            npm run test:integration
