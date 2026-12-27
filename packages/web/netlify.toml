@@ -25,3 +25,6 @@
 [context.production.environment]
   VITE_SUPABASE_URL = "https://sqqpnlotyyootgdjzqkz.supabase.co"
   VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcXBubG90eXlvb3RnZGp6cWt6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDYyMTY3MzcsImV4cCI6MjA2MTc5MjczN30.4g4gbBqK_s4X5SwAMbhw4XAXsW5_eWFDQ7Gp7dgfshI"
+
+# Deploy previews and branch deploys use SAPS - INT: see INT_SUPABASE in vite.config.ts
+# (chosen from Netlify's CONTEXT at build time).

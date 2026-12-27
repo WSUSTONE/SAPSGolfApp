@@ -3,6 +3,22 @@ import react from '@vitejs/plugin-react';
 import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'path';
 
+// Non-production database for Netlify deploy previews and branch deploys:
+// SAPS - INT holds only reference and TEST data. Netlify sets CONTEXT during
+// its builds; the production site and local dev keep their own settings.
+// The anon key is public by design (it ships in every bundle); RLS protects data.
+const INT_SUPABASE = {
+  url: 'https://qdgiarpkpjpxrfbevdfa.supabase.co',
+  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFkZ2lhcnBrcGpweHJmYmV2ZGZhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MjI3NTQsImV4cCI6MjA5ODk5ODc1NH0.gDK03vR0D7Vx3zBaTxviAAMiYAOO8_MPgmmAiyEX8R4',
+};
+const useInt = ['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT || '');
+const intDefines = useInt
+  ? {
+      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(INT_SUPABASE.url),
+      'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(INT_SUPABASE.anonKey),
+    }
+  : {};
+
 // https://vitejs.dev/config/
 export default defineConfig(({ command, mode }) => ({
   plugins: [
@@ -37,6 +53,7 @@ export default defineConfig(({ command, mode }) => ({
     // Prevent React Native globals from being processed
     __DEV__: false,
     __REACT_DEVTOOLS_GLOBAL_HOOK__: undefined,
+    ...intDefines,
   },
   optimizeDeps: {
     esbuildOptions: {
